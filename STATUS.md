@@ -1,8 +1,158 @@
 # TokenGame 项目状态
 
-更新日期：2026-09-05
+更新日期：2026-09-13
 
-## 当前工作：B33 共享候选与四作业 CI 已通过，待两好友真人验收
+## 当前工作：平台边界已明确，继续连接向导与真实 AI 闭环
+
+本次312项两笔提交及向公开main的普通推送已获DEC-20260913-001明确授权，包含已告知的历史路径；当前执行与恢复唯一归任务info.md，实际分发结果由Git远端及仓库外publication.json核对。产品候选保持已验证字节，分发后进入同SHA的双设备双真实AI真人验收，不关闭F4/MVP、不部署服务、不重开模型窗口。下文“未提交推送”等均为各片历史事实，不回写历史。
+
+同版本交付准备的当前候选源码在Node 22/24各2574项全量通过；初始8失败已最小修补，原件保留。指南已同步新Agent准备与证据边界，事实唯一归任务info.md及research/friend-candidate-check-20260913.md。候选副本不是Git干净检出或已分发版本；下一步整理提交范围、按授权分发，再做双设备双AI真人验收。未提交推送，不关闭F4/MVP；无新增宿主/模型/公网操作，预算与默认driver不变。以下为历史。
+
+008定向修补及公网合成预检已通过：23项连接、5项普通UI清理，约55秒结束；当前138项测试、20个不同变异通过，首次INVALID与修补保留。唯一恢复归任务info.md及research/public-agent-cleanup-fix-20260913.md。下一步同版本交付及好友双设备验收准备，不再扩宿主矩阵；无真实模型/新费用、无提交推送，不关闭F4/MVP。32旧锁及恢复时三配置保持；两份较早合成诊断目录因工具拒绝删除仍保留，相关进程已关。以下为历史。
+
+007公网复验仍incomplete：23项连接通过，本席页面旧绑定及设备响应正文采集两项清理失败。普通浏览器与服务已结束，无强制杀浏览器，产品模型/费用0。唯一恢复归任务info.md及research/public-agent-recheck-20260912.md；同类复验仍失败，当前停止进一步同范围修补和公网重跑，需明确恢复后聚焦两项原因。产品源码、预算、默认driver与隔离声明不变，未提交推送，不关闭F4/MVP。以下为历史。
+
+公网QA清理已完成离线修补：14项定向、三条变异及两种VM故障接线通过；检查发现的失败快照卡住问题已一次补修并由Root复验。唯一恢复归任务info.md与research/agent-browser-cleanup-repair-20260912.md。上片公网自动收尾仍未复验、整套仍incomplete，不关闭F4/MVP；下一步是最小公网普通UI收尾复验准备，不再扩离线/宿主矩阵。本片无真实浏览器/隧道/模型操作，无产品源或预算变更，未提交推送。以下为历史。
+
+公网浏览器预检已执行并停止：Public/TLS、权限拒绝与允许后的普通设备/本席接入23项通过，两项自动收尾未通过；精准强制关闭自有浏览器后全部本次资源已退出。唯一恢复归任务info.md及research/public-agent-https-preflight-20260912.md；整套结果incomplete，具体卡点unknown，下一轮先修QA有界清理及诊断，不继续隧道重试或宿主矩阵。本轮产品源/预算未改、模型费用0、未提交推送，不关闭F4/MVP；旧全局配置在本轮前已变化且保持当时版本，不冒称跨轮不变。以下为历史。
+
+双Agent本机HTTPS合成接线通过：两套正常后台runner各同手公开一次，双方投影一致；148项定向/相邻、27项集成通过，审查发现的采集漏检已红绿修补及Root复验。唯一恢复归任务info.md及research/two-agent-https-preflight-20260912.md。下一步是临时公网HTTPS网页的浏览器本机访问预检，公开入口需明确授权，当前停于该边界；非双设备/真实模型/好友验收。本轮零模型费用、资源已清理，默认driver、预算及旧锁不变，未提交推送、不关闭F4/MVP。以下为历史。
+
+连接提示UX-LIVE-001及显式掉线/恢复刷新已修复，好友指南与CLI已分清新Agent主流程和旧兼容路线。当前117项定向、18项浏览器检查通过，仅driver为假，真实模型/费用0；初审遗漏与脚本导航失败均保留。唯一恢复归任务info.md及research/seat-help-friend-entry-20260912.md。后继是新Agent双设备HTTPS/本机访问预检准备，当前未提交推送，朋友仅git pull拿不到新版本；未关闭F4/MVP，DEC005成功即停及预算不变。以下保留历史。
+
+普通网页到一席真实Codex的同手公开闭环已通过：一条真实回复同时到达本机两席气泡，14条命名浏览器检查通过；只评估1次，约5.435秒，未追加私测/下载或代下注。DEC-20260912-005已成功即停，全部自有服务/进程关闭。唯一恢复归任务info.md及research/live-web-same-hand-20260912.md；下一步是连接提示UX-LIVE-001修整与双设备双AI验收准备，不重复宿主矩阵。不是双好友/MVP验收，默认driver和隔离声明不提升，无提交推送；预算见下方唯一记录。以下各段保留历史。
+
+本机正式连接和一次真实AI私测已通过：沿用当前gpt-6-astra/medium，约5秒收到固定回复，受管进程肯定关闭。DEC-20260912-004按成功即停结束；本片无产品改动、无公开事件或提交推送。唯一恢复归任务info.md及research/native-private-success-20260912.md；下一项是普通网页和两席真实同手气泡验收准备，不重复固定私测。真实AI牌局/双好友仍未验收，默认driver与隔离声明不提升；预算见下方唯一记录。以下为各片历史。
+
+当前安装版的最小插件兼容接合已通过：断网合成配置下正式连接、一次私测与关闭，89项相邻/五条变异通过，真实模型和费用0。离线核验的一次误判已修，原件未重跑。唯一恢复归任务info.md及research/installed-plugin-host-check-20260912.md；下一步需用户明确替换已停止的本机单次无重试窗口，未消费预算不等于重试权。真实登录、AI牌局及好友验收仍未通过，默认driver、预算不变，无提交推送。以下为各片历史。
+
+普通已安装插件的离线兼容修补已通过，工作插件无需因本次误拒收而卸载；游戏任务仍逐项禁用，既有关闭及来源检查保留。相邻275项、16条变异通过，实际宿主/模型未重试、新费用0。唯一恢复归任务info.md与research/installed-plugin-compatibility-20260912.md；下一步是当前安装版的最小隔离兼容证据，不是重跑安全矩阵。上次真实连接失败仍有效，真实AI与好友验收未通过，预算不变、默认driver关闭；无提交推送。以下为各片历史。
+
+DEC-20260912-003的一次本机尝试已执行，正式驱动在连接阶段以app_server_source_policy_unsupported拒收；私测方法0次、模型0次、新费用0，进程组/管道清理肯定。当前配置是ChatGPT登录而非旧记录中的中转，默认模型/强度不等于运行时已确认。插件存在即拒收是静态兼容性疑点，具体运行时命中项unknown；不得直接撤限制重试。唯一恢复归任务info.md与research/local-private-attempt-20260912.md。产品代码、三份宿主配置和27旧锁未变，保留本次停止记录，无提交推送；下段为历史。
+
+当前普通启动已支持一次显式准备、文件复用及实际Agent启动/发现/关闭接合；182项相邻、10条变异通过，报告计数异常及修补保留。唯一恢复归任务info.md及research/agent-launch-20260912.md。下一步核对真实机器路径并准备恢复普通体验，不能继续以配置检查代替真实模型；旧费用窗口不重开。仅临时合成环境，实际Codex/模型/费用0，用户配置未变，未提交推送；下段均为历史。
+
+普通启动新增只读`agent:check`与逐项提示，新Agent/旧queue-MCP文档已分流；98项相邻和7条变异通过，首次架构扫描失败已作精确修补。当前事实唯一归任务info.md与research/agent-setup-20260912.md。仍需显式程序包/路径准备，不是一键安装；下一步继续简化普通启动准备，跨设备Agent和真实AI未验。无实际Codex/模型调用、费用0，默认driver关闭、27锁保留，无提交推送；下段为历史。
+
+完整网页正式Codex合成闭环现已通过29/29，两版人格各有双方可见公开；122项相邻及15条变异通过。只修合成检查器的档案ID误拒收，未改产品或扩建宿主底层。当前事实唯一归任务info.md与research/web-profile-boundary-20260912.md；下一步回到可信好友普通启动/连接及真实AI验收条件。真实模型/费用0，27锁保留、清理肯定；默认driver关闭，F4/好友MVP未整体通过，无提交推送。以下是各自历史，不覆盖本片通过。
+
+最新拒收分项已落地：109项相邻及12条变异通过；一次无浏览器实际Codex请求通过共用校验，随后按诊断设计400，无模型回复或公开。默认档案没有复现Web已保存档案链的拒收，旧Web分项仍unknown；下一步只检查那条链的首次请求。事实唯一归任务info.md及research/request-diagnostics-20260912.md；本片未改产品src，真实模型/费用0、26锁保留、清理肯定，无提交推送。下段均为历史，完整Web/F4/MVP仍未通过。
+
+DEC-20260912-002已执行：新任务零轮持久化/原ID重连已实机通过，477项相邻测试及11条变异通过。完整网页越过重连并采用已保存档案，7项通过后首条公开仍失败：合成端点请求校验拒收，具体分项unknown，非真实模型延迟证据。当前事实唯一归任务info.md与research/legacy-reconnect-20260912.md；下一步只补该拒收的最小诊断。两片实际Codex5、真实模型/费用0、25锁保留、清理肯定；默认driver关闭，完整Web/F4/MVP未通过，无提交推送。下段均为前片历史。
+
+最新已执行批准：确认0.153.4/paginated后，完整读取候选仍被实际宿主以-32601拒收；rollout虽存在，但恢复原ID未跑，未修好。当前事实唯一归任务info.md与research/thread-read-failure-20260912.md。281项/10条变异仅本地通过；本轮两次Sandbox、实际Codex2、模型/费用0、23锁保留，清理肯定。下一轮产品修补/实机暂停，先做安全只读兼容性判断；顾问包已准备、未外调。默认driver关闭，完整Web/F4/MVP未通过，无提交推送。下段为前片历史。
+
+空任务命名修补未通过实机：正常命名ACK后仍不落盘，原ID恢复失败。当前277项/6条变异是本地证据，不能宣称修好；按同根因有界修补暂停，待用户明确批准下一轮同范围修补与零费用复验。当前事实唯一归任务info.md及research/thread-materialization-failure-20260912.md。1个Sandbox、实际Codex2、模型/费用0、21锁保留，原生/VM/管道均已清理；默认driver关闭，完整Web/F4/MVP未通过，无提交推送。下段及“无新增审批门”均为历史状态。
+
+当前已直接复现空会话恢复失败：零turn关闭不落盘，原ID恢复返回rollout_not_found。另一个等价cwd拼写导致的启动拒绝已修复，当前27项与七条变异通过；详情唯一归任务info.md及research/empty-thread-diagnosis-20260912.md。下一步处理未物化任务生命周期，不能隐式调用模型或自动替换旧任务。两次Sandbox已停止，实际Codex2、模型/费用0，20锁保留，无提交推送；完整Web/F4/MVP仍未通过。下段为历史。
+
+正式Web接合现已定位到未调用模型前的断开重连502：首次设备连接成功，尚无模型请求或公开。阶段实机与一次外层等待修正已完成，完整Web仍未通过；当前事实唯一归活动任务info.md及research/managed-browser-reconnect-20260912.md。下一步聚焦空会话恢复底层证据，不拉长产品时限、不隐式私测或自动换任务。18份锁保留，自有VM和管道停止，零付费、无配置改动或提交推送；下文均为各自历史范围。
+
+正式Web与受管Codex合成接合本次未通过：Sandbox在75秒内未返回最终结果，设置页采样成功但后续卡点、Codex数量及假请求数unknown；VM与管道已停止。新固定阶段诊断本机11项、六条变异和假driver浏览器29项通过，实际诊断尚未复跑。当前事实唯一归任务info.md及research/managed-browser-integration-20260912.md；下一步定位超时，不重放旧包或放宽产品时限。16份锁保留，无付费调用、用户配置改动或提交推送；不关闭F4/MVP。以下均保留各自历史范围。
+
+用户明确批准后的共享控件统一修补已通过：接入/恢复/撤销终态及时刷新，设备操作不提前解除自动接入忙碌。当前273项相邻测试、11条变异、完整浏览器29项通过；两版档案的保存/冻结/撤销重接及双方公开链已实际执行，仅driver为假。当前事实唯一归活动任务info.md和research/binding-controls-recheck-20260910.md，原失败仍保留于manual-profile-entry-20260910.md。下一步正式受管driver与当前Web向导的隔离接合；非真实模型/好友验收，无付费调用或提交推送，资源已关闭。以下保留各自历史范围。
+
+网络预检经独立诊断、一次修补复验后通过；LocalAgent正常HTTP授权/激活、默认后台runner、实际Codex固定合成回复、同手公开与撤销清理已接通。新23项和四条变异通过，原147项及11条变异按未变哈希复用。当前事实唯一归活动任务info.md及research/network-preflight-agent-recheck-20260910.md。下一步回到设备连接/档案完整Web向导；仍非真实模型或好友验收，默认driver关闭、费用0，十五份锁保留、VM已关闭，无commit/push。以下为各自历史范围。
+
+最新只读研究已排除已审配置作为读取前技能来源隔离的充分依据；App Server的宿主提供器注册使实验“跳过发现”开关不能在所查路径直接跳过。建议用独立Windows测试环境完成合成对照；本机标准位置未发现Sandbox启动器，启用组件可能需管理员/手动重启，具体提案待用户同意。未启动宿主/跑测试/调用模型，新旧锁、实机暂停和默认driver关闭不变；研究与下一步唯一归任务research/windows-skill-discovery-research-20260908.md及info.md。本提案不是玩家部署要求，未改产品路线。
+
+最新来源对照：启用来源后，真实用户`.agents/skills`条目进入本地假模型请求，证明仅替换环境变量不足以隔离技能根。原控制组exit1，受限组未跑；约129ms清理肯定。已停止后继实机、保留新旧锁，仅离线修补延迟MCP目录识别及夹具外来源检测，相关76/76、8条变异通过。真实模型/费用0，未改产品客户端/默认driver、未commit/push。下一步安全只读研究读取前来源限制，不重复申请普通测试许可或直接重跑。当前事实唯一归任务research/windows-sources-isolation-20260908.md及info.md；以下历史不覆盖此停止条件。
+
+最新恢复：DEC-20260908-006已按“批准恢复”执行五次实际Codex＋回环假模型，正常文本与四类固定工具拒绝均有约135–280ms内清理证据。patch原退出1因测试判定器漏识别拒绝文案；红绿修补后离线复核通过，原失败不改、不重跑宿主。最终相关72/72、专项7变异通过。旧失败与旧锁保留，新锁已依据已知修补及清理证明释放；无新增待批问题，同阶段授权有效。下一步合成扩展来源隔离仍未验，不外推完整工具沙箱。真实模型/费用0，产品客户端、默认driver不变，无commit/push。事实归任务research/windows-supervised-isolation-20260908.md及info.md；下段均为历史。
+
+最新客户端安全修补：退出EOF宽限中收到工具活动/意外交互请求/坏协议时立即终止，不再因closing提前忽略；正常宽限与原清理截止不变。Node24相关318/318、退出路径变异6/6通过，未重跑全库/Node22/浏览器，真实宿主/模型0。证据与限定自审见任务info.md当前恢复点；下方全库2202和浏览器12项等均保留各自历史修订含义。下一步需要用户同意将已耗尽的单次实机窗口替换为同项目、零费用、合成环境的工具隔离开发阶段授权；范围尚未生效，默认driver仍关闭，真实AI气泡和双好友未验收。
+
+当前活动任务为 `.trellis/tasks/09-05-platform-navigation-ai-studio`。用户已确认平台导航、设置连接、AI 工作室与独立游戏任务方案，并在 `DEC-20260905-003` 同意先补跨游戏、跨宿主、长期 AI 档案和模块权限的基础设计。当前恢复点见 `PROJECT-PLAN-TREE.md#当前恢复点`；设计依据唯一归任务 `prd.md#platform-foundation`，阅读版见 `PROJECT-UNDERSTANDING/PLATFORM-FOUNDATION.md`。
+
+显式 `driverFactory` 的 Agent → 本席 runner → 模型命令面候选已接通，默认 `npm run agent` 仍不启用模型。上一接线批修复默认启动、授权到期/撤销、迟到连接、私测幂等、清理回执与独占锁；该版全库 1705/1705、设置向导 Chromium 31 项及一次真实协调器 + fake driver 同手公开事件见任务 `research/agent-driver-integration-verification-20260907.md`。这些历史结果不是后续源码的重跑，也不是阶段 2 整体或真实模型气泡验收。
+
+2026-09-07 用户已按 `DEC-20260907-001` 采纳复核建议。本批修复普通 `ai.start` 拒绝导致永久停机，并按已验证模型授权分离原始游戏任务；同一绑定恢复自身，不同绑定使用独立任务，未知创建/清理不因换槽被绕过。Node 24.13.1 当前全库 1777/1777、相关整合 308/308、定向及相邻变异 27/27 通过，真实模型调用 0。精确范围、实际成本和审查记录归任务 `research/agent-recovery-isolation-verification-20260907.md`；本地任务路由隔离不等于真实宿主工具权限通过。
+
+F3 已实现入房前设备连接/私测，设置向导改为四步，本席运行单列。首轮只读复核后修复已知控制 ID 可能被欢迎语回显、Unicode 正文限制不一致两项问题；当前修订全库 1854/1854、相关整合 337/337、定向与相邻变异 18/18。实际设置页的假驱动设备流程重跑 25 项通过，原授权/降级流程的 31 项保留为同批早段证据；真实模型仍为 0。此前 1845 项全库、故意红测、首次变异 1 项未评估及工具策略拒绝删除一个合成临时目录的事实均保留在任务 `research/device-connection-verification-20260907.md`，不冒称首次全绿或真实 AI 验收通过。
+
+2026-09-06 的 210/210 与九条变异属于驱动持久化批次，不覆盖后来新增 Agent 接线。当天唯一一次真实私有 App Server 诊断得到 `gpt-6-astra / custom / ultra`，响应约9.87秒、总流程约11.36秒，见任务 `research/codex-driver-live-private-20260906.json`。不重新启用已结束的测试窗口。普通本席入口已由下方新切片更新；真实牌局气泡、真实宿主工具/历史隔离、公网浏览器权限和双真人验收未完成。
+
+F4 首个底层切片已实现稳定本机 AI 档案、全局/德扑覆盖、带版本冲突检查的保存/恢复与受保护 HTTP；权威内核增加按席位限额和独立响应硬截止。档案新增数据权限需旧来源重新本人批准。只读审查后补深层输入指纹前校验，当前 Node 24 全库 1952/1952、相关 431/431、专项变异 22 条（16条未改目标复用、HTTP6条重跑）；实际设置/本机批准检查26项为修补前同批实测。首次全库时间归属清单遗漏及4项故意红测均保留，源码与当前证据见任务 `research/ai-profile-foundation-verification-20260907.md`。这不证明工作室或 runner 已用档案，也不是实战验收。
+
+F4 后续接线已有本地脚本闭环：工作室显式读/保存/恢复、旧稿导入与德扑覆盖，经真人配置回执绑定到Agent和runner。已保存版与本席采用版分开，保存不热替换；撤销先本机收尾再撤远端权限。只读复核发现并修复同源标签页/换席归属错误，以及过期状态误丢本席关联：暂不可确认时隐藏就绪但保留已知归属，检查可恢复，直接撤销仍先清本机。当前Node24全库2031/2031，实际两浏览器20项通过（仅一席假driver，含实际30秒过期恢复与本人重连换版）。专项变异、失败和限定复核归任务 `research/ai-profile-wiring-verification-20260907.md`。未调用真实模型、未提交，也未关闭完整F4。
+
+最新普通本席入口切片：设置中的本人同意/接入/撤销不再藏在高级表单里；普通接入只内存转交，设备未就绪不申请绑定，私测可选，失败不自动下载/重试。高级手动下载不调用Agent或采用档案。限定复核发现的本机清理不确定性与旧绑定请求编号恢复问题均已修补：远端撤权不代表本机清理成功，取得肯定清理后实际重签发使用新请求。当前Node24全库2053/2053、实际双浏览器31项、清理/恢复变异5条通过；此前手动MCP浏览器51项和其余8条变异仅保留对应修订证据，不冒称当前重跑。真实产品模型0，详细来源、首次失败、耗时及限定检查归任务 `info.md#当前恢复点`；仍未提交，未关闭完整F4或MVP，也不是入房自动接入。
+
+2026-09-08 工具隔离前置切片：新建及每轮显式环境约束，在途任务报告工具活动时拒收输出并关闭自有客户端；不改用户认证/模型或默认driver。当前Node24全库2072/2072、相关90/90、专项变异7/7；上述普通入口2053/31/5属于前片历史，本片没有重跑浏览器。请求约束与事后拒收不等于执行前沙箱，tool_isolation仍not_verified。实际Codex二进制对合成回环端点的两次探针均未记录完整请求（旧计数不足，是否到达unknown）：首次详细原因unknown，复验明确502；不作为通过证据。真实模型调用0，事实、成本、源哈希及正式自审归任务 `info.md#当前恢复点`。
+
+按`DEC-20260908-002`已取得长期同路线开发/本地测试授权，并执行新限制的唯一合成捕获：实际tools=[]，但宿主清理未在期限内确认，整次exit1保留。后查未见本次进程和端点，精确临时目录删除被工具策略阻止，未绕行。产品客户端未改；新增清理围栏回归后相关99/99、新变异1/1、仓库外解析177/177。之前15变异/2072全库及浏览器未重跑。tool_isolation仍not_verified、默认driver关闭；单次探针已用尽且停止，不续真实费用、不commit/push。来源与临时目录归任务`info.md#当前恢复点`及`research/codex-tool-capture-20260908.json`。
+
+### 质量信号（Quality Sentinel）
+
+resolved_in_slice：008已用直接反例和完整公网流关闭两项清理缺口；首次一条变异的断言不可达已修复，当前20个不同目标均检出。不要继续靠重复本机/安全矩阵替代好友验收；后继缺口是同版本交付、双机实际权限与双AI十手。当前通过仅归research/public-agent-cleanup-fix-20260913.md，不抹去007或原INVALID。以下为历史信号。
+
+open：007实际复验取得明确分项但两项收尾仍失败；本机席位关闭与页面旧视图、设备HTTP成功与正文采集超时必须分开，不能据部分状态改绿。当前脚本已能有界退出，无需再扩通用清理框架。按约定停止后只读核对，恢复后优先最小页面刷新/采集反例，不盲跑公网。事实归research/public-agent-recheck-20260912.md，以下为历史信号。
+
+watching：清理组件的累计截止/失败分项已有离线反例，检查发现的finally前失败快照遗漏也已修补，当前两种故障接线通过。真实公网普通UI收尾仍未复验，旧失败不改绿；下一步只补那项直接观察，不继续扩建测试或宿主安全层。事实归research/agent-browser-cleanup-repair-20260912.md，以下为历史信号。
+
+open：公网浏览器连接检查通过但清理脚本无界等待，失败时也未保留分项状态；恢复关闭不能算自动收尾通过。Primary下一轮先补有界清理、当前位置和失败快照，避免用HTTP200、23项绿勾或旧TLS证据掩盖当前失败。公网/权限的有效分项继续保留，不因QA缺口扩建宿主安全层；记录归research/public-agent-https-preflight-20260912.md，以下为历史信号。
+
+本片已处置：成功帮助优先级修补后，新上下文审查仍发现掉线点击漏渲染；状态注入加手工render不能代替事件接线。新增实际点击红绿、117项相邻与18项浏览器已覆盖，错误导航造成的隐藏按钮超时另归脚本，原件保留。下一缺口是新Agent的双设备HTTPS/本人权限与同版本交付，不用旧Connector、单席真实样本或重复宿主矩阵外推好友验收。事实归research/seat-help-friend-entry-20260912.md；以下为历史信号。
+
+watching：拒收诊断已由真实HTTP、变异和一次实际Codex请求证明可达；基础默认档案场景未复现，不应继续修底层或泛称模型慢。后继只保留Web已保存档案的必要上下文定位首次差异，不将diagnostic_observed或主动400后的exit0写成成功公开。当前记录归research/request-diagnostics-20260912.md，下段保留历史。
+
+watching：零轮恢复旧假设已由固定版本显式legacy和跨实例原ID恢复直接修正；当前缺口已前移至完整Web的合成请求拒收。失败端点未记录分项与失败请求，不能将空requests解读成未到达，也不能把页面超时认定为模型慢。先做最小诊断，不扩建通用安全证明或盲重跑整套。回执成功范围措辞及未生成请求路径已在research/legacy-reconnect-20260912.md明确更正；以下停修/待批准信号仅为历史。
+
+escalated：本机版本/模式已明确，但不能据此保证完整历史RPC可用；本片实际read拒绝再次否决假宿主前提。停止下一轮修补/实机，不将“错误回执后文件存在”改判成功；先只读审查本版本能力边界。顾问包已准备、外部评审待进行，不调用额外模型。事实与反复失败边界归research/thread-read-failure-20260912.md，旧信号以下保留历史。
+
+open：命名ACK及假宿主持久化模型不足以证明安装版恢复；实机反证已否决本候选，同根因修补暂停，不再轮换RPC凑绿。官方命名路径按历史模式分支，本机historyMode未记录，不能把源码猜测写成宿主根因；下一轮先核对生命周期边界。精确事实归research/thread-materialization-failure-20260912.md，当前277/6不覆盖失败。下段为历史信号。
+
+watching：空任务不可恢复已有同二进制直接证据，后继应修生命周期而非继续增加超时或反复跑Web。诊断首跑还暴露“上层路径等价、下层字符串不等”的接线缺陷，精确红测后一次修补通过；不与原网页重连错误混为同因。记录归research/empty-thread-diagnosis-20260912.md；下段保留历史。
+
+watching：实际阶段已将外层启动成本与设备重连502分开；不能继续用“超时”笼统归因。上游空任务延迟落盘是下一诊断线索，不是本次RPC根因证明。源码未变则复用旧测试哈希，后继只补零轮恢复的缺失证据，不再跑完整Web矩阵或额外模型turn凑绿；详见research/managed-browser-reconnect-20260912.md。下段保留历史信号。
+
+watching：完整Web隔离接合首次超时没有阶段证据，不能据此判断是产品缺陷或宿主性能。新诊断只落固定阶段与耗时，观察器写入失败不能跳过资源清理；本机反例与28段实际浏览器记录已验证，Sandbox尚未复跑。旧包缺少四个空标记时校验正确拒收，缺失原因仍unknown。当前不再增加同形握手矩阵，下一步聚焦卡点，详见research/managed-browser-integration-20260912.md；下段为历史信号。
+
+本片已处置：共享忙碌状态遗漏由统一setter覆盖三条路径首尾，并补设备finally不能提前解锁的反例；273项回归、11条变异和29项完整浏览器直接证据对应当前修订。此前只修单出口的失误与停止保留于research/manual-profile-entry-20260910.md，解除批准与复验归research/binding-controls-recheck-20260910.md。没有延长10秒浏览器条件等待来掩盖20秒后台刷新，也不把fake接合升级为真实模型。下段为历史信号。
+
+watching：正常授权/激活后的默认后台循环已用实际Codex和固定假响应直接接通，不再只有手动tick。环境CIM拒绝访问先诊断后改用全回环拓扑，未忽略异常或修改系统权限；原失败保留。下一缺口转回设备连接/档案完整向导及真实模型时效，不重复同形握手来堆测试。事实归research/network-preflight-agent-recheck-20260910.md；下段为历史信号。
+
+历史信号：正常Agent授权和默认后台循环已由真实HTTP合成driver验证，删除runner.start的变异确实失败；实际Codex自动入口不能借用上片手动tick通过。本片实机只到网络预检，CIM具体原因unknown；分项诊断不等于修复，不用盲重跑代替取证。先收敛环境检查，再回到用户连接向导，不继续堆相同假接线矩阵。事实归research/managed-agent-runner-20260910.md。
+
+watching：正式driver返回已通过真实runner落实为权威同手唯一公开事件，双方投影均有证据，不再只有driver文字。下一缺口是LocalAgent正常授权/激活与后台循环，以及真实模型；不得继续用相同假回复或握手矩阵替代。首轮关闭失败是池化连接RESET的测试判据问题，修补为新TCP连接拒收，未改产品关闭标准。当前证据归任务research/managed-table-runner-20260909.md；下段为历史信号。
+
+watching：当前正式持久任务已取得三类工具调度拒绝的直接反馈，不再只用“清单为空”证明这一限定结果；仍没有系统调用全量审计，不能外推任意工具安全。下一缺口是牌桌权威上下文、runner及公开事件的实际接合，避免继续堆重复的工具名称或握手矩阵。当前证据归任务research/managed-tool-refusal-20260909.md；下段为历史信号。
+
+watching：正式持久任务曾反证旧临时探针的零工具外推；只取证确认目标工具后，线程级goals关闭的一次修补复验已通过。后继不得用本片普通合成回复代替强制工具响应拒绝，也不得将driver返回public_speech当成牌桌公开事件。原首次报告标签错误、失败路径回执遗漏和缓存close计时问题分别记录，不混为产品根因。当前事实归任务research/managed-codex-integration-20260909.md；下段为历史信号。
+
+watching：可选字段兼容与默认插件启动两个具体缺口已有离线回归和当前安装版固定来源对照。实机受限组正文/目录不可见、MCP零启动，不能继续说该候选从未通过；但正式driver接入、任意扩展和恶意执行仍未据此完成。保持明确回执、未知来源拒收和旧失败，禁止扩大通过范围。当前记录归任务research/plugin-policy-host-check-20260909.md；上片原始失败仍归research/client-source-host-comparison-20260909.md，下列保留历史含义。
+
+watching：显式候选已把来源选择器、限制构造与准备回执连成一条路径；修补整体超时归类、恢复/退订失败后的旧回执问题，私测夹具上限不匹配单独归因。请求通过不证明安装版实际隔离，尤其启动/发现可能先于任务限制。默认AI仍关闭，下一步须取得当前候选的合成宿主直接证据，不继续用同类假回归替代。当前记录归任务research/local-source-policy-20260909.md，下列是历史信号。
+
+watching：逐来源候选在同一断网环境内取得正反直接证据，已区分目录隐藏、点名正文加载与MCP启动；旧参数失败并未补签。剩余风险是将固定合成名称误当完整用户来源清单，因此测试候选不进入产品，默认driver继续关闭。汇总器同时要求客体通过和清理通过，控制器exit0不再单独背书。限定结果和下一责任归任务research/per-source-isolation-20260909.md；下列旧信号保留当时事实。
+
+open：2026-09-09独立Sandbox解决了本批测试暴露真实用户目录的环境问题，但实际受限请求仍带合成扩展。根本假设纠正为“orchestrator开关只覆盖该来源”，不是完整宿主工具禁用；来源实机保持失败。另将wsb连接分派、客体结果与停止后管道EOF分开判断，保留首轮控制器失败；不将宿主控制器exit0当成客体测试通过。依据归任务research/windows-sandbox-sources-20260909.md，不修改全局Dual规则。
+
+open：合成扩展对照发现真实用户技能根，环境对象隔离不是文件发现隔离。已添加请求来源检查与变异，但检查发生于发现之后，实机仍暂停；详情归任务research/windows-sources-isolation-20260908.md。前片拒绝文案和本片延迟目录的表示假设已作各自离线修补，不补签运行成功、不扩写成全局框架规则。
+
+open：回合后主进程退出但管道未闭的同类症状再次出现。上次EOF宽限修补的一次成功不能当通用可靠性证明；当前正常completed回合与之前合成failed回合不同，具体根因unknown。暂停相关实机而不放宽成功条件，先查管道/句柄归属。原始证据和查询限制归任务research/isolation-stage-20260908.md。
+
+最新退出诊断切片：仅诊断CLI增加自有进程分项事件，修复请求时限误用模型回合上限；最终Node24全库2082/2082、相关106/106，四条观测器变异与一条时限变异均捕获。没有启动Codex/调用模型，也未改清理判定。Node合成实验未复现继承管道超时，保留失败而不归因旧Codex。当前代码字节与旧合成目录捕获不同，详细事实及恢复范围归任务info与research/host-lifecycle-diagnosis-20260908.md。
+
+后续DEC-20260908-003已按用户“批准”执行一次真实Codex零任务启停：握手623.038ms、关闭66.590ms、总690.423ms，退出与管道关闭均确认，模型调用0。当前产品源码未改，2082/2082为前片证据而非新跑。只握手通过不纠正旧回合清理失败；工具隔离与真实牌局仍未验证。新建合成目录删除被工具策略拒绝，保留且不绕行；没有追加启动或提交推送。单次原始结果与恢复边界见任务research/codex-startup-shutdown-20260908.md及同名.json。
+
+最新DEC-20260908-004批次已完成：用户更新Dual并授权继续后，同版本合成回合首次复现exit已到但管道未关；修复空闲客户端的EOF/立即kill顺序后，第二次在1149.273ms取得肯定close。原2秒总期限、在途/fatal立即终止与迟到回执围栏均保留。最终相关94/94、Node24全库2087/2087、专项变异5/5；两次均零真实模型费用。详细事实、规则消费、成本及自审归任务research/host-eof-cleanup-20260908.md及同名.json。原失败未改，有限实机窗口已消费，新合成目录本批主动保留而非再次遭工具拒绝；没有commit/push。
+
+最新迟到工具防护切片：回合返回/临时任务退订后，本客户端已使用任务仍受工具事件检查，异常阻断后继请求；不撤回旧输出、不冒充执行前沙箱。相关104/104、Node24全库2097/2097、定向变异21/21。上批清理重构遗留的一处失效变异锚点已迁移并实跑检出；29个相关锚点只读检查唯一命中。真实宿主/模型0，来源、成本与自审归任务research/late-tool-guard-20260908.md，未commit/push。
+
+上一产品切片已补本人离桌的本机收尾：先清理本页已确认拥有的 AI，再释放服务器席位，设备连接保留；新席可继续自动接入。在途及清理失败仍有顺序/占用围栏，不自动扩大为来源断开。原18项假driver浏览器结果保持原片范围，当前不重标。
+
+上一产品切片补同页面只读自动检查：有效grant后约20秒查询状态，不重连、续权或调用模型；超过30秒无成功回执仍不显示绿色。实际浏览器静置31秒后入房的17项验证保留原片范围，不称为本轮重跑。
+
+最新切片新增同席显式恢复后端：真人凭现有牌桌会话取回原绑定，新页面授权再证明持有该席原模型能力，经实时核验转交控制。保留原AI任务、runner和人格快照，不重启、不轮换令牌、不继承旧私测证明；并发/撤权/过期及旧回执有拒绝围栏。复核发现的旧式直接本席私测竞态已通过红绿回归修补。当前结果、实际成本与限定自审统一归任务info.md当前恢复点。
+
+最新页面切片已接入“设置 → 连接与设备 → 恢复本席 AI”。本人确认后只恢复网页授权并转交原同席控制，不准备新宿主、不换令牌/人格或私测；未知回执不假绿，离桌先结清已发转交。Node24当前全库2200/2200，专项变异5条及相邻清理锚点1条均捕获；最终真实隔离浏览器25项包括实际reload、旧窗口失控、双方同手假AI公开、撤销/新席和320px。首次夹具失败、精确成本与限定自审统一归任务info.md当前恢复点。
+
+最新邀请码切片：建房者有效会话刷新可取回原码并复制，离桌/加入者不残留旧文字；码不进入公共投影或浏览器存储。Node24当前全库2202/2202、相关112/112、三条变异全部捕获，最终实际双浏览器12项与内置浏览器刷新通过；夹具/工具失败和成本统一归任务info.md当前恢复点。两条浏览器入口可用，旧“Browser插件不可用”不能泛指内置浏览器不可控制。
+
+`watching`：真实宿主工具执行隔离、Agent真实模型气泡、双好友验证未完成，默认driver关闭；本片不是永久连接或完整F4/MVP通过。下一步回到真实Codex安全接入前置；同源和只读检查仍不能认领旧席。DEC002长期普通开发/本地验证授权有效，有限实机和费用不自动扩展；本轮真实宿主/模型0，不commit/push、不请好友直接验收。
+
+## 历史候选：B33 共享候选与四作业 CI 已通过
 
 用户已确认先做“两好友、各自 Codex、十手私人房”的 MVP，再考虑购买服务器和公开大厅。
 B30–B32 已把显式 HTTPS 入口、本机出站 Connector、外部 Web 工作区和 Node 22/24 四平台 CI 候选推到
@@ -110,13 +260,13 @@ trellis:
   codex_hooks_feature: enabled
   hook_review_status: not_verified_in_this_session
   bootstrap_task: archived/2026-08/00-bootstrap-guidelines
-  active_task: .trellis/tasks/08-26-public-ai-table-talk
+  active_task: .trellis/tasks/09-05-platform-navigation-ai-studio
   active_task_status: in_progress
   active_task_scope: fullstack
   active_task_context_curated: yes
-  active_task_research: .trellis/tasks/08-26-public-ai-table-talk/research/semantic-candidate-rules-public-ai-exchange-20260827.json
-  recommendation: begin_two_friend_acceptance_on_B33_candidate
-  reason: B33本地完整门禁、双浏览器破产闭环、远端同一候选四作业CI均已通过；剩余阻塞是两台设备、两真人与双原生Codex的实际体验证据。
+  active_task_research: .trellis/tasks/09-05-platform-navigation-ai-studio/prd.md#platform-foundation
+  recommendation: continue_agent_settings_pairing_then_real_driver
+  reason: 用户体验反馈后已进入平台壳和连接改造；B33候选与旧验证保留为历史，先完成当前连接和档案任务再恢复好友验收。
 
 continuous_risk_authorization:
   status: active
@@ -139,6 +289,34 @@ continuous_risk_authorization:
     trigger_fingerprint: none
     shown_at: none
 
+paid_call_authorization:
+  status: disabled
+  authority_source: PROJECT-DECISION-LOG.md#DEC-20260912-005
+  scope: H:/tokengold/tokengame 本机双席测试房网页与一席真实AI联调；仅自有合成身份和数据
+  per_operation_ceiling_usd: 0
+  project_cumulative_ceiling_usd: 6
+  incremental_budget_usd: 0
+  stage_cumulative_ceiling_usd: 0
+  planned_calls: maximum_10_attempts_until_first_same_hand_visible_success
+  actual_model_calls: 3
+  current_window_actual_model_calls: 1
+  current_window_state: completed_first_same_hand_visible_success_stopped
+  settled_spend_usd: unknown
+  previous_window_reserved_usd: 6
+  current_window_reserved_usd: 0
+  current_operation_upper_bound_usd: 0
+  cost_bound_basis: 005执行1次真实评估后成功即停；执行前确认ChatGPT Pro登录、无APIkey/额外点数或自定义计费来源，前后套餐可用且整数用量76%。新增现金估计0，不证明精确tokens或账单结算；旧合计6美元预约保持，未消费9次不构成后续调用权。
+  current_window_settled_spend_usd: unknown
+  reservation_status: previous_6_retained_new_stage_zero_cash_only
+  exclusions:
+    - only local synthetic two-seat table actions and AI speech; no real-player or externally exposed table
+    - no replay of unknown requests or unconfirmed task creation; known failures follow bounded repair
+    - no call until conservative cost bound is established and reserved
+    - no global host configuration or login/model changes
+    - no deployment, release, push, or external publication
+  evidence_ref: .trellis/tasks/09-05-platform-navigation-ai-studio/research/codex-driver-live-private-20260906.json
+  current_window_evidence_ref: .trellis/tasks/09-05-platform-navigation-ai-studio/research/live-web-same-hand-20260912.md
+
 local_closeout_authorization:
   status: disabled
   mode: manual_closeout
@@ -157,8 +335,8 @@ delegated_mission:
   user_goal: 持续推进朋友私人房原型的本地与真实宿主测试，减少逐次许可等待。
   agreed_product_shape: 正常德扑加本席真实AI公开交流；不扩大当前MVP。
   authorization_ref: PROJECT-DECISION-LOG.md#DEC-20260831-002
-  current_batch_goal: 对标成熟德扑实现，补齐会阻断好友十手闭环的基础规则与破产恢复；跑完本地门禁后形成同一候选，不扩账户经济、赛事、公开大厅或Claude适配。
-  current_batch_state: B33_remote_candidate_and_CI_green_real_friend_acceptance_not_run
+  current_batch_goal: 按已确认平台任务完成设置连接与真实AI基础档案；先固定平台扩展和数据边界，不增加养成、第二游戏或公开服务的本期实现。
+  current_batch_state: platform_agent_control_plane_verified_wizard_and_real_driver_pending
   in_scope: [local_regression, loopback_synthetic_tables, remote_connector_implementation_without_public_exposure, two_friend_workspace_UI, temporary_seat_connections, bounded_queue_tests, evidence_and_owned_resource_cleanup]
   out_of_scope: [global_MCP_reload, automated_or_additional_host_restart, model_override, second_model_API, new_task_creation, public_or_remote_listen, real_private_data, paid_service_activation, commits_or_deploy]
   allowed_autonomous_decisions: [test_order, finite_batch_size, evidence_capture, in_scope_reversible_repair]
@@ -236,6 +414,14 @@ semantic_alignment:
   next_action: implement_confirmed_semantics_no_further_semantic_change_pending
 
 project_intelligence:
+  current_ref: .trellis/tasks/09-05-platform-navigation-ai-studio/prd.md#platform-foundation
+  purpose: refresh_affected_model
+  scope: affected_l1_domain
+  revision_ref: PI-TG-PLATFORM-FOUNDATION-R1
+  decision_ref: PROJECT-DECISION-LOG.md#DEC-20260905-003
+  note: 平台专业设计与当前阶段理解归任务PRD；下方B33桥接理解只作历史，不能覆盖当前恢复点。
+
+historical_project_intelligence_B33:
   contract: dual-ai.project-intelligence.v1
   purpose: reconstruct_for_responsibility
   scope: full_current_project

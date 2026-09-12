@@ -1,5 +1,378 @@
 # TokenGame 项目决策记录
 
+## DEC-20260913-001：授权好友候选两笔提交及公开推送
+
+metadata:
+  date: 2026-09-13
+  source: release_gate
+  scope: release
+  status: user_confirmed
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md, PROJECT-PLAN-TREE.md]
+
+question: 是否按提交清单纳入312个既有变更，包含已告知的历史本机路径，执行两笔commit并push到公开仓库lhh1301506137/tokengame的main？
+why_it_matters: 好友需要取得相同版本；公开仓库不只对合作开发者可见，开发记录中的本机路径也会公开。
+recommended_answer: 按197个产品/测试/指南文件与115个开发记录分两笔保存，保留当前指南引用的证据；本机配置、认证、席位凭据、私有状态和运行原件不纳入。
+user_answer: 用户针对上述完整提案回复“授权”。
+decision: 本次授权明确覆盖清单内既有改动的纳入、已告知的历史路径公开、两笔本地提交和向指定公开main的普通推送；不授予未来自动提交推送、不强推或改历史、不部署服务、不重开测试或真实模型窗口、不签署好友/MVP验收、不archive/journal。授权与恢复说明的必要更新只落在本清单已有文件中。
+follow_up: 执行前复查HEAD、远端main、暂存区、全部312项及436个候选来源；提交后核对两笔精确路径、干净工作树与远端SHA。执行回执保存在仓库外tokengold-commit-scope-20260913目录，未回写旧库存和测试结果。授权本身不是提交、推送或验收已成功的证据。
+
+## DEC-20260912-008：恢复两项公网收尾问题的定向修补
+
+metadata:
+  date: 2026-09-12
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 仅解除007同类清理复验失败后的修补停止；不改旧失败或005已结束模型窗口
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md, PROJECT-PLAN-TREE.md]
+
+question: 是否批准恢复页面旧绑定与设备响应读取两项的定向修补，继续沿用零模型、最多5分钟的测试边界？
+user_answer: 用户回答“授权”。
+decision: 恢复上述两项同范围修补及有界复验。先做最小本地反例与必要相邻检查，再按007的合成牌桌/假driver/独立浏览器条件做公网复验；每次最多5分钟，结束关闭，同根因有界修补复验仍失败则停止。保留全部旧原件和未知结论，不改产品成功标准、扑克时钟、用户配置或默认driver，不调用真实Codex/模型、不发布用户数据、不扩建宿主安全矩阵、不提交推送或签署好友验收。
+follow_up: Primary分别验证页面刷新应用与设备响应采集，不把按钮恢复、HTTP200、页面文案或最终资源关闭互相替代；内部普通测试不逐项请批。结果唯一归当前任务恢复点，旧预算不变。
+execution_result: 2026-09-13已完成两项产品修补、一次测试断言顺序修补和唯一公网复验；当前138项/20个不同变异、23项浏览器连接/5项清理全部通过，约55秒结束，模型费用0。事实归当前任务research/public-agent-cleanup-fix-20260913.md。保留007失败和首次变异INVALID，未改模型窗口/默认driver或配置，不提交推送、不代签好友验收；不追加同形公网测试。
+
+## DEC-20260912-007：恢复好友联调准备阶段的公网合成复验
+
+metadata:
+  date: 2026-09-12
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 部分替代006的公网操作已停止状态；保留全部旧失败，不重开005真实模型窗口
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md, PROJECT-PLAN-TREE.md]
+
+question: 是否授权在本次好友联调准备阶段继续HTTPS合成测试：仅公开测试牌桌、使用假AI，不公开本机Agent或用户资料，不调用真实模型；每次最多5分钟，结束即关闭，同类失败复验仍失败就停止？
+user_answer: 用户明确回答“授权”。
+decision: 上述阶段授权生效。沿用现有便携隧道客户端和独立测试浏览器，公网仅转发本次合成牌桌；本机Agent继续只监听回环，禁止真实Codex、模型、私测或真实用户数据。每次公网暴露最多300000毫秒，结束关闭本次隧道、浏览器和服务；已知问题允许一次有界修补复验，同类失败复验仍失败则停止。无需逐个普通页面步骤或离线检查重新申请；授权不覆盖系统代理、证书、防火墙、用户配置变更、付费调用、部署发布、提交推送或真人验收。
+follow_up: Primary先复用已验证的清理脚本，取得普通网页撤销、断开和设备关闭的直接证据；当前旧公网部分通过仍是历史事实，不能由新授权改为成功。结果归任务当前恢复点与本次研究记录，预算继续唯一归STATUS.md。
+
+execution_result: 已执行一轮，23项接入通过，两项收尾仍失败，分项已明确；不到82秒结束，普通浏览器与所有本次服务关闭，没有强制杀浏览器。按同类失败复验仍失败的约定停止后续修补与公网重跑，只完成源代码/原件核对和事实收尾。详见research/public-agent-recheck-20260912.md；无产品源码修改、真实模型费用或提交推送，旧失败不改绿。
+
+## DEC-20260912-006：临时公网 HTTPS 与浏览器本机 Agent 预检
+
+metadata:
+  date: 2026-09-12
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 仅补充本次临时公网预检；不重开005真实模型窗口
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md, PROJECT-PLAN-TREE.md]
+
+question: 是否授权临时运行HTTPS隧道（必要时下载客户端），仅公开合成测试牌桌、使用假AI，测试后关闭？
+user_answer: 用户回答“授权”。
+decision: 允许为本次浏览器预检下载官方便携隧道客户端、临时公开仅含合成数据的测试牌桌，验证公网HTTPS页面到本机Agent的正常连接。Agent只监听本机回环，不公开Agent、仓库、用户配置或真实凭据；driver只能为假，不启动真实Codex或调用模型，不重开已结束费用窗口。可以在独立测试浏览器中自动设置本站本地网络权限，但必须区别于用户看到并点击原生权限提示。结束后关闭本次隧道、浏览器和测试服务；不修改防火墙、系统证书、用户宿主配置，不部署发布、提交或推送。
+follow_up: Primary分别记录隧道、浏览器权限、普通Agent授权/本席连接的直接证据；失败保留并有界处理，不以本机TLS旧证据替代公网浏览器，不将本次预检算成双好友验收。
+
+execution_result: 本阶段四次短期隧道已结束。最后一次公网Public/TLS、明确LNA拒绝及允许后普通设备/本席接入23项通过，但两项浏览器自动收尾未通过；精准强制关闭本次浏览器后脚本退出1，服务与端口已关闭，不追加第五次。代理/DNS方法差异、脚本无界等待及产品分项unknown分别记录于research/public-agent-https-preflight-20260912.md；不把恢复清理或零模型的部分通过当完整预检/好友验收。未改系统代理、证书、宿主配置或产品代码；真实Codex、模型及费用0，未提交推送。
+
+## DEC-20260912-005：本机双席网页与真实 AI 牌局联调阶段
+
+metadata:
+  date: 2026-09-12
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 新增本机双席联调范围，不改004已成功结束或旧费用预约，不提高项目现金上限
+  affected_docs: [STATUS.md, PROJECT-PLAN-TREE.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 是否授权仅本机双席测试房，先一席真实AI，允许合成聊天与测试出牌；沿用现有Codex套餐，最多10次模型评估、零新增现金支出，已知问题有界修补复验，成功即停？
+why_it_matters: 固定私测已通过，下一项有效证据是普通网页接入、后台runner、真实模型和双方同手公开气泡的完整路径；004不覆盖牌桌发言。
+recommended_answer: 以一个完整联调阶段授权，不逐页面/内部步骤请批；不把它当双好友或公开服务验收。
+user_answer: 在范围再次明确后，用户回答“授权”；此前“继续”未触发任何模型或牌桌操作。
+decision: 允许在用户本机自建双席测试房，用合成身份/聊天及测试筹码走正常网页出牌，先接一席当前真实Codex助手并向该测试房两席展示AI回复。阶段最多10次真实模型评估尝试，使用现有套餐，新增现金支出上限0；不购点数、不兑换额度、不换APIkey/provider/模型/强度或工作配置。允许已知问题的有界可逆修补复验，首次同手公开与双方显示成功后收尾停止；未知请求结果、清理或费用边界不明仍停。不得公开监听/隧道、对外开放、代真实好友操作、提交或推送；不关闭F4/MVP或替代真人验收。
+follow_up: Primary复用已有正式工厂、LocalAgent、浏览器与权威链，记录调用前的保守计数，关闭不必要的AI触发；最多10次是上限而非必须消费。新阶段预算唯一归STATUS.md，旧6美元合计未知预约保持，新阶段不增加现金预约。
+
+execution_result: 已通过普通网页建房/入座、本人批准、档案保存及本席接入，默认后台runner的一次真实评估形成双方同手可见气泡，约5.435秒；没有追加私测、下载或代下注。首次成功后关闭AI/撤销并清理自有服务，阶段已结束，剩余次数不继续消费。UX-LIVE-001文案歧义、真实/合成身份与费用边界见research/live-web-same-hand-20260912.md；不替代双好友或MVP验收。
+
+## DEC-20260912-004：本机连接与私测修复阶段授权
+
+metadata:
+  date: 2026-09-12
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 仅替换DEC-20260912-003的单次无重试限制；沿用未消费1美元，不提高项目6美元累计上限，不改旧失败或未知结算
+  affected_docs: [STATUS.md, PROJECT-PLAN-TREE.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 是否授权进入本机连接与私测修复阶段，沿用剩余1美元总上限，允许已知问题的有界修补复验，成功即停；费用或清理不明仍停，不改工作配置、不向牌桌发言？
+why_it_matters: 当前安装版在合成插件配置下已通过正式连接与私测，下一项有价值证据是实际登录环境；未消费预算本身不覆盖原单次操作的重试，因此需明确阶段性替代。
+recommended_answer: 批准上述阶段范围，复用已有程序、配置与证据，不逐内部步骤重新请批，不重复同形合成矩阵。
+user_answer: “批准”，直接回答上述完整提案。
+decision: 授权在H:/tokengold/tokengame的本机专用游戏连接/私测修复阶段推进，直至成功、用户撤回或命中停止边界。阶段总费用仍最多1美元、单个操作最多1美元、项目累计最多6美元；旧5美元结算unknown的预约保持。允许明确原因的可逆修补和有界复验，不重复未知模型结果、未确认的任务创建或清理失败；不改变现有归属检查，不删除旧记录或换目录绕过不确定状态。沿用用户实际配置，不改宿主/provider/模型/强度/认证、工作任务或系统配置；不发布牌桌发言、不下注、不启动公开服务、不提交推送。授权不等于调用已发生、费用已可控或MVP通过。
+follow_up: Primary先检查当前配置/套餐与保守费用上界，以及旧失败的确切创建边界；预算唯一归STATUS.md。普通离线与合成授权保持，阶段中有解释且范围内的技术修补无需逐次请批，未知外部效果、费用上界或清理仍停止。
+
+execution_result: 本阶段已完成一次只读宿主源检查与一次正式连接/真实私测，约5秒取得固定回复，进程清理肯定；按成功即停结束，没有重试模型或公开发言。旧creating及失败保留，前置创建判断和全部证据归research/native-private-success-20260912.md；预算唯一归STATUS.md，不表示账单已结算或好友MVP已通过。
+
+## DEC-20260912-003：新增一美元的一次本机真实 AI 私测授权
+
+metadata:
+  date: 2026-09-12
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 仅增加本次私测窗口，不重开旧五美元窗口，不改历史结算未知
+  affected_docs: [STATUS.md, PROJECT-PLAN-TREE.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 是否在本机专用游戏任务中做一次真实AI私测，新增预算上限1美元，不重试、不公开发言、不改宿主配置，无法确认费用上界时不调用？
+why_it_matters: 真实机器启动文件已准备，但当前程序字节与旧合成验证不同；私测可验证实际接入，不等于牌桌实时性或双好友验收。旧付费调用结算仍unknown，不能把它当零支出或重新使用旧额度。
+recommended_answer: 按上述范围授权一次私测；先核对当前来源及保守费用上界，再决定能否实际调用。
+user_answer: “授权”，直接回答上述完整提案。
+decision: 允许本次在本机新建专用游戏任务进行最多一次真实模型私测；新增上限1美元，项目累计上限由5提高到6美元，旧窗口保守保留5美元预约。当前窗口调用前必须建立不超过1美元的保守上界；未知或失败请求均不得自动重试，未结算预约不释放。不改变当前宿主/provider/模型/推理强度/认证配置，不向牌桌发布或执行牌桌命令，不接管既有开发任务，不部署、提交或推送。此授权不表示费用已可控、模型已调用或产品已验收。
+follow_up: 预算唯一状态归STATUS.md的paid_call_authorization；Primary先最小读取净化配置及既有计价/限制证据。若缺实际中转计价或可执行的请求上界，只暂停付费调用并询问缺失信息，不重复索要本授权、不扩大安全测试矩阵。普通零费用阶段授权保持。
+
+execution_result: 本次正式本机连接已尝试1次，来源策略拒收；未进入私测或模型回合，费用0、清理肯定，不重试。具体事实及静态插件疑点归research/local-private-attempt-20260912.md；本段不重写批准内容，不代表真实AI成功或重新允许一次连接。
+
+## DEC-20260912-002：按可信好友 MVP 收敛验证重点并恢复连接修补
+
+metadata:
+  date: 2026-09-12
+  source: user_feedback
+  scope: risk
+  status: user_confirmed
+  supersedes: 仅解除thread-read-failure-20260912的同根因修补停止；历史失败与未验证状态不改
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/prd.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md, PROJECT-PLAN-TREE.md, .trellis/spec/frontend/harness-driver.md]
+
+question: 原生宿主安全与进程收尾是否偏重，应否按可信好友MVP收敛，并继续解决真实连接问题？
+why_it_matters: 用户在独立游戏目录使用已有Codex，不等于操作系统级隔离；但当前也没有承诺让任意社区插件安全执行。继续扩建通用沙箱证明不能代替连接、发言和停止的产品证据。
+recommended_answer: 保留独立游戏任务、席位/凭据/底牌隔离、关闭后零新调用及迟到拒收、清理未知如实表达；复用已有监督器与合成证据，后置任意工具/插件的完整隔离证明。先修零模型轮次任务的断开重连，再验证完整网页链。
+user_answer: 在上述建议后，用户明确回答“可以，继续推进开发”。
+decision: 接受该工程重点调整，并授权恢复同范围连接生命周期修补与断网零费用合成复验。属于已确认好友范围内的实施调整，不改变L0-L2目标、受保护隐私/关闭规则或好友验收标准，不重开架构确认。Sandbox仍只是开发测试设施；现有监督器、2秒内部清理判据和未知结果围栏先保持，不把任意恶意工具的完整证明新增为好友测试前置。默认driver关闭、tool_isolation仍not_verified，已有用户配置、旧任务、失败原件和锁保留；不隐式模型预热、不自动替换旧任务，不恢复已消费且结算unknown的5美元窗口。
+follow_up: Primary先核对与安装版相关的受支持历史模式/持久化路径，实施最小修补，直接验证零turn关闭后恢复原ID；通过后沿同一路径接回完整Web合成闭环。普通相邻测试不逐项请批，新未知副作用/清理失败仍停下判断。不commit/push、部署或签署真人验收。
+
+## DEC-20260912-001：批准恢复空任务生命周期修补与零费用复验
+
+metadata:
+  date: 2026-09-12
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 仅解除thread-materialization-failure-20260912记录的同根因修补停止；不更改历史失败
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md, PROJECT-PLAN-TREE.md]
+
+question: 是否明确批准继续修补空任务生命周期问题，并进行断网、零费用复验，保留旧会话和用户配置？
+why_it_matters: 命名ACK未能使当前安装版零轮任务可恢复；前次同根因修补复验失败后已停止，仅完成安全只读调查。普通“继续”未被计为恢复授权。
+recommended_answer: 批准同范围下一轮生命周期修补与断网零费用复验，先核对实际宿主版本和持久化能力，再由Primary选择修法。
+user_answer: “批准”。
+decision: 授权上述下一轮修补与复验；覆盖设备和席位共用生命周期的必要检查，不要求内部普通测试逐项批准。旧失败、锁、用户配置及会话保留，不隐式调用真实模型、不自动替换旧任务，不改变L0-L2、验收标准、默认driver或已消费的付费窗口；新的不可解释失败/清理未知仍按既有停止规则处理。
+follow_up: 先在自有合成输入和受管隔离条件下建立当前宿主版本/能力证据，实施最小可靠修补并核对零turn恢复原ID及肯定清理。结果归活动任务当前恢复点；不commit/push、部署或最终验收，不把本批准当作修复成功证据。
+
+## DEC-20260910-001：批准统一修复本席连接的共享忙碌状态
+
+metadata:
+  date: 2026-09-10
+  source: risk_gate
+  scope: ux
+  status: user_confirmed
+  supersedes: 仅解除manual-profile-entry-20260910记录的同根因修补停止；历史失败不改
+  affected_docs: [STATUS.md, PROJECT-PLAN-TREE.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 是否批准统一修复共享忙碌状态的全部收尾分支，并复验完整流程？
+why_it_matters: 接入终态修补未覆盖撤销支路；两者同根因，前次复验再次暴露设备控件禁用，因此曾停止进一步修补。需要明确恢复该修补，而不是把普通“继续”冒充新增批准。
+recommended_answer: 批准一次覆盖接入、显式恢复、撤销及共享控件的统一修补和完整档案版本链复验。
+user_answer: “批准”。
+decision: 上述同范围修补和合成复验已获明确授权；保留原失败，仍按已有风险/停止边界执行，不改L0-L2、扑克时钟、用户配置、默认driver或已消费的付费窗口。
+follow_up: 修补共享状态全部写入点和依赖控件；用真实页面、HTTP、存储、后台runner及假driver复验保存/采用/撤销重连。不开真实模型、不commit/push，不要求对内部普通测试逐次批准。实际结果归活动任务当前恢复点和本次研究记录。
+
+## DEC-20260908-007：批准启用 Windows Sandbox，隔离合成测试环境
+
+metadata:
+  date: 2026-09-08
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 仅补充DEC-20260908-005/006排除的Windows Sandbox及必需依赖启用权限；不改历史失败、锁、模型费用或产品验收边界
+  affected_docs: [STATUS.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 是否允许启用Windows Sandbox及必需依赖，仅用于本项目零费用隔离测试，不自动重启、不改Codex配置、不接真实账号？
+why_it_matters: 前片本机合成来源对照仍扫描到真实用户技能；已审配置没有提供读取前隔离的充分依据。独立Windows环境用于继续合成验证，不改变玩家的安装要求或产品路线。
+recommended_answer: 同意检查并启用Windows Sandbox及必需依赖，重启由用户手动执行。后继仅用精确合成输入与独立结果目录，不映射真实资料、认证或完整工程。
+user_answer: “同意”，直接回应上述明确的系统组件启用问题；此前普通“继续”未计为该授权。
+decision: 用户授权已生效。允许检查并启用Containers-DisposableClientVM及其必需依赖，用于本项目现有零费用工具隔离阶段；不改BIOS、不自动重启、不改Codex配置、不接真实账号或付费模型。没有授权删除旧失败锁、重放原本机运行器、开启默认driver、commit/push或最终验收。隔离环境核验就绪后承接原阶段，不另设每次探针审批。
+follow_up: 用户重启后环境自检及首轮来源失败均保留原件。2026-09-09有据的逐来源修补复验已通过，仅覆盖固定合成来源，不代表产品工具隔离。当前结果与后继责任唯一归任务info.md及research/per-source-isolation-20260909.md；本片客体已停止，旧锁及默认driver关闭保持。无需重新安装或逐项请批；此处仅刷新执行指针，不改变原授权、历史失败、付费窗口或最终验收边界。
+
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM -All -NoRestart
+```
+
+initial_preflight_result: 两次只读检查均显示当前进程未提升、Windows Professional、版本10.0.26200、固件虚拟化开启、现有hypervisor可见、标准位置无Sandbox启动器；内存约32GiB、8个CPU核心。SLAT及VMMonitor的CIM字段为false，不能据此承诺全部启动条件满足；组件具体状态当时unknown。本机Dism命令确认具备Online/FeatureName/All/NoRestart参数。第二次检查原件及实际字节语言检查保存在C:/Users/13015/AppData/Local/Temp/tokengold-sandbox-enable-qa-20260908/，不是已提交产物。当时阻塞是操作系统权限/待用户执行，不是缺少用户授权或Dual再次要求批准。真实宿主/模型调用0，旧锁与默认driver保持。
+
+execution_result: 2026-09-08用户先报告Enable-WindowsOptionalFeature没有注册类；只读日志定位为商店版PowerShell调用DISM宿主对象创建失败0x80040154，未确认其更深原因。随后原生DISM只读查询成功并显示已禁用；用户再执行同范围/Enable-Feature /FeatureName:Containers-DisposableClientVM /All /NoRestart，20:39:36日志确认CBS已安装、Reboot required=yes、Restart suppressed。本轮WMI查询InstallState=1，CBS RebootPending存在，标准位置仍无Sandbox启动器，故仅确认启用成功且等待手动重启，不声称沙盒可运行。启用是用户执行，AI没有代启用、重启、修复系统、启动沙盒或调用模型；无产品测试、commit/push。精确日志行、查询原件与新文档回执为上述QA目录post-enable.json、post-enable-language.json及post-enable-audit.json；原PowerShell失败与旧实机锁不改。
+
+## DEC-20260908-006：保留旧清理未知结果，是否用新监督器恢复实机阶段
+
+metadata:
+  date: 2026-09-08
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: 仅解除DEC-20260908-005对后继受管实机测试的paused_cleanup_unknown；旧运行失败与旧锁不变
+  affected_docs: [STATUS.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 是否在保留旧失败与阶段锁的前提下，改用已有合成验证的新监督器恢复原零费用实机隔离阶段？
+why_it_matters: 旧直连运行没有取得整组/管道清理证明；新方式在运行前控制自有Job，并在根退出之外核验空组、真实EOF与句柄清理。具体旧管道持有者仍unknown，不能凭新合成结果自动解除明确的停止条件，也不能将用户确认当成旧失败通过。
+recommended_answer: 同意采用新监督方式恢复原阶段；只用本机独立合成配置、假认证和回环模拟服务，先正常文本对照，清理证据齐全后继续同阶段工具拒绝验证。清理不明或隔离失守立即停止。
+user_answer: “批准恢复”。对应上一轮明确范围：采用新监督器恢复零费用实机隔离测试，保留旧失败记录和锁，不调用付费模型、不改全局配置。
+decision: 已明确授权恢复原阶段的后继受管实机动作，先文本对照，得到整组与管道清理证明后继续工具拒绝用例；清理不明或隔离失守即停止。本条不是新的一次性次数限制，也不补充付费额度；旧回执不能因此改成通过。
+follow_up: 确认后构建使用新传输的受控运行器，保持握手5秒、任务5秒、模拟回合10秒、清理2秒；保留旧目录、旧锁和失败原件，后继运行自建有据可核的互斥/未知结果围栏。不改真实账号/全局配置，不公开消息、不开启默认driver、不commit/push。技术接合与当前65/65、18条变异、八次自有监督运行证据归任务research/windows-isolation-resume-preflight-20260908.md。若不同意，保持暂停，不重复申请同样的普通测试授权或扩充同类假夹具。
+execution_result: 恢复后五次实机均有期限内清理证明，正常文本及四种固定工具调用明确拒绝。patch原退出1为测试文案判定器漏项，完成一次已授权修补/复验及原件离线重判；不是未知清理复发，不追加实机重跑或新授权。旧失败/旧锁保留，只释放已核验的本轮临时锁且留备份。最终72/72与7条变异，实际模型/费用0；具体身份、成本、首次失败及范围归任务research/windows-supervised-isolation-20260908.md。阶段授权仍有效，后继合成扩展来源检查不逐项申请。
+
+source_follow_up: 同授权内后继来源对照只运行一次，约129ms清理确认，但真实用户技能根进入本地假请求。原失败/新锁保留，受限组未运行；按范围失败暂停后继实机，不以修好延迟目录判定重开。阶段授权非耗尽或撤销，安全只读研究/离线开发仍可继续；不自行改删用户技能、全局配置或创建系统用户。76/76及8条变异只证明离线检测与相邻回归，来源读取前隔离未解决；真实模型/费用0。具体事实归任务research/windows-sources-isolation-20260908.md。本项是观测记录，不是新用户决定或新的单次限制。
+
+## DEC-20260908-005：工具隔离阶段授权替代已耗尽的单次限制
+
+metadata:
+  date: 2026-09-08
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: DEC-20260908-001至004中同范围实机测试的单次/次数限制（仅向后替代，历史结果不改）
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md, PROJECT-PLAN-TREE.md]
+
+question: 是否把同项目、零费用、合成环境的实际Codex工具隔离验证及必要修补复验，改为阶段授权，替代已用尽的单次限制？
+why_it_matters: 单次窗口已耗尽，而本地模拟回归不能回答真实宿主是否拒绝工具执行；阶段范围使内部测试步骤不再逐项申请，同时保留真实风险边界。
+recommended_answer: 批准阶段性隔离测试，只用假认证和回环模拟模型，不调用付费模型、不改全局配置；清理不明即停止。
+user_answer: “批准阶段性隔离测试，替代已用尽的单次限制”。此前单独“继续”未被计为此授权，未据此启动宿主。
+decision: 用户明确同意上述范围，测试资源授权按下项生效；不重写旧失败或次数、不复用旧一次性脚本来伪造补签。风险仍medium/default_medium，manual_closeout不变。
+test_resource_authorization:
+  status: active
+  user_source: 本条user_answer
+  project_environment: H:/tokengold/tokengame；本机独立合成配置、假认证、回环模拟模型端点
+  covered_actions: 验证已安装Codex的工具拒绝、迟到活动与清理；同阶段必要的本地实现、检查和复验；创建与复用命名可丢弃夹具及自有进程
+  exclusions: 真实账号或付费模型、真实工作或他人数据、全局配置、公开消息或可外部访问的服务、默认driver开启、旧保留目录改删、commit/push及最终验收
+  expiry: 工具隔离验证阶段结束或用户撤回；隔离失守、清理不明、实质方案变化时先停止相关实机动作并报告
+follow_up: 单次准备/响应/清理硬时限保持，当前沿用握手5秒、任务5秒、模拟回合10秒、清理2秒；内部用例与顺序由Primary选择，不另造逐探针审批。协议未知结果不盲目重发；仅控制本次自有进程，不扫描终止其他任务。模型费用0，本条不重开DEC-20260906-001付费窗口。阶段中每个实际结果需绑定代码、脚本和二进制身份，工具目录/执行拒绝/清理/真实AI分别记录。
+execution_state: paused_cleanup_unknown；首个正常文本对照收到结构化文字，但2秒内未确认输出管道关闭，整次exit1。已停止攻击用例，阶段锁保留；后查无本次PID及直接子进程不改原回执。授权非耗尽/撤销，清理未知停止条件生效。事实与当前恢复责任归任务research/isolation-stage-20260908.md。
+
+## DEC-20260908-004：已授权的回合后退出取证与有界修复批次
+
+metadata:
+  date: 2026-09-08
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: none
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 是否允许对回合后关闭超时做一个最多两次宿主运行的合成诊断批次？
+why_it_matters: DEC003只握手已通过，但旧DEC002带回合的清理失败仍unknown。继续重复握手或普通单测不能提供缺失的实机时序；现有长期授权不重置明确停止的失败窗口。
+recommended_answer: 批准一批最多两次：第一次使用已安装Codex、新建虚构配置及本地假模型端点，最多一个自有进程、一个临时任务、一个合成回合，记录进程/标准I/O/关停调用；只有观察到明确可修复原因时，才在同路线本地修复及离线验证后执行第二次修复复测。每次握手最多5秒、任务请求最多5秒、合成回合最多10秒、原清理2秒；不自动重试协议请求。首轮未复现或原因不明即停止本批，不消费第二次碰运气；复测失败即停。
+user_answer: “我已经更新了dual，授权你继续”。
+decision: user_confirmed；结合当前明确的待批范围，执行上述最多两次的合成退出取证/修复批次，不再询问其内部步骤。旧DEC001/002/003次数和失败事实不改、不续真实费用。更新后的authority-and-triggers允许在后果受控时继续查明未知原因，risk-and-approval区分内部策略与真实授权限制；本次已展示的有限批次仍按原上限消费，规则更新本身不是无限授权。长期普通开发仍按DEC002覆盖，不将每个测试阶段改写为用户限制。
+follow_up: 本批只使用虚构账号与回环假端点，零真实模型费用，不读取真实账号材料、不改用户/全局配置、不干扰其他任务；仅清理核验过的本批自有资源，工具拒绝时保留、不绕行，旧保留目录不动。每次独占预留次数并绑定实际二进制/代码/脚本哈希，保留失败原文及分项清理回执。首轮若正常关闭，也只报告本次场景通过，不追认历史根因或自动追加隔离测试。长期普通开发授权继续有效；真实费用、默认driver、公开服务、最终验收及commit/push边界不变。提案实际文档字节检查回执归外部原证据目录post-turn-proposal-language.json及post-turn-proposal-language-consumption.json。
+execution_result: 已消费2/2。首次合成回合复现直接进程退出、输出管道未在2秒内关闭，原exit1不改；依据EOF处理与立即kill顺序的证据修复空闲客户端，离线反例和回归通过后复测，1149.273ms肯定close、exit0。清理总上限未延长；真实模型调用/费用0，默认driver关闭。最终相关94/94、Node24全库2087/2087、5条定向变异全部KILLED；具体辅助进程句柄归属unknown，不外推完整工具隔离或MVP。两次服务关闭、只读未见本次PID；新合成目录因此前同类工具拒绝而主动保留，本批未发起删除。证据归任务research/host-eof-cleanup-20260908.md及同名.json；收尾实际字节回执归post-turn-closeout-language.json及post-turn-closeout-language-consumption.json。无commit/push，长期同路线普通开发授权不变。
+
+## DEC-20260908-003：批准一次零任务、零模型宿主启停诊断
+
+metadata:
+  date: 2026-09-08
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: none
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md]
+
+question: 是否允许一次只做握手的Codex启停诊断，以记录进程退出及标准I/O关闭时序？
+why_it_matters: 旧单次捕获清理未确认且缺事件时序；纯Node实验没有复现管道假设。已有长期开发授权不重置该失败窗口，新增观测器单测不提供真实宿主根因。
+recommended_answer: 只使用本机既有Codex二进制，在新建合成配置/虚构凭据环境内，最多一个自有app-server进程；只发送initialize与initialized，握手5秒、原清理2秒。零thread/start、resume、turn/start及其他任务/模型请求，零真实账号、模型费用、桌面任务干扰或用户配置修改。记录净化生命周期并清理自有进程，失败不重试；目录清理若被工具拒绝则保留，不绕行。
+user_answer: “批准”（针对本条只握手的单次启停诊断）。
+decision: user_confirmed；允许按上述范围执行一次，只握手、不创建或恢复任务、不发模型回合，握手5秒、原清理2秒，失败不重试。旧DEC-20260908-002单次捕获不重置，长期普通开发/本地测试授权仍有效；真实费用授权不续额。
+follow_up: 已绑定同版本二进制、当前客户端/观测器和单次脚本哈希并消费一次，零任务启停通过；结果归任务research/codex-startup-shutdown-20260908.json及同名.md。进程/管道关闭确认与目录删除分项：后者被工具策略拒绝，保留且不绕行。旧回合清理根因仍unknown；本次不放行真实模型、工具隔离、牌局气泡或MVP，也不授权commit/push。
+
+## DEC-20260908-002：批准当前合成捕获与同路线长期推进
+
+metadata:
+  date: 2026-09-08
+  source: user_direct
+  scope: continuation_authority_and_risk
+  status: user_confirmed
+  supersedes: none
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md, PROJECT-PLAN-TREE.md]
+
+question: 是否对六项工具限制后的客户端进行一次本机合成验证，并继续推进既定好友AI闭环？
+why_it_matters: 当前客户端只有假宿主测试证据；旧单次捕获已经消费。长期推进需区分日常开发测试与真实费用、发布和失败停止边界。
+recommended_answer: 一次最多10秒宿主回合，假端点、不付费、不接真实账号、不改用户配置，失败即停并清理。
+user_answer: “批准，长期授权推进”。
+decision: 批准上述新捕获，并长期允许在当前已确认MVP路线内实施、检查、修复、复核及事实收尾，不为每个内部步骤重复申请。当前捕获仍最多一个临时任务/一个宿主回合，不能用长期授权覆盖其无重试约束；旧DEC-20260908-001记录与reservation不重置。风险保持medium/default_medium，不推定dev_high。
+test_resource_authorization:
+  status: active
+  user_source: 本条user_answer
+  project_environment: H:/tokengold/tokengame；本机开发与非生产合成环境
+  covered_actions: 同路线代码修改、离线及浏览器测试、命名合成夹具/自有本地测试进程的创建和复用；仅清理经绝对路径核验的本次自有可丢弃资源
+  exclusions: 真实账号与付费调用、其他人的数据、机器/宿主全局配置、公开可达服务、扩大产品范围、提交推送、最终验收；已经限定次数或停止的失败不得自动重试
+  expiry: 当前项目开发阶段；用户撤销或收紧立即生效，公开/发布转段前暂停并复核
+follow_up: 当前执行单元为六项限制的合成目录验证及证据收尾；最近自审仅覆盖本地实现（97/97与15/15），无独立真实执行隔离审查。验证底线为冻结输入、一次请求预算、精确RPC/请求/HTTP响应和肯定清理；失败或无法解释即停受影响探针。后续安全L3工作可连续推进；真实模型DEC-20260906-001已消费且结算unknown，不续额。manual_closeout保持，未授权commit/push、默认driver开启或双真人通过。
+
+## DEC-20260908-001：授权一次合成端点直连修补与验证
+
+metadata:
+  date: 2026-09-08
+  source: risk_gate
+  scope: risk
+  status: user_confirmed
+  supersedes: none
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md]
+
+question: 原合成探针连续失败后，是否允许仅调整测试子进程的本地直连设置、补请求计数，再尝试一次？
+why_it_matters: 只读定位发现NO_PROXY遗漏与请求计数不足，原失败窗口已停止，不能把继续视为无限重试。
+recommended_answer: 一次限定验证，不改机器/账号配置，不接真实模型。
+user_answer: 批准。
+decision: 授权修改仓库外tokengold-tool-isolation-20260907/probe.cjs；仅其新建合成子进程设置精确回环NO_PROXY，补连接/请求/中止计数。Node直连自检后最多一个临时Codex任务和一个10秒内宿主回合，端点仅本机假Responses，无真实模型、无费用、无重试。只清理本次自有进程与合成目录，不更改系统代理、宿主配置、认证、生产代码或其他任务。
+follow_up: 探针无论成功失败均消耗本次窗口；结果归当前任务info.md。取得工具目录不等于工具执行隔离，不放行真人验收或后续真实模型调用，manual_closeout不变。
+
+## DEC-20260907-001：采纳主线复核并继续完成好友 AI 闭环
+
+metadata:
+  date: 2026-09-07
+  source: user_direct
+  scope: architecture_and_implementation
+  status: user_confirmed
+  supersedes: none
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/prd.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 是否保留现有平台分层，优先修复普通拒绝恢复、任务历史隔离、连接测试与席位耦合，以及尚未生效的 AI 基础配置？
+why_it_matters: 设备长期连接、可携带人格和某次牌桌参与的私密执行历史是不同生命周期；自动化全绿不能替代正常玩家闭环。
+recommended_answer: 保留人格与配置跨桌使用，原始私密任务历史默认按授权参与隔离；先修上述接缝，再验证真实牌局 AI 和两好友体验。
+user_answer: “你说的都认可……那就由你接手继续开发”。
+decision: 用户认可前轮四项修正及上述历史边界，授权当前主力继续已有任务；不更换 L0、多宿主或两好友 MVP 方向。可迭代 AI 助手和多游戏是渐进目标，不是当前已验证能力。此次是当前主力继续实施，不是跨会话迁移或新增模型身份声明。
+professional_derivation: 首先按已验证的牌桌来源与模型授权绑定划分任务存储；同一有效绑定重连可恢复，不同绑定默认新建隔离任务。令牌轮换可能重置原始任务历史，是保守实现代价；人格档案另行持久化，不从模型原始任务自动提取长期记忆。不删除旧任务，也不绕过未知创建或清理围栏。
+follow_up: 本轮按同一活动任务实施、做定向及整合验证；记录对应事实与尚未实测部分。原顾问包 MODEL-UPGRADE/20260907-1734-advisor_guided 保留不回写。本次不自动调用真实模型、不切新默认通道、不提交推送、不扩张到大厅或市场。
+
+## DEC-20260906-001：有界真实 Codex 私有诊断授权
+
+metadata:
+  date: 2026-09-06
+  source: user_direct
+  scope: risk
+  status: user_confirmed
+  supersedes: none
+  affected_docs: [STATUS.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md, .trellis/tasks/09-05-platform-navigation-ai-studio/research/codex-driver-live-private-20260906.json]
+
+question: 是否允许使用当前已配置的中转或官方可用登录路径进行真实 TokenGame Codex App Server 诊断？
+why_it_matters: 真实宿主回合可能产生额度或费用，且必须与牌桌公开发布、全局配置和无限重试分开。
+recommended_answer: 在单次与项目累计不超过 5 美元的边界内，最多进行一次私有诊断；不调用牌桌、不公开发布、不修改宿主配置，未知费用结算不当作零。
+user_answer: 用户明确表示当前配置使用中转 Key，同时有官方 Coding Plan，并授权“无论是那种都授权调用，额度为5刀”。
+decision: 允许本项目在上述边界内使用当前可用宿主登录执行一次私有 App Server 诊断。预算记录为单次上限 5 美元、项目累计上限 5 美元；不要求用户提供密钥，不自动切换登录/模型，不把该授权扩展为公开牌局、queue 重试、部署或 push。
+follow_up: 2026-09-06 已完成一次私有诊断；真实终态为 `private_terminal_received`，模型回执 `gpt-6-astra / custom / ultra`，响应约 9870ms、总流程约 11363ms。费用结算与中转扣费方式仍为 unknown；在新的预算或范围授权前不再发起模型请求。详见 `research/codex-driver-live-private-20260906.json`。
+
+## DEC-20260905-003：先补平台边界设计，保持两好友德扑 MVP 范围
+
+metadata:
+  date: 2026-09-05
+  source: user_direct
+  scope: architecture_and_stage_order
+  status: user_confirmed
+  supersedes: none
+  affected_docs: [PROJECT-PLAN-TREE.md, STATUS.md, .trellis/tasks/09-05-platform-navigation-ai-studio/prd.md, .trellis/tasks/09-05-platform-navigation-ai-studio/info.md]
+
+question: 当前架构与语义能否支持以德扑为首款游戏、复用宿主 AI 并培养个人 AI 的 TokenGold 平台，是否需要调整基础？
+recommended_answer: 保留既有宿主中立 L0 和两好友 MVP，先明确游戏接入与宿主接入两条独立接口、长期 AI 档案的数据归属、可验证的养成记录和社区模块权限；再完成德扑真实 AI 闭环，之后交付最小养成、第二款游戏和公开多人基础。
+user_answer: 同意
+decision: 采用上述有限平台化设计及阶段顺序。用户确认的是产品方向与本轮设计工作，不是宣称平台、养成、第二款游戏或公开服务已经实现。L0 既有“多宿主 AI 原生多人游戏平台，德扑先验证”含义保持；好友 MVP 仍是私人房正常德扑与公开 AI 助手，不增加长期记忆、AI 官方动作、社区代码安装或云账号验收门。
+professional_derivation: 游戏和宿主扩展分离；个人 AI 不绑定某张桌、网页 Origin 或单条宿主任务；对局事实、玩家言论、模型推测分开存储；配置版本和运行模型分别记录；平台策略与房间权限通过不可放宽的限制合并。具体接口、标识符、持久化方式与内部模块拆分由开发者在这些边界内设计，不逐项冒称用户已选择。
+follow_up: 在现有任务 PRD 保存设计依据并提供渐进阅读文档，修复仍指向 B33 等待真人验收的过期导航，随后接回当前 Agent 设置页向导。长期养成与第二游戏的具体章程在进入各自阶段时再定义；不为未来目标立刻搭建微服务、训练平台或市场。
+authorization_boundary: 本轮允许本地设计、任务和导航记录更新；延续已授权的当前 MVP 开发。不授权模型额度无上限调用、宿主全局配置修改、公开部署、commit 或 push。
+
 ## DEC-20260905-002：授权提交并推送 B33 候选、核对 GitHub CI
 
 metadata:

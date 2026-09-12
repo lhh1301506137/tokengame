@@ -1,0 +1,114 @@
+{
+  "schema": "tokengold.startup-shutdown-evidence.v1",
+  "summary": "单次零任务启停通过；只证明此版本合成环境的握手与关闭。旧回合清理失败不改判。",
+  "source_file": "C:/Users/13015/AppData/Local/Temp/tokengold-tool-isolation-20260907/startup-only-once.json",
+  "source_sha256": "8e5b21f92f5eb4d13a8d3470aac7c3d2010193e7141e9b5b0284d74a421414d2",
+  "raw_capture": {
+    "mode": "startup-only-once",
+    "authorization": "DEC-20260908-003",
+    "hashes": {
+      "binary": "e5aa76d19c7c94e2e9ef9b707d590206a73ac0e97c8ddc8382181242494bef75",
+      "client": "d66907d2ad58c6d1e0feaa9b4bc5119ab3c6f7e0c2df3daada78b0d793d6133d",
+      "observer": "203b8c738b333faec481da6106e4af28434a748aadcb7c6c7501b646f163cb72",
+      "script": "02f7aad0c23c86b87929ab5e82bed738a4f7d97caf5fc03dfe3974519f7922e0"
+    },
+    "observed_at": "2026-09-07T18:37:32.730Z",
+    "elapsed_ms": 690.423,
+    "fixture": "C:\\Users\\13015\\AppData\\Local\\Temp\\tokengold-startup-fixture-NUtI7z",
+    "fixture_removed": false,
+    "spawn_attempts": 1,
+    "request_timeout_ms": 5000,
+    "cleanup_timeout_ms": 2000,
+    "rpc": [
+      "initialize",
+      "initialized"
+    ],
+    "blocked_rpc": 0,
+    "initialize_ok": true,
+    "initialize_done_ms": 623.038,
+    "close_began_ms": 623.09,
+    "close_done_ms": 689.68,
+    "cleanup_ok": true,
+    "error": null,
+    "kills": [
+      {
+        "at_ms": 623.395,
+        "signal": "SIGTERM",
+        "returned": true,
+        "threw": false
+      }
+    ],
+    "stderr_bytes": 0,
+    "unexpected_http_requests": 0,
+    "fixture_listener_closed": true,
+    "before_close": {
+      "schema": "tokengold.child-lifecycle.v1",
+      "truncated": false,
+      "detached": false,
+      "processes": [
+        {
+          "pid": 36544,
+          "spawn_ms": 322.884,
+          "exit_ms": null,
+          "close_ms": null,
+          "stdin_close_ms": null,
+          "stdout_end_ms": null,
+          "stdout_close_ms": null,
+          "stderr_end_ms": null,
+          "stderr_close_ms": null
+        }
+      ]
+    },
+    "at_cleanup": {
+      "schema": "tokengold.child-lifecycle.v1",
+      "truncated": false,
+      "detached": false,
+      "processes": [
+        {
+          "pid": 36544,
+          "spawn_ms": 322.884,
+          "exit_ms": 689.034,
+          "close_ms": 689.077,
+          "stdin_close_ms": 625.026,
+          "stdout_end_ms": 683.188,
+          "stdout_close_ms": 683.639,
+          "stderr_end_ms": 683.391,
+          "stderr_close_ms": 683.618
+        }
+      ]
+    },
+    "after_fixture_server_close": {
+      "schema": "tokengold.child-lifecycle.v1",
+      "truncated": false,
+      "detached": false,
+      "processes": [
+        {
+          "pid": 36544,
+          "spawn_ms": 322.884,
+          "exit_ms": 689.034,
+          "close_ms": 689.077,
+          "stdin_close_ms": 625.026,
+          "stdout_end_ms": 683.188,
+          "stdout_close_ms": 683.639,
+          "stderr_end_ms": 683.391,
+          "stderr_close_ms": 683.618
+        }
+      ]
+    },
+    "parent_environment_unchanged": true,
+    "account_configuration": "synthetic-only; not an OS-wide file-access audit",
+    "task_requests": 0,
+    "model_turn_requests": 0,
+    "real_model_calls": 0,
+    "limits": "Startup/shutdown only. No tool execution, turn cleanup, real AI or multiplayer acceptance.",
+    "startup_shutdown_verified": true
+  },
+  "follow_up": {
+    "observed_at": "2026-09-07T18:39:06.1899875Z",
+    "observed_pid_present": false,
+    "directory_cleanup": "tool_policy_rejected_before_execution",
+    "fixture_exists": true,
+    "retry_count": 0,
+    "note": "清理命令在执行前被工具策略拒绝。未重试、未换工具绕行；旧合成目录未动。"
+  }
+}

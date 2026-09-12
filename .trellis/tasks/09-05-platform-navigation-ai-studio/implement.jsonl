@@ -1,0 +1,17 @@
+{"file":".trellis/spec/frontend/index.md","reason":"前端规范入口与适用范围"}
+{"file":".trellis/spec/frontend/ai-profile.md","reason":"F4 本机版本档案、来源数据权限、按席位权威限额与分期接线边界"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"平台壳、页面和组件的目录边界"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"导航、设置向导和 AI 工作室组件约束"}
+{"file":".trellis/spec/frontend/hook-guidelines.md","reason":"浏览器状态与副作用组织约束"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"连接状态、设置和牌桌状态的单一来源"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"前端质量与可访问性要求"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"外部 JSON 与浏览器数据边界"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"权威服务、本地 Agent、驱动和 Web 的跨层契约"}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"复用现有连接器、MCP 和页面能力，避免平行实现"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/harness-mcp-web-architecture.md","reason":"已确认的 harness、App Server、MCP、插件和 Web 分层"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/local-agent-web-pairing.md","reason":"本地 Agent 配对与浏览器安全边界"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/community-ai-module-boundaries.md","reason":"全局/游戏级 AI 模块和社区扩展边界"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/codex-app-server-probe-20260905.md","reason":"阶段 0 本机 App Server 与项目 MCP 的可复核事实边界"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/local-agent-implementation-map.md","reason":"阶段 2 本地 Agent 最小协议、信任分层、安全矩阵和实现文件地图"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/agent-wizard-verification-20260905.md","reason":"设置页 Agent 向导的当前验证结果和未证明边界"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/prd.md","reason":"当前平台基础设计：游戏/宿主分离、长期AI档案归属、权限交集、事实分层和分期；避免把多游戏及养成后置项混入好友MVP"}

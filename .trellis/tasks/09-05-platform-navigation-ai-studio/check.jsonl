@@ -1,0 +1,17 @@
+{"file":".trellis/spec/frontend/index.md","reason":"检查前端规范适用范围"}
+{"file":".trellis/spec/frontend/ai-profile.md","reason":"检查档案原子版本、权限升级、权威配额/截止与未接线声明"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"检查目录和职责边界"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"检查组件拆分与复用"}
+{"file":".trellis/spec/frontend/hook-guidelines.md","reason":"检查浏览器副作用与生命周期"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"检查连接和配置状态的单一来源"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"检查可访问性、错误态和浏览器质量"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"检查协议验证和稳定错误码"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"检查跨层失败与权威边界"}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"检查是否复用现有能力并避免双轨漂移"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/harness-mcp-web-architecture.md","reason":"核对 App Server 驱动与已确认架构"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/local-agent-web-pairing.md","reason":"核对本地 Agent 安全和配对语义"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/community-ai-module-boundaries.md","reason":"核对 AI 模块作用域和权限分级"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/codex-app-server-probe-20260905.md","reason":"核对阶段 0 真实宿主事实与未验证声明"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/local-agent-implementation-map.md","reason":"核对阶段 2 Agent 协议、Origin/Host/CSRF/重放和阶段边界"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/research/agent-wizard-verification-20260905.md","reason":"核对设置页向导的执行证据、失败路径与未证明边界"}
+{"file":".trellis/tasks/09-05-platform-navigation-ai-studio/prd.md","reason":"检查实现遵守平台基础设计且未把文档、档案草稿、宿主目录或测试替身报告为真实能力"}

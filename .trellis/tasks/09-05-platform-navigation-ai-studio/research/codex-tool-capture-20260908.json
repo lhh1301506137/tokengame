@@ -1,0 +1,200 @@
+{
+  "schema": "tokengold.research.synthetic-tool-capture.v1",
+  "title": "六项工具限制后的单次合成捕获，整体失败保留",
+  "authorization": "DEC-20260908-002",
+  "evidence_kind": "real_local_codex_binary_with_synthetic_provider",
+  "raw_receipt": {
+    "path": "C:/Users/13015/AppData/Local/Temp/tokengold-tool-isolation-20260907/tool-policy-once.json",
+    "sha256": "8ad67c88ab8e0b66989edb08cb92050b7738f94645b9e7f2ba251649a6454888",
+    "exit_code": 1
+  },
+  "reservation": {
+    "path": "C:/Users/13015/AppData/Local/Temp/tokengold-tool-isolation-20260907/tool-policy-once.reservation.json",
+    "sha256": "5c4868881635a8184d93057c39e02b0b4840b080467eca2fe0d8c7162bf48baa"
+  },
+  "probe": {
+    "path": "C:/Users/13015/AppData/Local/Temp/tokengold-tool-isolation-20260907/tool-policy-once.cjs",
+    "sha256": "e28f065ff8acd1f083eeac9ee6d6212caf51bf6379c5df0c2fb5d7e481230318"
+  },
+  "assessor": {
+    "path": "C:/Users/13015/AppData/Local/Temp/tokengold-tool-isolation-20260907/tool-policy-assessment.cjs",
+    "sha256": "74b00f79a41787668bf6df07415b9705af2526a49b2c9ffc9dd995abe8904923"
+  },
+  "raw_capture": {
+    "mode": "tool-policy-once",
+    "authorization": "DEC-20260908-002",
+    "binary_sha256": "e5aa76d19c7c94e2e9ef9b707d590206a73ac0e97c8ddc8382181242494bef75",
+    "client_sha256": "8cf0291714132ae220cbb2e3d9783c54beffc66d4c0f796afc3504c95d8ef36a",
+    "observed_at": "2026-09-07T17:21:03.312Z",
+    "elapsed_ms": 2690.0236,
+    "runtime": {
+      "model": "gpt-5.4-mini",
+      "model_provider": "tokengold_synthetic",
+      "reasoning_effort": "unknown"
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "url": "/v1/responses",
+        "model": "gpt-5.4-mini",
+        "tools": [],
+        "tool_count": 0,
+        "byte_count": 21522,
+        "authorization_present": true
+      }
+    ],
+    "rpc": [
+      {
+        "method": "initialize"
+      },
+      {
+        "method": "initialized"
+      },
+      {
+        "method": "thread/start",
+        "environments": [],
+        "dynamicTools": [],
+        "selectedCapabilityRoots": [],
+        "approvalPolicy": "never",
+        "sandbox": "read-only",
+        "ephemeral": true,
+        "config": {
+          "web_search": "disabled",
+          "tools.experimental_request_user_input.enabled": false,
+          "orchestrator.skills.enabled": false,
+          "orchestrator.mcp.enabled": false,
+          "agents.enabled": false,
+          "features.multi_agent_v2": false
+        }
+      },
+      {
+        "method": "turn/start",
+        "environments": [],
+        "approvalPolicy": "never",
+        "sandboxPolicy": {
+          "type": "readOnly",
+          "networkAccess": false
+        }
+      }
+    ],
+    "error": "app_server_turn_failed",
+    "hostErrors": [
+      {
+        "message": "{\"error\":{\"message\":\"synthetic capture complete\",\"type\":\"invalid_request_error\",\"code\":\"synthetic_probe\"}}",
+        "codexErrorInfo": "other",
+        "additionalDetails": null,
+        "misalignment": null
+      },
+      {
+        "message": "{\"error\":{\"message\":\"synthetic capture complete\",\"type\":\"invalid_request_error\",\"code\":\"synthetic_probe\"}}",
+        "codexErrorInfo": "other",
+        "additionalDetails": null,
+        "misalignment": null
+      }
+    ],
+    "counters": {
+      "preflight": {
+        "tcp_connections": 1,
+        "http_started": 1,
+        "body_completed": 1,
+        "aborted": 0,
+        "oversized": 0,
+        "request_errors": 0,
+        "response_finished": 1
+      },
+      "host": {
+        "tcp_connections": 1,
+        "http_started": 1,
+        "body_completed": 1,
+        "aborted": 0,
+        "oversized": 0,
+        "request_errors": 0,
+        "response_finished": 1
+      }
+    },
+    "preflight_ok": true,
+    "host_turn_attempts": 1,
+    "synthetic_400_seen": false,
+    "local_transport_verified": false,
+    "tool_execution_isolation": "not_verified",
+    "fixture_http_statuses": [
+      400
+    ],
+    "child_no_proxy": "127.0.0.1,localhost,::1",
+    "parent_environment_unchanged": true,
+    "cleanup_ok": false,
+    "fixture_removed": false,
+    "real_model_calls": 0,
+    "account_material_read": false,
+    "stderr": "",
+    "limits": "Only tool-advertisement capture against a synthetic provider; no tool execution or real-account validation.",
+    "synthetic_error_body_matched": true,
+    "http_status_source": "fixture",
+    "http_status": 400
+  },
+  "findings": [
+    "本次唯一完整POST /v1/responses的工具目录为空，实际thread/start带六项固定config覆盖；只支持此临时任务/gpt-5.4-mini/合成provider的目录观察。",
+    "独立fixture HTTP状态为400，宿主返回精确合成错误正文；整体评估因cleanup_ok=false拒收，不能改写exit1或两个false。",
+    "client.close在2秒内没有取得child close确认，原因unknown；脚本没有记录pid、exit和stdio关闭时序，不能断言是管道继承、宿主进程迟退或产品缺陷。",
+    "没有生成工具调用/模型输出，没有真实模型调用；不证明恢复任务、真实账号/提供商或其他模型的执行隔离。"
+  ],
+  "follow_up_cleanup": {
+    "source": "本轮只读Win32_Process/目录/端口检查及被拒绝的清理命令",
+    "matching_codex_probe_processes_observed": 0,
+    "processes_in_capture_creation_window_observed": 0,
+    "fixture_listener_observed": false,
+    "fixture_path": "C:/Users/13015/AppData/Local/Temp/tokengold-isolation-fixture-gkK2bz",
+    "fixture_created_utc": "2026-09-07T17:21:00.6226065Z",
+    "fixture_config": "只读核对为tokengold_synthetic、回环56471端口和虚构env_key，无真实账号配置",
+    "fixture_log_rows": 0,
+    "removal": "blocked_by_tool_policy_before_execution",
+    "fixture_removed": false,
+    "processes_killed_by_follow_up": 0,
+    "scope": "只证明检查时状态，不能补签原运行的肯定清理，也不是全机清理审计"
+  },
+  "validation": {
+    "offline_parser_tests": {
+      "passed": 177,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "tap_or_reporter_duration_ms": 181.3044,
+      "wall_ms": 311.7983,
+      "log": "C:/Users/13015/AppData/Local/Temp/tokengold-seat-entry-qa-20260907/tool-capture-offline.log"
+    },
+    "affected_product_tests": {
+      "passed": 99,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "tap_duration_ms": 948.3716,
+      "wall_ms": 1081.4641,
+      "log": "C:/Users/13015/AppData/Local/Temp/tokengold-seat-entry-qa-20260907/tool-capture-cleanup.log"
+    },
+    "new_cleanup_mutation": {
+      "killed": 1,
+      "survived": 0,
+      "unevaluated": 0,
+      "wall_ms": 1055.4777,
+      "source_restored": true,
+      "log": "C:/Users/13015/AppData/Local/Temp/tokengold-seat-entry-qa-20260907/tool-capture-cleanup-mutation.log"
+    },
+    "full_suite": "not_rerun",
+    "browser": "not_rerun",
+    "node_22": "not_run",
+    "real_ai_or_friend_acceptance": "not_run"
+  },
+  "disposition": {
+    "capture": "failed_cleanup_unconfirmed",
+    "tool_advertisement": "observed_empty_on_this_capture_only",
+    "tool_execution_isolation": "not_verified",
+    "retry": "not_authorized_by_this_one_shot",
+    "default_driver": "unchanged_off",
+    "paid_calls": "old_window_closed_no_new_budget",
+    "user_configuration": "unchanged",
+    "closeout": "manual_no_commit_or_push",
+    "next": "原探针停止；保留临时目录和证据。进一步宿主退出诊断缺pid/事件观测，不能仅扩大等待或修改判定后重跑。长期授权下其他同路线安全工作不逐项申请。"
+  }
+}

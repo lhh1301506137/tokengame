@@ -11,8 +11,32 @@ plan_tree:
     - TG-L1-PUBLIC-AI-PLAY
     - TG-L2-PUBLIC-AI-EXCHANGE
     - TG-L3-MULTIPLAYER-VERTICAL-SLICE
-    - TG-EU-PLAYABILITY-GATE
+    - TG-EU-PLATFORM-SHELL-AND-AI-CONNECTION
   nodes:
+    - id: TG-EU-PLATFORM-SHELL-AND-AI-CONNECTION
+      parent: TG-L3-MULTIPLAYER-VERTICAL-SLICE
+      dependencies:
+        - TG-L2-SESSION-LAUNCH
+        - TG-L2-PLAYABLE-TABLE
+        - TG-L2-PUBLIC-AI-EXCHANGE
+      status: active
+      summary: 已确认的平台导航、Agent连接向导和AI基础档案任务；先明确跨游戏与长期数据边界，再继续德扑真实AI闭环，长期养成和第二游戏保持后置。
+      owner_links:
+        - PROJECT-DECISION-LOG.md#DEC-20260905-003
+        - .trellis/tasks/09-05-platform-navigation-ai-studio/prd.md
+        - .trellis/tasks/09-05-platform-navigation-ai-studio/info.md
+      understanding_view:
+        current_ref: .trellis/tasks/09-05-platform-navigation-ai-studio/prd.md#platform-foundation
+        current_revision_ref: PI-TG-PLATFORM-FOUNDATION-R1
+        human_brief_ref: PROJECT-UNDERSTANDING/PLATFORM-FOUNDATION.md
+        ai_working_contract_ref: PROJECT-UNDERSTANDING/PLATFORM-FOUNDATION-AI.json
+        evidence_appendix_refs:
+          - PROJECT-UNDERSTANDING/PLATFORM-FOUNDATION-EVIDENCE.md
+        artifact_receipt_ref: PROJECT-UNDERSTANDING/PLATFORM-FOUNDATION-RECEIPT.json
+        presentation: aligned
+        plan_ref: .trellis/tasks/09-05-platform-navigation-ai-studio/prd.md#实施计划
+        result_ref: .trellis/tasks/09-05-platform-navigation-ai-studio/research/local-agent-verification-20260905.md
+      claim_limit: 平台壳、连接向导与显式driver/runner接线有本地确定性证据，默认driver仍关闭；真实私有诊断不能替代Agent真实牌局公开气泡、工具隔离或换席历史隔离。长期记忆、第二游戏、公开多人不属于本任务完成条件。
     - id: TG-L0-PRODUCT
       parent: none
       dependencies: []
@@ -862,12 +886,14 @@ plan_tree:
       claim_limit: >-
         自动化层的手数与故障矩阵要求已达成，B23本地入口合同、B25本地载体修复、B26真实配置迁移、B27工具恢复/活动任务1/1/0和B28空闲任务说明回归都不等于朋友组合验收，真人层未执行。
         自动化层不能顶替真人层签字，模拟席或一人多窗口不能计入真人签字。
-  active_node: TG-L3-MULTIPLAYER-VERTICAL-SLICE
-  current_next_leaf: TG-EU-PLAYABILITY-GATE
-  current_execution_unit_ref: REVIEW-LOG.md#b30-two-friend-remote-candidate
+  active_node: TG-EU-PLATFORM-SHELL-AND-AI-CONNECTION
+  current_next_leaf: TG-EU-PLATFORM-SHELL-AND-AI-CONNECTION
+  current_execution_unit_ref: .trellis/tasks/09-05-platform-navigation-ai-studio/info.md
   reliable_boundary:
-    earliest_trustworthy_node_or_checkpoint: EC-TG-REAL-HOST-SEAT-PROBE-20260830-A
-    first_invalid_or_unverified_node: TG-EU-PROACTIVE-WAKE-SPIKE
+    earliest_trustworthy_node_or_checkpoint: .trellis/tasks/09-05-platform-navigation-ai-studio/research/local-agent-verification-20260905.md
+    first_invalid_or_unverified_node: TG-EU-PLATFORM-SHELL-AND-AI-CONNECTION
+    first_invalid_or_unverified_state: partial
+    current_boundary_meaning: 平台壳、Agent控制面、设置向导和显式driver/runner接线已有本地证据；2026-09-06真实AppServer私有诊断已返回终态。2026-09-07恢复了聚焦独立检查并修复退出时序问题，但不是阶段2整体独立验收；真实Agent牌局、工具/历史隔离未过，不切换默认路径，下一步随任务info.md更新。
     boundary_meaning: >-
       共享底座、B6单协调器、B7入口与B8逐席授权/上下文均有实际本地证据；925测试和557变异属于B8实跑结果。
       B8的35项连接UI及209项四人13手使用脚本文字；B9另由当前Codex原生任务完成单席显式生成与撤销。
@@ -882,8 +908,8 @@ plan_tree:
       B23完成服务端固定目标去敏和Codex当前任务一键入口的本地合同：固定目标复核184/184、限定变异11/11、脚本浏览器44/44；一键入口独立复核9/9、beta/config/lifecycle 88/88、变异15/15。B24按DEC-20260901-001执行真实项目配置相对化迁移并停止。B25以进程时刻确认用户完成该决策授权的一次重启；CLI列出服务器但当前任务没有`tokengame_table`，与同任务旧绝对cwd成功加载形成直接对照。两页固定目标UI已目检，但工具未就绪，0通知/模型/queue并完整清理。本地生成器恢复canonical绝对cwd，聚焦红绿与定向变异通过。B26按DEC-20260901-002把真实父项目唯一托管块恢复为该绝对cwd，块外SHA-256未变，入口在beta前停止。B27确认第二次手动重启后项目工具直接恢复，唯一固定当前活动任务通知为1/1/0、60.003秒到限；页面与连接资源完整清理，未补发或伪造权威终态。B28把启动回复结束/任务空闲要求接入横幅、页面本人确认、Skill与文档，聚焦19/19、浏览器46/46及全量1356/1356通过，0原生模型或queue。
       B30按2026-09-03用户确认先推进两好友阶段：显式HTTPS地址、出站连接器与双人优先的外部Web工作面已落地；当前本地候选的1456项Node与693项变异组合覆盖、双席整合和四页长程均已通过。第一次完整gate的四项验证定义问题及定向复绿如实保留，不冒充第二次完整gate exit0。真实两机、第二真实AI、牌局内公开往返和十手真人验收仍未执行；同一活动开发任务不重投，内嵌UI、Claude和大厅保留后续。
   route_rebase_ref: .trellis/tasks/08-26-public-ai-table-talk/prd.md#semantic-change-20260827
-  project_intelligence_ref: STATUS.md#project_intelligence
-  next_owner: user_and_friend_two_device_acceptance_with_codex_primary_support
+  project_intelligence_ref: .trellis/tasks/09-05-platform-navigation-ai-studio/prd.md#platform-foundation
+  next_owner: codex_primary_platform_task
 
 semantic_baseline:
   required: yes
@@ -963,6 +989,64 @@ semantic_baseline:
 ```
 
 ## 当前恢复点
+
+同版本候选的两笔提交与公开main推送已获DEC-20260913-001授权；执行状态唯一归活动任务info.md及本次Git回执。分发核对后，下一产品步骤仍是双方固定相同SHA进行双设备双真实AI验收；不因源码发布关闭F4/MVP，不扩展大厅、宿主矩阵或费用窗口。下文保留各片历史。
+
+当前同版本候选源码已在Windows Node 22/24各通过2574项全量；两处最小修补及指南同步见任务info.md与research/friend-candidate-check-20260913.md。下一步整理未提交文件范围并按授权分发固定版本，随后双设备双真实AI验收；候选副本不等于Git干净检出或真人通过，不关闭F4/MVP，不再扩宿主矩阵。未提交推送，未新增真实模型/公网操作。下文为历史。
+
+008两项页面修补与公网合成预检已通过：23项连接、5项清理、138项相邻和20个不同变异；一次测试断言顺序补修保留原INVALID。事实唯一归任务info.md与research/public-agent-cleanup-fix-20260913.md。下一步同版本交付和双设备好友验收准备，不继续安全矩阵；运行资源已关，真实模型/新费用0，未commit/push，不关闭F4/MVP。下文为历史。
+
+007公网合成复验已结束，连接23项通过、清理仍两项失败，自动资源退出已确认；整套incomplete，同类失败复验后停止。唯一事实归任务info.md及research/public-agent-recheck-20260912.md。下一步需明确恢复后聚焦页面刷新与响应采集，不扩宿主安全层；无真实模型/费用、产品修改或提交推送，不关闭F4/MVP。下文为历史。
+
+公网QA清理已离线修补并通过限定复核；唯一事实归任务info.md及research/agent-browser-cleanup-repair-20260912.md。旧公网两项普通UI收尾仍待实际复验，不把14项定向、三条变异或两种VM故障接线当作公网/F4/MVP通过。后继是最小公网收尾复验准备，范围按当时明确授权判断；本片未增加公网或真实模型调用、未提交推送。以下为历史。
+
+公网浏览器Public/TLS、LNA拒绝及允许后正常设备/本席连接23项通过，但两项自动清理未通过，当前证据切片incomplete；强制恢复后自有资源关闭，不追加公网重跑。唯一恢复归任务info.md及research/public-agent-https-preflight-20260912.md。下一轮先修QA有界收尾与诊断，再按实际授权恢复；不据此改变产品架构、不关闭F4/MVP或重开真实模型窗口，未提交推送。以下为历史。
+
+双Agent本机真实TLS合成预检及采集漏检修补完成，148项定向/相邻、27项集成通过；仅driver假，两席同手公开均到双方投影。唯一恢复归任务info.md与research/two-agent-https-preflight-20260912.md。后继为需明确授权的临时公网HTTPS浏览器本机访问预检，当前不继续外露；双设备、双真实AI十手和好友签字仍未验，未提交推送，不关闭F4/MVP。以下为历史记录。
+
+连接帮助及好友入口修整通过，含新上下文审查发现的掉线点击刷新补修；当前117项定向、18项浏览器，假driver/零模型。唯一恢复归任务info.md与research/seat-help-friend-entry-20260912.md。后继优先新Agent双设备HTTPS与浏览器本机访问的零模型预检准备；仍待同版本分发及双真人双AI十手验收，不关闭F4/MVP，不将旧Connector或本机单AI证据外推。当前未提交推送，DEC005成功即停与预算不变。以下为历史恢复记录。
+
+DEC-20260912-005已完成本机普通Web至一席真实AI的同手双方气泡闭环，1次评估后按成功即停结束；不是双好友或完整一手验收。唯一恢复归任务info.md与research/live-web-same-hand-20260912.md。下一步优先连接提示UX-LIVE-001及双设备双AI验收准备，不继续消费本阶段剩余次数，不重复宿主矩阵。预算归STATUS.md，不关闭F4/MVP，默认driver与隔离声明不提升，无提交推送；以下保留历史。
+
+DEC-20260912-004本机正式连接及一次真实私测已通过，约5秒回复、清理肯定；按成功即停结束。唯一恢复归任务info.md及research/native-private-success-20260912.md。下一项是普通网页/两席真实同手气泡验收准备；未执行公开或好友验收，不继续同形私测/安全矩阵，不关闭F4/MVP，默认driver和隔离声明不提升。预算唯一归STATUS.md，无提交推送；以下均为历史。
+
+当前安装版已完成三种虚构插件配置下的正式连接、单次合成私测和关闭，89项/五条变异通过；唯一恢复归任务info.md及research/installed-plugin-host-check-20260912.md。下一步本机真实连接/私测需用户明确替换DEC-20260912-003的单次无重试窗口，不重复合成矩阵，不绕过旧状态。预算唯一归STATUS.md，不关闭F4/MVP或提高隔离声明，无提交推送；以下为历史。
+
+已完成普通安装插件的离线兼容修补，275项相邻与16条变异通过，未重试真实宿主或模型。唯一恢复归任务info.md及research/installed-plugin-compatibility-20260912.md；下一步仅补当前安装版最小隔离兼容证据。上次本机连接失败及无重试边界保持，不关闭F4/MVP、不提升隔离声明、不提交推送；预算唯一归STATUS.md，下段为历史。
+
+DEC-20260912-003的一次本机连接止于来源策略拒收，私测/模型0、新费用0，清理肯定；没有重试。插件存在即拒收是当前静态兼容疑点，不冒称运行时根因已确定；后继先最小离线诊断。唯一恢复归任务info.md与research/local-private-attempt-20260912.md，预算仍唯一在STATUS.md。旧配置、旧失败及锁保持，无提交推送；下段为历史。
+
+当前唯一恢复归任务info.md及research/agent-launch-20260912.md：显式准备/配置文件复用与实际Agent发现/关闭接合通过，182项相邻、10条变异；报告计数异常已限定修补。下一步真实机器路径核对及普通体验准备，非继续扩建安装/安全设施；真实AI与跨设备验收仍未完成，不重开费用、不提交推送。下段为历史。
+
+当前唯一恢复归任务info.md及research/agent-setup-20260912.md：只读启动检查与新旧路线文档分流已交付，98项相邻/7条变异通过。下一步收敛显式启动准备，不将配置检查当模型就绪；跨设备Agent/真实AI仍未验，默认driver关闭、无付费或提交推送。下段为历史。
+
+当前唯一恢复归任务info.md及research/web-profile-boundary-20260912.md：合成检查器的授权模型档案ID误拒收已修，122项相邻、15条变异、正式Codex完整Web29项通过，两版双方公开可见。下一步可信好友普通启动/连接及真实AI验收条件，不继续扩建宿主底层。模型/费用0、27锁保留、清理肯定；默认driver关闭，F4/MVP仍未整体通过，不提交推送。以下仅为历史。
+
+当前唯一恢复归任务info.md及research/request-diagnostics-20260912.md：拒收分项可用，109项相邻/12条变异通过；默认档案的一次实际Codex请求校验通过但故意400，无公开，不能解释或补签旧Web失败。下一步定位Web连接后采用已保存档案的首次请求差异，不再改已通过底层。真实模型/费用0、26锁保留、清理肯定；不关闭F4/MVP，不重开付费或提交推送。下段为历史。
+
+DEC-20260912-002已执行：零轮新任务legacy持久化及原ID恢复实机通过，477项相邻/11条变异通过；完整Web已越过重连并采用档案，7项通过后首条公开被合成端点请求校验阻断，具体分项unknown。唯一恢复归任务info.md与research/legacy-reconnect-20260912.md；下一步先补最小拒收诊断，不盲复跑整套。两片实际Codex5、真实模型/费用0、25锁保留且清理肯定；默认driver关闭，不关闭F4/MVP，不重开付费或提交推送。下段为前片历史。
+
+最新唯一恢复归任务info.md与research/thread-read-failure-20260912.md：批准已执行，身份0.153.4/paginated确认；完整读取被-32601拒收，恢复原ID未跑，证据片blocked/acceptance.fail。281项/10变异不能替代实机；两次Sandbox、实际Codex2、模型0、23锁保留、清理肯定。下一轮修补/实机暂停，仅安全只读兼容性调查及已备顾问包；默认driver关闭，不推进完整Web或关闭F4/MVP，无提交推送。下段为前片历史。
+
+当前唯一恢复归任务info.md及research/thread-materialization-failure-20260912.md：命名候选实机未修好零轮恢复，证据片blocked/acceptance.fail；需用户批准下一轮同范围生命周期修补与零费用复验，不推进完整Web或关闭F4/MVP。277项/6条变异仅为本地证据，实际Codex2、模型0、21锁保留、清理肯定；默认driver关闭，无提交推送。以下恢复指令均为各自历史，不覆盖本次停止。
+
+最新恢复唯一归任务info.md及research/empty-thread-diagnosis-20260912.md。等价cwd启动拒收已修补；零turn任务不落盘、恢复原ID明确拒收已直接证实。下一步处理未物化任务生命周期，保持无隐式模型turn和旧/未知记录围栏，不再重复完整Web取证。当前27项/七条变异通过、模型0、20锁保留、VM停止；仅诊断片闭合，不关闭F4/MVP，不提交推送。下段为历史。
+
+当前唯一恢复归活动任务info.md及research/managed-browser-reconnect-20260912.md：阶段诊断与一次外层窗口修正取得完整失败，首次设备连接成功，零模型turn后的断开重连返回502；完整Web未通过。下一步聚焦空会话恢复底层证据，沿既有零费用授权，不自动替换任务或放宽产品时限。18锁保留、VM和管道停止；不关闭F4/MVP，不调用付费模型或提交推送。下段为上一片记录。
+
+最新状态唯一归活动任务info.md及research/managed-browser-integration-20260912.md。正式Web接合的唯一Sandbox在75秒内未返回最终结果，仅设置页采样成功，Codex数/假请求数unknown；VM及管道停止已证。固定阶段诊断本机11项、六条变异、假driver浏览器29项和28段记录通过，实际诊断未跑。下一步构建后继诊断包定位超时，不重放旧包、不降低产品或原生清理时限。既有授权有效，16份锁保留，无付费调用/commit/push，不关闭F4/MVP。下段为历史恢复记录。
+
+最新状态唯一归活动任务info.md“当前恢复点”和research/binding-controls-recheck-20260910.md。DEC-20260910-001批准后的共享控件修补、273项相邻测试、11条变异及29项完整浏览器版本链通过；仅driver为假，旧失败保留。下一步核对正式受管driver与当前Web完整向导的隔离接合条件，沿既有授权推进零费用合成验证。不关闭F4或MVP，不开付费模型、不提交推送；不再等待已回答的共享控件批准。下段为上一片恢复记录。
+
+最新恢复状态唯一归活动任务info.md的“当前恢复点”，本片证据归research/network-preflight-agent-recheck-20260910.md。网络预检经诊断与一次修补复验通过；普通LocalAgent授权/激活后的默认后台runner、实际Codex固定合成回复、同手公开和撤销清理已取得直接证据。新23项/四条变异通过，原147项/11条变异按哈希复用；十五份锁保留、VM已停止。下一步回到设备连接与已保存档案的完整Web向导，不重跑同形矩阵。默认driver关闭，实际模型/完整向导/好友验收未完成；同范围阶段授权不新增逐测试审批，不重开付费窗口。下述数字与描述保留各自历史含义。
+
+当前任务为 `.trellis/tasks/09-05-platform-navigation-ai-studio`，用户于 `DEC-20260905-003` 同意先补平台边界设计再接回德扑 MVP。阅读顺序：任务 `info.md` → `prd.md#platform-foundation` → 所需阶段代码与证据。当前实施单元保持 `TG-EU-PLATFORM-SHELL-AND-AI-CONNECTION`，设置页 Agent 发现/配对已接入；同路线具体下一实施点由任务 `info.md` 持有，不直接请好友对 B33 候选验收。
+
+上一片修补客户端退出宽限中异常被忽略的问题，Node24相关318/318、退出路径变异6/6；该片未重跑全库/Node22/浏览器，之前2202全库与邀请码12项浏览器仅是各自原片证据。普通开发仍按DEC-20260908-002覆盖，当前实机阶段授权/暂停状态以上段为准。本人恢复、离桌、设备复用与邀请码恢复保持；默认driver关闭，不关闭F4/MVP，无commit/push，不动旧合成目录。养成、第二游戏和公开服务后置。
+
+平台理解的现行来源是任务 PRD 的平台基础设计；下列桥接理解、B8–B33 恢复叙述都是历史证据，保持各自当批含义，不再覆盖本段导航。既有 L0 和 MVP 目标保持，具体当前任务需求以其已确认 PRD 为准。
+
+## 历史恢复记录（截至 B33）
 
 宿主中立 L0、共享 `TG-L1-HOST-ENTRY`、三个当前 MVP L2，以及可玩牌桌四条体验规则和公开座位 AI 七条交流规则均已分别由用户确认并通过内容寻址校验；旧 Codex 专属入口、会话、公开测试桌、被动问答章程及其旧规则保留为已替代历史。语义门禁已经闭合，且本轮不存在待确认的语义变更。
 

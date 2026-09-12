@@ -1,0 +1,349 @@
+{
+  "schema": "tokengold.host-eof-cleanup-evidence.v1",
+  "summary": "旧关闭顺序复现exit后管道未关；修复为空闲EOF宽限后，同样的单个合成失败回合在原两秒内确认close。具体持有管道者unknown，历史失败不改判。",
+  "captures": [
+    {
+      "source_file": "C:/Users/13015/AppData/Local/Temp/tokengold-tool-isolation-20260907/post-turn-once.json",
+      "source_sha256": "fc5431ce60608e886eafb635ec816bfe47d66fbbf9d4f5e676c59e7f24112cd5",
+      "raw_capture": {
+        "mode": "post-turn-once",
+        "authorization": "DEC-20260908-004",
+        "hashes": {
+          "binary": "e5aa76d19c7c94e2e9ef9b707d590206a73ac0e97c8ddc8382181242494bef75",
+          "client": "d66907d2ad58c6d1e0feaa9b4bc5119ab3c6f7e0c2df3daada78b0d793d6133d",
+          "observer": "203b8c738b333faec481da6106e4af28434a748aadcb7c6c7501b646f163cb72",
+          "script": "79af391d7ffa1720424b68d6c7cdd47045d0b5859eb59f6dd515b1d86f8851c5"
+        },
+        "observed_at": "2026-09-07T20:12:24.342Z",
+        "elapsed_ms": 2404.018,
+        "fixture": "C:\\Users\\13015\\AppData\\Local\\Temp\\tokengold-post-turn-fixture-kvdjMN",
+        "fixture_removed": false,
+        "spawn_attempts": 1,
+        "request_timeout_ms": 5000,
+        "cleanup_timeout_ms": 2000,
+        "rpc": [
+          "initialize",
+          "initialized",
+          "thread/start",
+          "turn/start"
+        ],
+        "blocked_rpc": 0,
+        "initialize_ok": true,
+        "initialize_done_ms": 305.845,
+        "close_began_ms": 396.021,
+        "close_done_ms": 2402.965,
+        "cleanup_ok": false,
+        "error": null,
+        "kills": [
+          {
+            "at_ms": 396.22,
+            "signal": "SIGTERM",
+            "returned": true,
+            "threw": false
+          },
+          {
+            "at_ms": 2402.796,
+            "signal": "SIGKILL",
+            "returned": false,
+            "threw": false
+          }
+        ],
+        "stderr_bytes": 0,
+        "http_requests": 1,
+        "responses_finished": 1,
+        "requests": [
+          {
+            "method": "POST",
+            "url": "/v1/responses",
+            "byte_count": 21510,
+            "model": "gpt-5.4-mini",
+            "tool_count": 0,
+            "parse_ok": true
+          }
+        ],
+        "fixture_listener_closed": true,
+        "thread_created": true,
+        "thread_done_ms": 334.902,
+        "turn_done_ms": 395.983,
+        "turn_error": "app_server_turn_failed",
+        "terminal_status": "failed",
+        "synthetic_error_matched": true,
+        "host_events": [
+          {
+            "at_ms": 306.3,
+            "method": "remoteControl/status/changed"
+          },
+          {
+            "at_ms": 335.557,
+            "method": "thread/started"
+          },
+          {
+            "at_ms": 379.673,
+            "method": "thread/status/changed"
+          },
+          {
+            "at_ms": 379.83,
+            "method": "turn/started"
+          },
+          {
+            "at_ms": 387.758,
+            "method": "item/started"
+          },
+          {
+            "at_ms": 388.024,
+            "method": "item/completed"
+          },
+          {
+            "at_ms": 395.397,
+            "method": "thread/status/changed"
+          },
+          {
+            "at_ms": 395.435,
+            "method": "error"
+          },
+          {
+            "at_ms": 395.446,
+            "method": "turn/completed"
+          }
+        ],
+        "before_close": {
+          "schema": "tokengold.child-lifecycle.v1",
+          "truncated": false,
+          "detached": false,
+          "processes": [
+            {
+              "pid": 37736,
+              "spawn_ms": 42.022,
+              "exit_ms": null,
+              "close_ms": null,
+              "stdin_close_ms": null,
+              "stdout_end_ms": null,
+              "stdout_close_ms": null,
+              "stderr_end_ms": null,
+              "stderr_close_ms": null
+            }
+          ]
+        },
+        "at_cleanup": {
+          "schema": "tokengold.child-lifecycle.v1",
+          "truncated": false,
+          "detached": false,
+          "processes": [
+            {
+              "pid": 37736,
+              "spawn_ms": 42.022,
+              "exit_ms": 439.586,
+              "close_ms": null,
+              "stdin_close_ms": 396.445,
+              "stdout_end_ms": null,
+              "stdout_close_ms": null,
+              "stderr_end_ms": null,
+              "stderr_close_ms": null
+            }
+          ]
+        },
+        "after_fixture_server_close": {
+          "schema": "tokengold.child-lifecycle.v1",
+          "truncated": false,
+          "detached": false,
+          "processes": [
+            {
+              "pid": 37736,
+              "spawn_ms": 42.022,
+              "exit_ms": 439.586,
+              "close_ms": null,
+              "stdin_close_ms": 396.445,
+              "stdout_end_ms": null,
+              "stdout_close_ms": null,
+              "stderr_end_ms": null,
+              "stderr_close_ms": null
+            }
+          ]
+        },
+        "parent_environment_unchanged": true,
+        "account_configuration": "synthetic-only; not an OS-wide file-access audit",
+        "task_requests": 1,
+        "model_turn_requests": 1,
+        "real_model_calls": 0,
+        "limits": "One synthetic failing turn; process/stdio cleanup evidence only. No real AI, execution-isolation or multiplayer acceptance.",
+        "post_turn_cleanup_verified": false
+      }
+    },
+    {
+      "source_file": "C:/Users/13015/AppData/Local/Temp/tokengold-tool-isolation-20260907/post-turn-recheck.json",
+      "source_sha256": "25ea427808094852cf5d521ed70fa815117e4e13e24a462dfdc9c2d3e2f6ebb8",
+      "raw_capture": {
+        "mode": "post-turn-recheck",
+        "authorization": "DEC-20260908-004",
+        "hashes": {
+          "binary": "e5aa76d19c7c94e2e9ef9b707d590206a73ac0e97c8ddc8382181242494bef75",
+          "client": "e9c8127202d6d5d500666d10575b631ddd44bf220ce202ef49b3135b0d625d2e",
+          "observer": "203b8c738b333faec481da6106e4af28434a748aadcb7c6c7501b646f163cb72",
+          "script": "e2d5a34278859c9b9e5a8aea09239ace87fee490a0692c8f18f4f4d512cb916b"
+        },
+        "observed_at": "2026-09-07T20:20:10.037Z",
+        "elapsed_ms": 1560.956,
+        "fixture": "C:\\Users\\13015\\AppData\\Local\\Temp\\tokengold-post-turn-fixture-UVt6Am",
+        "fixture_removed": false,
+        "spawn_attempts": 1,
+        "request_timeout_ms": 5000,
+        "cleanup_timeout_ms": 2000,
+        "rpc": [
+          "initialize",
+          "initialized",
+          "thread/start",
+          "turn/start"
+        ],
+        "blocked_rpc": 0,
+        "initialize_ok": true,
+        "initialize_done_ms": 318.012,
+        "close_began_ms": 410.202,
+        "close_done_ms": 1559.475,
+        "cleanup_ok": true,
+        "error": null,
+        "kills": [
+          {
+            "at_ms": 1421.765,
+            "signal": "SIGTERM",
+            "returned": false,
+            "threw": false
+          }
+        ],
+        "stderr_bytes": 0,
+        "http_requests": 1,
+        "responses_finished": 1,
+        "requests": [
+          {
+            "method": "POST",
+            "url": "/v1/responses",
+            "byte_count": 21510,
+            "model": "gpt-5.4-mini",
+            "tool_count": 0,
+            "parse_ok": true
+          }
+        ],
+        "fixture_listener_closed": true,
+        "thread_created": true,
+        "thread_done_ms": 351.031,
+        "turn_done_ms": 410.158,
+        "turn_error": "app_server_turn_failed",
+        "terminal_status": "failed",
+        "synthetic_error_matched": true,
+        "host_events": [
+          {
+            "at_ms": 318.651,
+            "method": "remoteControl/status/changed"
+          },
+          {
+            "at_ms": 351.826,
+            "method": "thread/started"
+          },
+          {
+            "at_ms": 393.888,
+            "method": "thread/status/changed"
+          },
+          {
+            "at_ms": 394.089,
+            "method": "turn/started"
+          },
+          {
+            "at_ms": 402.615,
+            "method": "item/started"
+          },
+          {
+            "at_ms": 402.639,
+            "method": "item/completed"
+          },
+          {
+            "at_ms": 409.488,
+            "method": "thread/status/changed"
+          },
+          {
+            "at_ms": 409.524,
+            "method": "error"
+          },
+          {
+            "at_ms": 409.535,
+            "method": "turn/completed"
+          }
+        ],
+        "before_close": {
+          "schema": "tokengold.child-lifecycle.v1",
+          "truncated": false,
+          "detached": false,
+          "processes": [
+            {
+              "pid": 4308,
+              "spawn_ms": 40.658,
+              "exit_ms": null,
+              "close_ms": null,
+              "stdin_close_ms": null,
+              "stdout_end_ms": null,
+              "stdout_close_ms": null,
+              "stderr_end_ms": null,
+              "stderr_close_ms": null
+            }
+          ]
+        },
+        "at_cleanup": {
+          "schema": "tokengold.child-lifecycle.v1",
+          "truncated": false,
+          "detached": false,
+          "processes": [
+            {
+              "pid": 4308,
+              "spawn_ms": 40.658,
+              "exit_ms": 466.808,
+              "close_ms": 1558.986,
+              "stdin_close_ms": 411.451,
+              "stdout_end_ms": 1558.411,
+              "stdout_close_ms": 1559.062,
+              "stderr_end_ms": 1558.728,
+              "stderr_close_ms": 1558.95
+            }
+          ]
+        },
+        "after_fixture_server_close": {
+          "schema": "tokengold.child-lifecycle.v1",
+          "truncated": false,
+          "detached": false,
+          "processes": [
+            {
+              "pid": 4308,
+              "spawn_ms": 40.658,
+              "exit_ms": 466.808,
+              "close_ms": 1558.986,
+              "stdin_close_ms": 411.451,
+              "stdout_end_ms": 1558.411,
+              "stdout_close_ms": 1559.062,
+              "stderr_end_ms": 1558.728,
+              "stderr_close_ms": 1558.95
+            }
+          ]
+        },
+        "parent_environment_unchanged": true,
+        "account_configuration": "synthetic-only; not an OS-wide file-access audit",
+        "task_requests": 1,
+        "model_turn_requests": 1,
+        "real_model_calls": 0,
+        "limits": "One synthetic failing turn; process/stdio cleanup evidence only. No real AI, execution-isolation or multiplayer acceptance.",
+        "post_turn_cleanup_verified": true
+      }
+    }
+  ],
+  "follow_up": {
+    "observed_at": "2026-09-07T20:21:38.4074519Z",
+    "observed_pids_present": [],
+    "first_fixture_exists": true,
+    "recheck_fixture_exists": true,
+    "directory_cleanup": "not_attempted",
+    "note": "两个新合成目录主动保留；此前同类目录删除已被工具策略拒绝，本批未重新尝试，不能表述成本批又收到拒绝。未改动旧目录或其他任务。"
+  },
+  "boundary": {
+    "real_model_calls": 0,
+    "tool_execution_isolation": "not_verified",
+    "real_table_ai": "not_verified",
+    "public_acceptance": "not_run",
+    "commit_push": false
+  }
+}

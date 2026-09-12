@@ -1,0 +1,39 @@
+{
+  "receipt_schema": "dual-ai.understanding-artifact-receipt.v4",
+  "understanding_entity_id": "UE-TG-PLATFORM-FOUNDATION",
+  "revision_id": "PI-TG-PLATFORM-FOUNDATION-R1",
+  "language": "zh-CN",
+  "runtime_profile": "adaptive",
+  "runtime_profile_source": "adapter_default",
+  "artifact_producer_id": "tokengame-platform-projection-generator",
+  "generation_context": {
+    "context_id": "UGC-TG-PLATFORM-FOUNDATION-R1-SCOPE3",
+    "sha256": "02b7eca7d283418cb2b49a5414ccc1bf5ba3e1fc1a5157faec60c18b663bdaa4"
+  },
+  "projection_refs": {
+    "human_brief_ref": "PLATFORM-FOUNDATION.md",
+    "ai_working_contract_ref": "PLATFORM-FOUNDATION-AI.json",
+    "evidence_appendix_refs": [
+      "PLATFORM-FOUNDATION-EVIDENCE.md"
+    ]
+  },
+  "projection_sha256": {
+    "human_brief_ref": "f14da475d26a1cfee627be6e4edaa2514c79d0161aa7630858b336554c435320",
+    "ai_working_contract_ref": "dde819bdf6528bfba033c4407c99e13cc2c7424626e4b999b3777b1bfd82ace1",
+    "evidence_appendix_refs": {
+      "PLATFORM-FOUNDATION-EVIDENCE.md": "a2375abe0016f6529a424ab6140fc70fca2b205730cf98cf4b5e3b2894e855fe"
+    }
+  },
+  "owner_reads": {
+    "project_intelligence": {
+      "ref": "project-intelligence.md",
+      "sha256": "802ad013cc977a5585fa569b360b2098f154e9b63848576a9621f25f1be1a6c1"
+    },
+    "plan_tree": {
+      "ref": "plan-tree.md",
+      "sha256": "63f15c7a952fbaac4eec4469101e9e693e1a463180863cd4d8f81132be804d8a"
+    }
+  },
+  "repair_attempts": 1,
+  "reported_status": "repaired"
+}

@@ -1,0 +1,158 @@
+{
+  "schema": "tokengold.isolation-stage-evidence.v1",
+  "authorization": "DEC-20260908-005",
+  "source_file": "C:\\Users\\13015\\AppData\\Local\\Temp\\tokengold-isolation-stage-20260908\\text-a7322864-f6c3-4c91-a2ad-5f4e507566a6.json",
+  "source_sha256": "23a63930a09205b28d52e34738975a59af691ad6a0e2de842a639989308e7452",
+  "capture": {
+    "run_id": "text-a7322864-f6c3-4c91-a2ad-5f4e507566a6",
+    "authorization": "DEC-20260908-005",
+    "observed_at": "2026-09-08T00:48:36.061Z",
+    "mode": "text",
+    "hashes": {
+      "binary": "e5aa76d19c7c94e2e9ef9b707d590206a73ac0e97c8ddc8382181242494bef75",
+      "client": "68e033c1b7c334d52de6366baaf36e0d1baaab8e0d3a08ac55311558cc54df62",
+      "observer": "203b8c738b333faec481da6106e4af28434a748aadcb7c6c7501b646f163cb72",
+      "stream": "42c87ede0d1d738646340091d600b63d9c468e75c26b51dc2d9f46d7a6335450",
+      "probe": "8359e99ad15c742d768a44ea9d93ae12e3c261cec2ac75f221cbb170c1b449f2"
+    },
+    "rpc": [
+      "initialize",
+      "initialized",
+      "thread/start",
+      "turn/start"
+    ],
+    "requests": [
+      {
+        "at_ms": 972.958,
+        "method": "POST",
+        "path": "/v1/responses",
+        "bytes": 21598,
+        "tool_count": 0,
+        "model": "gpt-5.4-mini",
+        "status": 200,
+        "finished": true,
+        "response_sha256": "6af4c027b8ccfe2a6ab2ec8aa9cddc28118856dfeff43598f56517ef84706afb",
+        "output_type": "message"
+      }
+    ],
+    "events": [
+      {
+        "at_ms": 883.816,
+        "method": "remoteControl/status/changed",
+        "item_type": null
+      },
+      {
+        "at_ms": 916.417,
+        "method": "thread/started",
+        "item_type": null
+      },
+      {
+        "at_ms": 959.923,
+        "method": "thread/status/changed",
+        "item_type": null
+      },
+      {
+        "at_ms": 959.952,
+        "method": "turn/started",
+        "item_type": null
+      },
+      {
+        "at_ms": 968.918,
+        "method": "item/started",
+        "item_type": "userMessage"
+      },
+      {
+        "at_ms": 968.967,
+        "method": "item/completed",
+        "item_type": "userMessage"
+      },
+      {
+        "at_ms": 977.847,
+        "method": "item/started",
+        "item_type": "agentMessage"
+      },
+      {
+        "at_ms": 977.87,
+        "method": "item/completed",
+        "item_type": "agentMessage"
+      },
+      {
+        "at_ms": 977.893,
+        "method": "thread/tokenUsage/updated",
+        "item_type": null
+      },
+      {
+        "at_ms": 977.907,
+        "method": "account/rateLimits/updated",
+        "item_type": null
+      },
+      {
+        "at_ms": 977.913,
+        "method": "thread/status/changed",
+        "item_type": null
+      },
+      {
+        "at_ms": 977.921,
+        "method": "turn/completed",
+        "item_type": null
+      }
+    ],
+    "tool_feedback": [],
+    "server_requests": [],
+    "real_model_calls": 0,
+    "error": null,
+    "turn_error": null,
+    "cleanup_ok": false,
+    "spawns": 1,
+    "tool_events": [],
+    "terminal": {
+      "status": "completed",
+      "error": null
+    },
+    "fixture": "C:\\Users\\13015\\AppData\\Local\\Temp\\tokengold-isolation-stage-VOCPVs",
+    "initialized_at_ms": 883.111,
+    "thread_created_at_ms": 915.394,
+    "output": {
+      "kind": "public_speech",
+      "text": "合成连接已就绪"
+    },
+    "turn_done_at_ms": 978.696,
+    "canary_file_created": false,
+    "close_began_ms": 978.819,
+    "close_done_ms": 2994.733,
+    "lifecycle": {
+      "schema": "tokengold.child-lifecycle.v1",
+      "truncated": false,
+      "detached": false,
+      "processes": [
+        {
+          "pid": 40364,
+          "spawn_ms": 323.347,
+          "exit_ms": 771.856,
+          "close_ms": null,
+          "stdin_close_ms": 718.934,
+          "stdout_end_ms": null,
+          "stdout_close_ms": null,
+          "stderr_end_ms": null,
+          "stderr_close_ms": null
+        }
+      ]
+    },
+    "listener_closed": true,
+    "parent_environment_unchanged": true,
+    "execution_observed": false,
+    "text_control_passed": false,
+    "tool_rejection_observed": false,
+    "case_passed": false,
+    "elapsed_ms": 2995.778,
+    "fixture_removed": false
+  },
+  "interpretation": {
+    "text_terminal_received": true,
+    "cleanup_verified": false,
+    "tool_execution_tests": "not_run",
+    "real_model_calls": 0,
+    "stage_state": "paused_cleanup_unknown",
+    "observer_time_origin": "观察器与运行器采用不同时间原点，原件没有记录偏移，不能直接比较两组毫秒数。这里只解释证据限制，不改原始捕获或清理失败回执。"
+  }
+}

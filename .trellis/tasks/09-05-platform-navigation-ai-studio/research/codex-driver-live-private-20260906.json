@@ -1,0 +1,46 @@
+{
+  "schema": "tokengold.codex-driver-live-private-evidence.v1",
+  "observed_at": "2026-09-06",
+  "scope": "one bounded private Codex App Server diagnostic; no table or public publication",
+  "authorization": {
+    "source": "user_current_instruction_2026-09-06",
+    "per_operation_ceiling_usd": 5,
+    "project_cumulative_ceiling_usd": 5,
+    "planned_calls": 1,
+    "actual_model_calls": 1,
+    "settled_spend_usd": "unknown"
+  },
+  "host": {
+    "cli_version": "codex-cli 0.153.4",
+    "login_mode": "api_key",
+    "provider": "custom",
+    "model": "gpt-6-astra",
+    "reasoning_effort": "ultra"
+  },
+  "probe": {
+    "status": "completed",
+    "real_host_evidence": "private_terminal_received",
+    "response_elapsed_ms": 9870,
+    "elapsed_ms": 11363,
+    "table_commands": 0,
+    "public_speech_published": false,
+    "game_task_persistence": "local_store",
+    "tool_isolation": "not_verified",
+    "cleanup_ok": true,
+    "driver_connect_attempted": true,
+    "private_test_attempted": true,
+    "test_id": "omitted_from_shared_evidence"
+  },
+  "preceding_configuration_attempt": {
+    "status": "failed_before_model",
+    "reason": "stale_executable_path",
+    "model_calls": 0,
+    "retry_basis": "corrected local executable discovery within the same authorized diagnostic operation"
+  },
+  "claim_limits": [
+    "证明真实 Codex App Server 私有结构化终态可达。",
+    "不证明 Agent 默认接线、牌局内公开气泡、主动唤醒、工具隔离或双好友真人验收。",
+    "response_elapsed_ms 是探针回合耗时，不是牌桌行动时钟或用户体验承诺。",
+    "费用结算与中转站扣费方式 unknown；本记录不把预算当实际消费。"
+  ]
+}
