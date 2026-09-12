@@ -1,0 +1,76 @@
+{
+  "name": "显式本地来源候选的请求、准备记录与时限边界",
+  "test": "test/codex-source-policy.test.cjs",
+  "mutations": [
+    {
+      "id": "enable-local-skill-instructions",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "\"skills.include_instructions\": false,",
+      "replace": "\"skills.include_instructions\": true,",
+      "note": "所有准备入口都须关闭自动Skill说明，不能只有提示词约束。"
+    },
+    {
+      "id": "omit-discovered-skill-paths",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "[...configSnapshot.rules, ...skillSnapshot.paths.map(value => ({ path: value }))]",
+      "replace": "[...configSnapshot.rules]",
+      "note": "同名不同路径必须分别禁用，不以空规则清单冒充已隔离。"
+    },
+    {
+      "id": "omit-literal-mcp-disables",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "mcp_servers: Object.freeze(Object.fromEntries(configSnapshot.mcpServers.map(item => [item.name, Object.freeze({ enabled: false })]))),",
+      "replace": "mcp_servers: Object.freeze({}),",
+      "note": "逐名称构造字面键，空字典不能代替禁用已继承来源。"
+    },
+    {
+      "id": "ignore-prepared-source-fingerprint",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "source.fingerprint !== expectedSources.fingerprint || source.epoch !== expectedSources.epoch",
+      "replace": "source.epoch !== expectedSources.epoch",
+      "note": "两次稳定读取之间的来源变化也要拒收，不能只查同次稳定性。"
+    },
+    {
+      "id": "omit-configured-plugin-disables",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "plugins: Object.freeze(Object.fromEntries(configSnapshot.configuredPlugins.map(item => [item.name, Object.freeze({ enabled: false })]))),",
+      "replace": "plugins: Object.freeze({}),",
+      "note": "接受合法已安装元数据后必须逐项禁用，不能只删存在性拒收。"
+    },
+    {
+      "id": "enable-configured-plugin-in-game",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "configSnapshot.configuredPlugins.map(item => [item.name, Object.freeze({ enabled: false })])",
+      "replace": "configSnapshot.configuredPlugins.map(item => [item.name, Object.freeze({ enabled: true })])",
+      "note": "游戏任务不能继承或启用用户工作插件。"
+    },
+    {
+      "id": "ignore-configured-plugin-changes",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "JSON.stringify([mcpServers, configuredPlugins, versions])",
+      "replace": "JSON.stringify([mcpServers, [], versions])",
+      "note": "已安装插件的增删或启用标记改变仍应使旧准备失效。"
+    },
+    {
+      "id": "keep-old-preparation-after-failed-resume",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "if (config.sourcePolicy) preparedSourceTasks.delete(threadId);",
+      "replace": "void 0;",
+      "note": "恢复失败不能复用旧准备记录继续发模型请求。"
+    },
+    {
+      "id": "ignore-total-turn-timeout-classification",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "const turnExpired = timedOut || error?.code === \"app_server_turn_timeout\"\n        || (expectedSources && performance.now() >= expiresAt);",
+      "replace": "const turnExpired = timedOut || error?.code === \"app_server_turn_timeout\";",
+      "note": "来源检查恰在整体截止返回时，错误类型仍须对应模型总时限。"
+    },
+    {
+      "id": "ignore-candidate-terminal-monotonic-deadline",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "if (controller.signal.aborted || Date.now() - beganAt >= timeoutMs\n        || (expectedSources && performance.now() >= expiresAt)) fail(\"app_server_turn_timeout\");",
+      "replace": "if (controller.signal.aborted || Date.now() - beganAt >= timeoutMs) fail(\"app_server_turn_timeout\");",
+      "note": "墙钟未推进也不能接收单调截止之外的终态。"
+    }
+  ]
+}

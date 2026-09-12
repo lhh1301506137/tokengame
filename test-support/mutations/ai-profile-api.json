@@ -1,0 +1,54 @@
+{
+  "name": "AI档案HTTP权限、编码与当前回执",
+  "note": "本机合成HTTP请求；不调用模型。",
+  "mutations": [
+    {
+      "id": "profile-fingerprint-before-content-validation",
+      "file": "src/agent/server.cjs",
+      "find": "if (operation === \"profile.save\") validateAiProfileContent(body.content);",
+      "replace": "/* malformed content reaches recursive fingerprint */",
+      "test": "test/agent-profile-api.test.cjs",
+      "note": "档案内容必须在递归指纹之前完成有界固定结构检查。"
+    },
+    {
+      "id": "profile-fingerprint-before-revision-validation",
+      "file": "src/agent/server.cjs",
+      "find": "if (!Number.isSafeInteger(body.expected_revision) || body.expected_revision < 0\n        || (operation === \"profile.restore\" && (!Number.isSafeInteger(body.revision) || body.revision < 1))) {",
+      "replace": "if (false) {",
+      "test": "test/agent-profile-api.test.cjs",
+      "note": "深层修订字段不能变成内部错误。"
+    },
+    {
+      "id": "profile-fingerprint-before-nonce-validation",
+      "file": "src/agent/server.cjs",
+      "find": "if (typeof body.nonce !== \"string\") throw agentError(\"agent_challenge_rejected\", 403);",
+      "replace": "/* malformed nonce reaches fingerprint */",
+      "test": "test/agent-profile-api.test.cjs",
+      "note": "非法nonce应先拒收且不消耗挑战。"
+    },
+    {
+      "id": "profile-replay-old-version",
+      "file": "src/agent/server.cjs",
+      "find": "if (current?.profile_id !== result.profile.profile_id || current?.revision !== result.profile.revision) {",
+      "replace": "if (false) {",
+      "test": "test/agent-profile-api.test.cjs",
+      "note": "旧成功回执不能冒充当前保存版本。"
+    },
+    {
+      "id": "profile-http-lossy-utf8",
+      "file": "src/agent/server.cjs",
+      "find": "new TextDecoder(\"utf-8\", { fatal: true }).decode(Buffer.concat(chunks))",
+      "replace": "new TextDecoder(\"utf-8\").decode(Buffer.concat(chunks))",
+      "test": "test/agent-profile-api.test.cjs",
+      "note": "非法字节不能悄悄变成人格文本。"
+    },
+    {
+      "id": "profile-access-with-legacy-policy",
+      "file": "src/shared/agent-protocol.cjs",
+      "find": "const AGENT_POLICY_VERSION = 3;",
+      "replace": "const AGENT_POLICY_VERSION = 1;",
+      "test": "test/agent-profile-api.test.cjs",
+      "note": "新增数据权限必须重新批准来源。"
+    }
+  ]
+}

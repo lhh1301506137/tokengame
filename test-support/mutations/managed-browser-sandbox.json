@@ -1,0 +1,12 @@
+{
+  "name": "正式浏览器接合的来源与真实驱动防伪",
+  "test": "test/managed-browser-sandbox.test.cjs",
+  "mutations": [
+    {"id":"request-ignores-runner-snapshot","file":"test-support/managed-game-request.cjs","find":"requireCheck(observed.context_matches, \"frozen_input\");","replace":"void expected.value;"},
+    {"id":"request-exposes-opponent-cards","file":"test-support/managed-game-request.cjs","find":"requireCheck(seats.filter(s => Array.isArray(s?.hole_cards) && s.hole_cards.length === 2).length === 1, \"own_cards\");\n  requireCheck(seats.filter(s => s?.hole_cards === null).length === 1, \"opponent_cards\");","replace":"void seats;"},
+    {"id":"browser-label-replaces-process-proof","file":"test-support/managed-browser-sandbox.cjs","find":"&& result.receipts.length === 4 && result.receipts.every(r => r.valid === true);","replace":"&& true;"},
+    {"id":"receipt-ignores-close-deadline","file":"test-support/managed-browser-sandbox.cjs","find":"r.elapsed_ms < 2000","replace":"r.elapsed_ms < 20000"},
+    {"id":"observer-substitutes-silent-output","file":"test-support/manual-profile-browser-acceptance.cjs","find":"return value; // Never substitute the caller's output with a passing fake.","replace":"return { output: { kind: 'public_speech', text: speech(number) } };"},
+    {"id":"manifest-allows-parent-escape","file":"test-support/managed-browser-sandbox.cjs","find":"!file.split(\"/\").some(s => !s || s === \".\" || s === \"..\")","replace":"true"}
+  ]
+}

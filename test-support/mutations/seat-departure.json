@@ -1,0 +1,22 @@
+{
+  "name": "离桌本机收尾与在途接入围栏",
+  "note": "只在冻结源码上串行执行，全部使用假模型。",
+  "mutations": [
+    { "id": "leave-skips-local-cleanup", "file": "web/table/table.js",
+      "find": "try { await revokeOwnedLocalSeat(); } catch { localFailure = true; }",
+      "replace": "try { await Promise.resolve(); } catch { localFailure = true; }",
+      "test": "test/table-wake-bootstrap.test.cjs", "note": "普通离桌必须真正先收尾本机，失败仍释放真人席位。" },
+    { "id": "leave-drops-pending-activation", "file": "web/table/table.js",
+      "find": "if (modelActivationPending) await modelBindingCompletion;",
+      "replace": "if (false) await modelBindingCompletion;",
+      "test": "test/table-wake-bootstrap.test.cjs", "note": "在途激活不能在旧凭据已失效之后才丢弃回执。" },
+    { "id": "leave-waits-unbounded-table-request", "file": "web/table/table.js",
+      "find": "if (modelActivationPending) await modelBindingCompletion;",
+      "replace": "await modelBindingCompletion;",
+      "test": "test/table-wake-bootstrap.test.cjs", "note": "配置读取和表端签发悬挂不应阻止真人离桌。" },
+    { "id": "leave-forgets-active-revoke", "file": "web/table/table.js",
+      "find": "if (localSeatCleanup?.agent === local && localSeatCleanup.session === state.sessionToken",
+      "replace": "if (false && localSeatCleanup?.agent === local && localSeatCleanup.session === state.sessionToken",
+      "test": "test/table-wake-bootstrap.test.cjs", "note": "同席已有清理只能等待同一次，不能重复发起或提前撤令牌。" }
+  ]
+}

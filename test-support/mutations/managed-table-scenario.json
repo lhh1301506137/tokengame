@@ -1,0 +1,13 @@
+{
+  "name": "正式牌桌合成接合证据",
+  "test": "test/managed-table-scenario.test.cjs",
+  "mutations": [
+    {"id":"missing-public-event","file":"test-support/managed-table-scenario.cjs","find":"assert.equal(speeches.length, 1, \"one authoritative public event, not just a driver return\");","replace":"if (speeches.length === 0) return;","note":"没有公开事件不能由driver返回或空集合冒充通过。"},
+    {"id":"different-hand","file":"test-support/managed-table-scenario.cjs","find":"assert.equal(event.payload.hand_index, before.room.hand_index);","replace":"void 0;","note":"发言必须属于实际启动的同一手。"},
+    {"id":"one-sided-view","file":"test-support/managed-table-scenario.cjs","find":"assert.equal(views.length, 2, \"both normal player views are required\");","replace":"void 0;","note":"只有本席看到发言不足以证明双方投影。"},
+    {"id":"opponent-input-leak","file":"test-support/managed-table-scenario.cjs","find":"q.opponent_cards_absent === true","replace":"true","note":"模型输入的对手底牌隔离须独立核对。"},
+    {"id":"unclosed-beta","file":"test-support/managed-table-scenario.cjs","find":"table.beta_closed === true","replace":"true","note":"停止runner或宿主不能替代牌桌HTTP关闭。"},
+    {"id":"second-intent","file":"test-support/managed-table-scenario.cjs","find":"table.idle_claimed === 0","replace":"true","note":"同源回复后不能再次领取造成AI自激。"}
+  ],
+  "excluded": []
+}

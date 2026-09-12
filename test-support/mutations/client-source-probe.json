@@ -1,0 +1,11 @@
+{
+  "name": "客户端来源候选实机判据不可被旧策略或空白证据替代",
+  "test": "test/windows-codex-sources-probe.test.cjs",
+  "mutations": [
+    {"id":"omit-client-policy-option","file":"test-support/windows-codex-sources-probe.cjs","find":"? { sourcePolicy: \"disable_local_candidate\" } : {};","replace":"? {} : {};","note":"受限组必须在客户端构造时显式选择，而非靠发送器补丁。"},
+    {"id":"omit-client-wire-evidence","file":"test-support/windows-codex-sources-probe.cjs","find":"if (r.variant === \"client_policy\" && !clientPolicyEvidence(r)) return false;","replace":"if (false) return false;","note":"正文不可见也不能把未读来源或未用客户端的结果补签。"},
+    {"id":"ignore-source-read-sequence","file":"test-support/windows-codex-sources-probe.cjs","find":"if (r.rpc.length !== expected.length || r.rpc.some((m, i) => m.method !== expected[i])) return false;","replace":"if (false) return false;","note":"缺少准备或回合前来源检查必须使观察不通过。"},
+    {"id":"allow-mcp-start-in-restricted-case","file":"test-support/windows-codex-sources-probe.cjs","find":"r.mcp_initialized === 0 && r.mcp_lists === 0","replace":"true","note":"没有目录或工具调用不代表没有初始化MCP。"},
+    {"id":"export-source-response-values","file":"test-support/windows-codex-sources-probe.cjs","find":"[key.slice(0, 128), type(v)]","replace":"[key.slice(0, 128), v]","note":"诊断形状不能带出配置值或技能正文。"}
+  ]
+}

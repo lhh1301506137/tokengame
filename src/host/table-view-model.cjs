@@ -76,6 +76,26 @@ function handSeatByPlayer(publicHand) {
   return map;
 }
 
+// 只翻译权威已接纳的显示字段，不能将档案正文或未来内部字段整体展开到浏览器。
+function aiIdentity(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)
+    || typeof value.name !== "string" || typeof value.avatar !== "string") return null;
+  return { name: value.name, avatar: value.avatar };
+}
+
+function aiConfiguration(value) {
+  const identity = aiIdentity(value);
+  if (identity === null || !Number.isSafeInteger(value.revision) || value.revision < 1
+    || !Number.isSafeInteger(value.max_public_per_hand) || value.max_public_per_hand < 0
+    || !Number.isSafeInteger(value.response_timeout_ms) || value.response_timeout_ms < 1) return null;
+  return {
+    revision: value.revision,
+    ...identity,
+    max_public_per_hand: value.max_public_per_hand,
+    response_timeout_ms: value.response_timeout_ms,
+  };
+}
+
 // 本席的私密牌局视图（view.hand）与公共视图（projection.public_hand）的区别只有两处：
 // 自己的 hole_cards 与 legal_actions。其余字段两边相同，所以私密视图存在时整份用它，
 // 不做逐字段合并——合并要维护一张「哪个字段该取哪边」的表，而那张表出错就是发牌错误。
@@ -246,6 +266,7 @@ function buildSeats({
         mode: ai?.mode ?? null,
         status: ai?.status ?? null,
         hand_quota_remaining: ai?.ai_hand_quota_remaining ?? null,
+        configuration: aiConfiguration(ai?.configuration),
         // 本席 AI 是否正有一个回合在跑。UI 用它显示「思考中」的气泡占位。
         active: ai?.active_turn_id !== null && ai?.active_turn_id !== undefined,
         cooldown_remaining_ms: ai?.cooldown_remaining_ms ?? null,
@@ -292,6 +313,7 @@ function buildMessages(timeline, seatIndexById) {
   return events.filter((event) => event !== null && typeof event === "object").map((event) => {
     const p = event.payload ?? {};
     const speakerType = SPEAKER_TYPES.includes(p.speaker_type) ? p.speaker_type : null;
+    const identity = speakerType === "SEAT_AI" ? aiIdentity(p.ai_identity) : null;
     return {
       // 用权威的 sequence 做 UI 的 key 与排序依据。UI 自己不重新排序：四个视图必须
       // 「以同一顺序看到合法公开聊天事件」，而唯一的顺序来源是权威的 sequence。
@@ -301,6 +323,7 @@ function buildMessages(timeline, seatIndexById) {
       seat_index: seatIndexById.get(p.seat_id ?? "") ?? null,
       player_id: p.player_id ?? null,
       speaker_type: speakerType,
+      ...(identity === null ? {} : { ai_identity: identity }),
       text: typeof p.text === "string" ? p.text : "",
       channel: p.channel ?? "TABLE_PUBLIC",
       // 权威用 late_annotation 表达迟到，视图只翻译成 UI 已有的 late 布尔。
@@ -341,9 +364,11 @@ function buildSeatSpeech(messages, now, knownSeatIds) {
     if (ageMs > SEAT_SPEECH_TTL_MS) continue;
 
     const list = bySeat.get(message.seat_id) ?? [];
+    const identity = message.speaker_type === "SEAT_AI" ? aiIdentity(message.ai_identity) : null;
     list.push({
       sequence: message.sequence,
       speaker_type: message.speaker_type,
+      ...(identity === null ? {} : { ai_identity: identity }),
       player_id: message.player_id,
       text: message.text,
       late: message.late,

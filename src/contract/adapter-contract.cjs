@@ -109,7 +109,13 @@ class ContractError extends Error {
 const ERROR_CLASSES = Object.freeze({
   // 参数不对。重试同样的请求不会变好，改参数才行。
   invalid_request: Object.freeze([
+    "driver_input_invalid",
+    "agent_invalid_request",
+    "agent_profile_invalid",
+    "seat_ai_configuration_invalid",
     "ai_receipt_invalid_limits",
+    "app_server_invalid_request",
+    "app_server_request_too_large",
     // 声明了一项尚未在任何宿主上验证过的能力。归 invalid_request 而不是 state：
     // 重试同一份声明不会变好，改声明才行。也不归 identity——它与谁是谁无关。
     "capability_not_verified",
@@ -125,6 +131,14 @@ const ERROR_CLASSES = Object.freeze({
   ]),
   // 身份或授权不成立。适配器要么补身份，要么走恢复流程；不能靠重试。
   identity: Object.freeze([
+    "agent_driver_not_ready",
+    "agent_activation_rejected",
+    "agent_challenge_rejected",
+    "agent_grant_rejected",
+    "agent_host_rejected",
+    "agent_local_rejected",
+    "agent_origin_rejected",
+    "agent_pairing_rejected",
     // 浏览器发来一条不在允许清单里的命令。归 identity 而不是 http_request：这一条问的是
     // 「你这一侧有没有资格发这条命令」，与 command_not_host_facing / command_not_model_facing
     // 同类。未知命令与不允许的命令刻意共用这一个码，区分它们会把那个出口变成命令面的探测口。
@@ -166,6 +180,23 @@ const ERROR_CLASSES = Object.freeze({
   // 当前状态下这个动作不成立。牌桌本来就会经过这些状态，UI 该照常显示，不该报错。
   // 这一类最容易被误当成 bug 上报，而那会让正常对局途中弹出一串技术错误。
   state: Object.freeze([
+    "driver_busy",
+    "driver_cancelled",
+    "driver_closed",
+    "driver_not_connected",
+    "agent_activation_cancelled",
+    "agent_already_running",
+    "agent_pairing_pending",
+    "agent_seat_in_use",
+    "agent_driver_in_use",
+    "seat_ai_configuration_busy",
+    "app_server_cancelled",
+    "app_server_closed",
+    "app_server_sources_incomplete",
+    "app_server_sources_changed",
+    "app_server_source_policy_busy",
+    "app_server_source_policy_required",
+    "app_server_turn_interrupted",
     "cancelled",
     "core_request_cancelled",
     "wake_cancelled",
@@ -219,6 +250,8 @@ const ERROR_CLASSES = Object.freeze({
   ]),
   // 配额与限流。等一会儿可能就好了，但等多久由权威说，适配器不该自己定重试节奏。
   quota: Object.freeze([
+    "agent_capacity",
+    "agent_profile_capacity",
     "ai_hand_quota_exhausted",
     "ai_request_quota_used",
     "player_hand_quota_exhausted",
@@ -231,6 +264,10 @@ const ERROR_CLASSES = Object.freeze({
   ]),
   // 并发冲突。同一个键配了不同内容，或版本号陈旧。适配器该重读再决定，不是重发。
   conflict: Object.freeze([
+    "agent_operation_conflict",
+    "agent_profile_conflict",
+    "agent_profile_binding_mismatch",
+    "seat_ai_configuration_conflict",
     "entry_key_conflict",
     "wake_request_conflict",
     "wake_ack_conflict",
@@ -255,8 +292,24 @@ const ERROR_CLASSES = Object.freeze({
     // 仅连接器同次 poll/ACK 的网络故障可重试，绝不据此重试本机 queue。
     "wake_connector_network_unavailable",
   ]),
-  // queue可能已经被宿主接收。即使底层表现为I/O错误，也不能按普通网络错误重发。
+  // queue 或 App Server 回合可能已经被宿主接收。即使底层表现为 I/O 错误，也不能按普通
+  // 网络错误重发；App Server 的连接实例失效后也不能在同一实例上原样重试。
   execution_uncertain: Object.freeze([
+    "driver_cleanup_unconfirmed",
+    "driver_host_failed",
+    "driver_response_timeout",
+    "driver_setup_timeout",
+    "driver_task_outcome_unknown",
+    "agent_cleanup_failed",
+    "agent_table_command_failed",
+    "app_server_io_error",
+    "app_server_process_closed",
+    "app_server_process_error",
+    "app_server_request_timeout",
+    "app_server_turn_interrupt_unconfirmed",
+    "app_server_turn_start_outcome_unknown",
+    "app_server_turn_timeout",
+    "app_server_unavailable",
     "wake_io_timeout",
     "wake_queue_timeout",
     "wake_queue_unknown",
@@ -286,6 +339,25 @@ const ERROR_CLASSES = Object.freeze({
   // 两条码分居两侧，刻意不合成一个：协调器没设令牌（路整个关着）与插件没设令牌
   // （路开着但本进程无凭出示）要靠不同的人改不同的配置。合成之后读不出该改哪一边。
   configuration: Object.freeze([
+    "agent_driver_failed",
+    "agent_driver_invalid",
+    "agent_managed_package_unavailable",
+    "agent_managed_capacity",
+    "agent_maintenance_failed",
+    "agent_task_binding_mismatch",
+    "driver_configuration_invalid",
+    "agent_invalid_configuration",
+    "agent_listen_failed",
+    "agent_state_unavailable",
+    "driver_state_unavailable",
+    "driver_task_binding_mismatch",
+    "agent_table_check_failed",
+    "agent_unavailable",
+    "app_server_invalid_configuration",
+    "app_server_start_failed",
+    "app_server_managed_package_unavailable",
+    "app_server_managed_capacity",
+    "app_server_source_policy_unsupported",
     "invalid_configuration",
     "child_start_failed",
     "wake_disabled",
@@ -328,6 +400,8 @@ const ERROR_CLASSES = Object.freeze({
   // is_defect 为真（调用方写错了代码）；这一类是「这个地址/方法/大小不对」，多数时候
   // 是浏览器或脚本在探路，不该记成缺陷。
   http_request: Object.freeze([
+    "agent_body_rejected",
+    "agent_route_rejected",
     "method_not_allowed",
     "not_found",
     "request_body_too_large",
@@ -339,6 +413,10 @@ const ERROR_CLASSES = Object.freeze({
   // 哪天有人把兜底改宽——比如让 unknown 可重试以「提高健壮性」——它们会跟着变宽，而一次
   // 重试的凭据泄漏检测等于把泄漏又发一次。
   security_fail_closed: Object.freeze([
+    "app_server_line_limit",
+    "app_server_output_limit",
+    "app_server_tool_activity_detected",
+    "app_server_unexpected_server_request",
     "credential_leak",
     "response_withheld_secret_detected",
   ]),
@@ -348,6 +426,12 @@ const ERROR_CLASSES = Object.freeze({
   // 重发同一条请求会得到同一份坏响应，所以它不可重试——这是它与 core_unreachable 的
   // 分界，两者读起来都像「对面有问题」，处置却相反。
   internal: Object.freeze([
+    "agent_ai_test_failed",
+    "probe_failed",
+    "agent_internal_error",
+    "app_server_output_invalid",
+    "app_server_request_rejected",
+    "app_server_turn_failed",
     "wake_protocol_invalid",
     "wake_clock_invalid",
     // 观察源/事件形状与订阅接线不符合本地契约；和用户选择了不可用文件路径不是一类。
@@ -371,6 +455,19 @@ const ERROR_CLASSES = Object.freeze({
   // 单列一类而不是并入 invalid_request：后者是「这次调用的参数不对」，可以换参数重来；
   // 这一类是「你我谈的不是同一份合同」，换参数没用，得改代码或改版本。
   contract: Object.freeze([
+    "driver_response_invalid",
+    "driver_runtime_invalid",
+    "driver_runtime_mismatch",
+    "app_server_initialize_invalid",
+    "app_server_mcp_list_invalid",
+    "app_server_model_list_invalid",
+    "app_server_source_snapshot_invalid",
+    "app_server_protocol_invalid",
+    "app_server_thread_identity_mismatch",
+    "app_server_thread_response_invalid",
+    "app_server_turn_identity_mismatch",
+    "app_server_turn_response_invalid",
+    "app_server_unknown_response_id",
     "contract_version_mismatch",
     "illegal_lifecycle_transition",
     "required_capability_missing",

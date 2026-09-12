@@ -1,0 +1,24 @@
+{
+  "name": "本机激活回执丢失的清理围栏",
+  "note": "只注入行为变异；源码冻结后串行执行，真实本地HTTP与假driver。",
+  "mutations": [
+    {"id":"revoked-binding-request-survives-cleanup-error", "file":"web/table/table.js",
+      "find":"modelBindingRequest = null; // 远端世代已结束，清理失败不应保留旧请求。",
+      "replace":"void 0; // 远端世代已结束，清理失败不应保留旧请求。",
+      "test":"test/table-wake-bootstrap.test.cjs", "note":"清理确认后的实际再下载必须使用新键，而不仅是解锁按钮。"},
+    {"id":"activation-forgets-cleanup-requirement", "file":"web/table/agent-connection.mjs",
+      "find":"this.#seatCleanupRequired = true;\n      const result = await this.#request(\"/v1/seats/activate\",",
+      "replace":"this.#seatCleanupRequired = false;\n      const result = await this.#request(\"/v1/seats/activate\",",
+      "test":"test/agent-connection.test.cjs", "note":"激活或诊断回执丢失后仍须有占用围栏。"},
+    {"id":"grant-loss-clears-cleanup-requirement", "file":"web/table/agent-connection.mjs",
+      "find":"#forgetGrant() {", "replace":"#forgetGrant() { this.#seatCleanupRequired = false;",
+      "test":"test/agent-connection.test.cjs", "note":"失去授权只表示不能继续请求，不表示旧本机任务已清理。"},
+    {"id":"inactive-status-clears-cleanup-requirement", "file":"web/table/agent-connection.mjs",
+      "find":"this.#activationId = result.seat.activation_id ?? null;",
+      "replace":"this.#activationId = result.seat.activation_id ?? null; if (seat === 'inactive') this.#seatCleanupRequired = false;",
+      "test":"test/agent-connection.test.cjs", "note":"实际慢清理期间status也可能inactive，不能作为肯定清理回执。"},
+    {"id":"remote-only-revoke-hides-local-uncertainty", "file":"web/table/table.js",
+      "find":"if (local?.snapshot().seatSlotOccupied === true) {", "replace":"if (false) {",
+      "test":"test/table-wake-bootstrap.test.cjs", "note":"仅远端撤权必须明确提示本机未确认，而非完整成功反馈。"}
+  ]
+}

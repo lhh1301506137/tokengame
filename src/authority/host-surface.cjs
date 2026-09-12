@@ -34,6 +34,7 @@ const HOST_COMMANDS = Object.freeze([
   "ai.take_intents",
   "ai.start",
   "ai.resolve",
+  "ai.configure",
   "ai.set_mode",
   "ai.hide_local",
   // 看牌桌。view.hand 是独立私有读取口；ai.start 的私有上下文也投影本席底牌。
@@ -84,6 +85,7 @@ const DIAGNOSTIC_COMMANDS = Object.freeze([
 // 少一条的后果是模型被逼自己回传凭据（F6 要防的正是这个）；多一条的后果是那条命令永远
 // 缺不了句柄。两种都会被上面那个测试当场抓到。
 const CREDENTIAL_COMMANDS = Object.freeze([
+  "ai.configure",
   "ai.hide_local",
   "ai.resolve",
   "ai.set_mode",
@@ -162,6 +164,7 @@ const HUMAN_COMMANDS = Object.freeze([
   "hand.act",
   "hand.reveal",
   "chat.say",
+  "ai.configure",
   "ai.set_mode",
   "ai.hide_local",
   "view.hand",

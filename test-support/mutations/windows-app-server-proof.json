@@ -1,0 +1,12 @@
+{
+  "name": "受管假宿主与客户端关闭回执",
+  "note": "只变异便携校验接缝，不启动原生程序或真实Codex。",
+  "test": "test/windows-app-server-probe.test.cjs",
+  "mutations": [
+    {"id":"ack-without-proof","file":"test-support/windows-app-server-probe.cjs","find":"if (state.acknowledged) child.emit(\"close\", code, signal);","replace":"child.emit(\"close\", code, signal);","note":"操作系统关闭不能替代整组回执。"},
+    {"id":"accept-nonzero-supervisor","file":"test-support/windows-app-server-probe.cjs","find":"code === 0 && signal === null","replace":"true","note":"失败退出与信号退出不能变成肯定关闭。"},
+    {"id":"ignore-job-members","file":"test-support/windows-app-server-probe.cjs","find":"r.group_empty_confirmed !== true","replace":"false","note":"不能忽略整组清空。"},
+    {"id":"ignore-real-eof","file":"test-support/windows-app-server-probe.cjs","find":"stdoutEnded === true && stderrEnded === true","replace":"true","note":"原生标签之外仍须观察调用端真实EOF。"},
+    {"id":"ignore-rpc-output-size","file":"test-support/windows-app-server-probe.cjs","find":"Buffer.byteLength(stdout) === receipt.stdio.stdout_bytes","replace":"true","note":"不完整正文不能借回执标签通过。"}
+  ]
+}

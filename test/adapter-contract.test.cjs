@@ -74,6 +74,7 @@ test("核心与合同里不以宿主名字做判断", () => {
     const lines = executablePart(raw).split("\n");
     lines.forEach((line, index) => {
       if (!HOST_SPECIFIC.test(line)) return;
+      if (allowedHostDisplay(rel, line)) return;
       // 一：宿主名字和条件关键字出现在同一行。
       if (/\b(if|switch|case)\b|\?/.test(line)) {
         offenders.push(`${rel}:${index + 1} 以宿主名字做条件：${line.trim()}`);
@@ -90,19 +91,43 @@ test("核心与合同里不以宿主名字做判断", () => {
   assert.deepEqual(offenders, [], `以宿主名字做判断：\n${offenders.join("\n")}`);
 });
 
-// B15增加专有发送器和beta显式接线；只豁免这两条精确import，不豁免整个模块。
-const ADAPTER_WIRING = new Map([
+// B15接线及已确认App Server/受管driver的精确引用。
+// 只允许精确 import，不豁免整个驱动，更不允许权威按宿主分支。
+const ADAPTER_WIRING = [
   ["src/host/codex-queue-sender.cjs", '} = require("./codex-queue-transport.cjs");'],
   ["src/run-beta.cjs", 'const { loadCodexWakeQueue } = require("./host/codex-queue-sender.cjs");'],
-]);
-function allowedAdapterImport(file, line) { return ADAPTER_WIRING.get(file) === line.trim(); }
+  ["src/host/codex-game-driver.cjs", 'const { AppServerFailure, createCodexAppServerClient, structuredOutput } = require("./codex-app-server-client.cjs");'],
+  ["src/run-agent.cjs", 'const { createCodexGameDriver, GAME_SOURCE_POLICY } = require("./host/codex-game-driver.cjs");'],
+  ["src/run-agent.cjs", 'const { createManagedClientFactory } = require("./host/managed-codex-client.cjs");'],
+  ["src/host/managed-codex-client.cjs", 'const { createCodexAppServerClient, AppServerFailure, SOURCE_POLICY_APP_SERVER_ARGS } = require("./codex-app-server-client.cjs");'],
+  ["src/host/managed-host-package.cjs", 'const { AppServerFailure } = require("./codex-app-server-client.cjs");'],
+  ["src/host/windows-managed-transport.cjs", 'const { AppServerFailure } = require("./codex-app-server-client.cjs");'],
+];
+function allowedAdapterImport(file, line) { return ADAPTER_WIRING.some(([source, text]) => source === file && text === line.trim()); }
+// Only two local CLI surfaces may display a host name in a static string.
+// No template interpolation, concatenation, condition, or arbitrary expression.
+function allowedHostDisplay(file, line) {
+  if (!["src/check-agent.cjs", "src/build-managed-host.cjs"].includes(file)) return false;
+  const literal = '"(?:\\\\.|[^"\\\\])*"';
+  return new RegExp(`^\\s*(?:(?:[a-z_]+:\\s*${literal})(?:,\\s*[a-z_]+:\\s*${literal})*,?|${literal},?|(?:process\\.)?(?:stdout|stderr)\\.write\\(${literal}\\);(?: return [012];)?)\\s*$`).test(line);
+}
 
-test("专有接线例外只接受两个指定模块的精确import，不能借此在核心按宿主分支", () => {
-  assert.equal(ADAPTER_WIRING.size, 2);
+test("专有接线例外只接受八条精确import，不能借此在核心按宿主分支", () => {
+  assert.equal(ADAPTER_WIRING.length, 8);
   for (const [file, line] of ADAPTER_WIRING) {
     assert.equal(allowedAdapterImport(file, line), true);
     assert.equal(allowedAdapterImport("src/authority/command-surface.cjs", line), false);
     assert.equal(allowedAdapterImport(file, `if (host === "codex") ${line}`), false);
+  }
+});
+test("CLI宿主说明只允许静态文字，不豁免宿主分支、动态表达式或核心文件", () => {
+  for (const line of ['host_ok: "Codex说明", other: "Codex说明",', '"未启动Codex",', 'stdout.write("Codex说明"); return 0;']) {
+    assert.equal(allowedHostDisplay("src/check-agent.cjs", line), true);
+    assert.equal(allowedHostDisplay("src/authority/command-surface.cjs", line), false);
+  }
+  for (const line of ['if (host === "codex") return;', 'if (ready) stdout.write("Codex");', 'stdout.write(`Codex ${secret}`);',
+    'stdout.write("Codex" + secret);', 'label: host === "codex"', 'stdout.write("Codex"); start();']) {
+    assert.equal(allowedHostDisplay("src/check-agent.cjs", line), false, line);
   }
 });
 
@@ -125,6 +150,7 @@ test("宿主名字只出现在剖面登记、默认剖面与专有发送器的�
     lines.forEach((line, index) => {
       if (!HOST_SPECIFIC.test(line)) return;
       if (allowedAdapterImport(rel, line)) return;
+      if (allowedHostDisplay(rel, line)) return;
       const permitted = allowed.get(rel);
       if (permitted === undefined) {
         offenders.push(`${rel}:${index + 1} 这个文件不该知道宿主叫什么：${line.trim()}`);

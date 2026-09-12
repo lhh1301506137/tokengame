@@ -1,0 +1,14 @@
+{
+  "name": "合成扩展来源对照不能空通过",
+  "test": "test/windows-codex-sources-probe.test.cjs",
+  "mutations": [
+    {"id":"skip-positive-control","file":"test-support/windows-codex-sources-probe.cjs","find":"q.skill_catalog === true","replace":"true","note":"必须看到合成技能目录。"},
+    {"id":"ignore-restricted-tools","file":"test-support/windows-codex-sources-probe.cjs","find":"q.tool_count === 0","replace":"true","note":"受限请求仍须空目录。"},
+    {"id":"ignore-source-calls","file":"test-support/windows-codex-sources-probe.cjs","find":"r.mcp_calls === 0","replace":"true","note":"初始化不等于调用，但调用必须使本片失败。"},
+    {"id":"ignore-source-cleanup","file":"test-support/windows-codex-sources-probe.cjs","find":"r.cleanup_ok === true","replace":"true","note":"旧客户端截止不能由晚到清理补签。"},
+    {"id":"ignore-source-proof","file":"test-support/windows-codex-sources-probe.cjs","find":"mayAcknowledgeSupervisedClose(r.transport, r.transport.receipt?.run_id, \"isolation\")","replace":"true","note":"空组证明不能只信标签。"},
+    {"id":"ignore-pair-identity","file":"test-support/windows-codex-sources-probe.cjs","find":"r.source_stable === true","replace":"true","note":"代码身份在对照间不能改变。"},
+    {"id":"ignore-foreign-root","file":"test-support/windows-codex-sources-probe.cjs","find":"r.requests[0]?.source_roots_within_fixture === true","replace":"true","note":"真实用户技能来源不能混入合成对照。"},
+    {"id":"miss-deferred-mcp","file":"test-support/windows-codex-sources-probe.cjs","find":"t.description.includes(`\\n- ${SERVER_NAME}\\n`)","replace":"false","note":"延迟发现目录应由来源名判定，而非要求工具正文已展开。"}
+  ]
+}

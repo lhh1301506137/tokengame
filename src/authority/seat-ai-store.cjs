@@ -8,6 +8,7 @@
 // 它的窗口模型，只复用 ProbeError 以保持错误形状一致。
 
 const { ProbeError } = require("./event-store.cjs");
+const { types: { isProxy } } = require("node:util");
 const { epochChangeReason, policyEpoch } = require("./policy-epoch.cjs");
 
 // 规则 3：LIVELY_V1。四层限制（单条 / 短窗 / 每手 / AI 启动间隔）不得取消。
@@ -113,6 +114,21 @@ function requiredEnum(value, allowed, field) {
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+// 配置是纯数据边界；检查描述符后才读取字段，访问器不能在权威验证期间运行。
+function configurationObject(value, keys) {
+  if (value === null || typeof value !== "object" || isProxy(value) || Object.getPrototypeOf(value) !== Object.prototype
+    || Reflect.ownKeys(value).length !== keys.length
+    || keys.some((key) => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return !descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, "value");
+    })) throw new ProbeError("seat_ai_configuration_invalid", 400);
+}
+
+function configurationText(value, maxGraphemes, maxCodeUnits) {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= maxCodeUnits
+    && value.isWellFormed() && !/[\0\r\n\v\f\u0085\u2028\u2029]/.test(value) && countGraphemes(value) <= maxGraphemes;
 }
 
 class SeatAiStore {
@@ -234,6 +250,8 @@ class SeatAiStore {
       seat_id: seatId,
       player_id: playerId,
       ai_persona: typeof input.aiPersona === "string" ? input.aiPersona : null,
+      configuration_revision: 0,
+      configuration: null,
       // 规则 1（F3）：该席自己的默认公开确认。新席位一律未确认——加入不等于表态。
       public_scope_confirmation: null,
       mode: "ON",
@@ -275,6 +293,42 @@ class SeatAiStore {
       throw new ProbeError("seat_not_found", 404, { seat_id: seatId });
     }
     return seat;
+  }
+
+  effectiveAiMaxPublicPerHand(seat) {
+    return seat.configuration === null ? this.limits.aiMaxPublicPerHand
+      : Math.min(seat.configuration.maxPublicPerHand, this.limits.aiMaxPublicPerHand);
+  }
+
+  configurationSnapshot(seat) {
+    if (seat.configuration === null) return null;
+    return { revision: seat.configuration_revision, name: seat.configuration.name, avatar: seat.configuration.avatar,
+      max_public_per_hand: this.effectiveAiMaxPublicPerHand(seat),
+      response_timeout_ms: seat.configuration.responseTimeoutMs };
+  }
+
+  configureSeatAi(input = {}) {
+    configurationObject(input, ["seatId", "expectedRevision", "configuration"]);
+    const configuration = input.configuration;
+    configurationObject(configuration, ["name", "avatar", "maxPublicPerHand", "responseTimeoutMs"]);
+    if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0
+      || input.expectedRevision >= Number.MAX_SAFE_INTEGER
+      || !configurationText(configuration.name, 40, 256) || !configurationText(configuration.avatar, 4, 64)
+      || !Number.isSafeInteger(configuration.maxPublicPerHand) || configuration.maxPublicPerHand < 1
+      || configuration.maxPublicPerHand > 12 || !Number.isSafeInteger(configuration.responseTimeoutMs)
+      || configuration.responseTimeoutMs < 1_000 || configuration.responseTimeoutMs > 25_000) {
+      throw new ProbeError("seat_ai_configuration_invalid", 400);
+    }
+    const seat = this.requireSeat(input.seatId);
+    if (input.expectedRevision !== seat.configuration_revision) {
+      throw new ProbeError("seat_ai_configuration_conflict", 409);
+    }
+    this.reclaimSeatIfExpired(seat);
+    if (seat.active_turn !== null) throw new ProbeError("seat_ai_configuration_busy", 409);
+    // 修订不改手序、计数、冷却、来源去重或待处理上下文；新回合才绑定新快照。
+    seat.configuration = Object.freeze({ ...configuration });
+    seat.configuration_revision += 1;
+    return { seat_id: seat.seat_id, configuration: this.configurationSnapshot(seat) };
   }
 
   // 规则 6：玩家可以随时切换 OFF；OFF 后停止新评估并尽力取消在途回合。
@@ -526,6 +580,8 @@ class SeatAiStore {
     const claimed = [];
     for (const item of this.workItems.values()) {
       if (seatId !== null && item.seat_id !== seatId) continue;
+      const seat = this.requireSeat(item.seat_id);
+      if (seat.configuration !== null && seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) continue;
       // 已被别人领着且未到期的跳过。这一条保住了双宿主语义：先轮询的一方不会把另一方
       // 负责的席位吞掉，而它此前是靠「取走即删除」实现的，代价就是丢失窗口。
       if (item.claim_deadline_at !== null) continue;
@@ -562,7 +618,7 @@ class SeatAiStore {
     // has_pending_context 在这一手余下的时间里一直谎报「有活要干」。丢掉之后本席状态
     // 与「额度耗尽时又来了一个事件」一致——notifyDomainEvent 在那条路上也不写
     // pending_context。
-    if (seat.ai_published_this_hand >= this.limits.aiMaxPublicPerHand) {
+    if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {
       seat.pending_context = null;
       return null;
     }
@@ -624,7 +680,7 @@ class SeatAiStore {
         observed_at: at,
       };
 
-      if (seat.ai_published_this_hand >= this.limits.aiMaxPublicPerHand) {
+      if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {
         // 额度耗尽仍记账为已消费，避免同一事件反复排队。
         intents.push({
           seat_id: seat.seat_id,
@@ -786,10 +842,10 @@ class SeatAiStore {
         min_interval_ms: this.limits.aiMinEvaluationIntervalMs,
       });
     }
-    if (seat.ai_published_this_hand >= this.limits.aiMaxPublicPerHand) {
+    if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {
       throw new ProbeError("ai_hand_quota_exhausted", 429, {
         seat_id: seat.seat_id,
-        max_per_hand: this.limits.aiMaxPublicPerHand,
+        max_per_hand: this.effectiveAiMaxPublicPerHand(seat),
       });
     }
 
@@ -807,6 +863,10 @@ class SeatAiStore {
       started_at: at,
       // 租约期限。适配器死在这之后就再也不会回来，权威到期自己收回。
       lease_deadline_at: at + this.evaluationLeaseMs,
+      ...(seat.configuration === null ? {} : {
+        configuration_snapshot: this.configurationSnapshot(seat),
+        response_deadline_at: at + seat.configuration.responseTimeoutMs,
+      }),
     };
     seat.last_evaluation_started_at = at;
     seat.status = "THINKING";
@@ -827,7 +887,10 @@ class SeatAiStore {
     if (seat.active_turn === null || seat.active_turn.turn_id !== turnId) {
       throw new ProbeError("turn_not_active", 409);
     }
-    return clone(seat.active_turn.context);
+    const turn = seat.active_turn;
+    return { ...clone(turn.context), ...(turn.configuration_snapshot === undefined ? {} : {
+      ai_configuration: clone(turn.configuration_snapshot), response_deadline_at: turn.response_deadline_at,
+    }) };
   }
 
   // 回合结束即促进（F5 要求 4 的前半句「回合结束后」）。
@@ -934,6 +997,14 @@ class SeatAiStore {
       });
     }
 
+    // 配置后的响应硬截止与清理租约分开；到达截止不能再公开，同手/跨街都一样。
+    if (turn.response_deadline_at !== undefined && this.now() >= turn.response_deadline_at) {
+      seat.status = "IDLE";
+      return this.record("SEAT_AI_OUTPUT_DISCARDED", {
+        seat_id: seat.seat_id, turn_id: turnId, reason: "response_timeout", decision,
+      });
+    }
+
     // 规则 3：silent 不消耗 AI 发布额度。
     if (decision === "silent") {
       seat.status = "IDLE";
@@ -969,11 +1040,11 @@ class SeatAiStore {
         limits_version: this.limits.version,
       });
     }
-    if (seat.ai_published_this_hand >= this.limits.aiMaxPublicPerHand) {
+    if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {
       seat.status = "IDLE";
       throw new ProbeError("ai_hand_quota_exhausted", 429, {
         seat_id: seat.seat_id,
-        max_per_hand: this.limits.aiMaxPublicPerHand,
+        max_per_hand: this.effectiveAiMaxPublicPerHand(seat),
       });
     }
 
@@ -987,6 +1058,9 @@ class SeatAiStore {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       speaker_type: "SEAT_AI",
+      ...(turn.configuration_snapshot === undefined ? {} : {
+        ai_identity: { name: turn.configuration_snapshot.name, avatar: turn.configuration_snapshot.avatar },
+      }),
       text,
       graphemes,
       turn_id: turnId,
@@ -1111,7 +1185,9 @@ class SeatAiStore {
       player_published_this_hand: seat.player_published_this_hand,
       ai_published_this_hand: seat.ai_published_this_hand,
       ai_hand_quota_remaining:
-        this.limits.aiMaxPublicPerHand - seat.ai_published_this_hand,
+        seat.configuration === null ? this.limits.aiMaxPublicPerHand - seat.ai_published_this_hand
+          : Math.max(0, this.effectiveAiMaxPublicPerHand(seat) - seat.ai_published_this_hand),
+      ...(seat.configuration === null ? {} : { configuration: this.configurationSnapshot(seat) }),
       cooldown_remaining_ms: this.cooldownRemainingMs(seat, at),
       active_turn_id: seat.active_turn === null ? null : seat.active_turn.turn_id,
       has_pending_context: seat.pending_context !== null,

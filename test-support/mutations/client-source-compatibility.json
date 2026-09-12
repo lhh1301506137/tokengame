@@ -1,0 +1,35 @@
+{
+  "name": "实机来源接口的可选字段兼容与严格拒收",
+  "test": "test/codex-source-policy.test.cjs",
+  "mutations": [
+    {
+      "id": "reject-omitted-config-layers",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "(result.layers !== undefined && result.layers !== null)",
+      "replace": "result.layers !== null",
+      "note": "恢复错误的TS必填假设必须被实际客户端缺省应答回归捕获。"
+    },
+    {
+      "id": "reject-unconfigured-null-skills",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "value.skills === undefined || value.skills === null ? {} : value.skills",
+      "replace": "value.skills === undefined ? {} : value.skills",
+      "note": "未配置的Option序列化为null不能在技能发现前错误停止。"
+    },
+    {
+      "id": "accept-raw-config-layers",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "(result.layers !== undefined && result.layers !== null)",
+      "replace": "false",
+      "test": "test/codex-extension-sources.test.cjs",
+      "note": "兼容缺省和null不放过非空协议类型，包括空数组和对象。"
+    },
+    {
+      "id": "coerce-invalid-skills-to-empty",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "value.skills === undefined || value.skills === null ? {} : value.skills",
+      "replace": "value.skills || {}",
+      "note": "false、0、空字符串等坏字段仍须拒收，不能全部归为空配置。"
+    }
+  ]
+}

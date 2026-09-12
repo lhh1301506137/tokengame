@@ -1,6 +1,6 @@
 {
   "name": "轮询生命周期竞态",
-  "note": "B.2 的根因修复。三处产品事实：post 能接可中止句柄、stopPolling 掐掉在飞的那一次、终结转换（离桌 / 掉线）在发请求之前停轮询。变异要证明的是「反过来写会红」——这三处原先都是反过来写的，而表现是偶发 403，撞不撞上取决于点击落在 700 毫秒周期的哪个位置。\n\nweb/table/table.js 是 classic script，任何单元测试都 require 不进来，所以断言分两层：这里由 test/poll-lifecycle-race.test.cjs 的源码断言杀，浏览器层由 test-support/table-web-acceptance.mjs 的网络证据兜（窗口外非 2xx/3xx 必须为 0）。源码断言比行为断言弱，代价记在 excluded 里。",
+  "note": "轮询与终结转换的定向合同：post 传入中止句柄、停止时取消所有在飞视图请求、离桌/掉线先停止再发命令。2026-09-12 补确定性 VM 行为测试：直接运行产品 state 和轮询源码段，可控响应跨越多拍、显式操作刷新、乱序、世代与停止/重入；不以 classic script 无法 require 为由仅查字符串。自动拍空闲时才刷新，显式 refresh 保留新请求及旧 controller/session/generation 接收围栏。实际浏览器网络与 UI 仍需独立验证。",
   "test": "test/poll-lifecycle-race.test.cjs",
   "mutations": [
     {
@@ -20,9 +20,9 @@
     {
       "id": "stop-polling-only-clears-interval",
       "file": "web/table/table.js",
-      "find": "  if (state.pollAbort !== null) {\n    state.pollAbort.abort();\n    state.pollAbort = null;\n  }",
+      "find": "  for (const controller of state.pollRequests) controller.abort();",
       "replace": "",
-      "note": "只 clearInterval，不掐在飞的那一次。clearInterval 拦得住「下一次」，拦不住「这一次」，而出问题的恰恰是这一次——它带的凭据正是这次离桌要作废的那一份。"
+      "note": "仅丢引用和定时器，不取消旧请求。VM 检查全部在飞 signal 已中止；显式重叠时只取消最新一个也不足够。"
     },
     {
       "id": "refresh-aborts-previous-poll",
@@ -53,11 +53,11 @@
       "note": "把自己掐的当故障显示。离桌与掉线时会闪一条无意义的红字，而那条红字对玩家的含义是「出错了」。"
     },
     {
-      "id": "leave-stops-polling-after-request",
+      "id": "leave-skips-polling-stop",
       "file": "web/table/table.js",
-      "find": "  stopPolling();\n  try {\n    await act(\"seat.leave\", {});",
-      "replace": "  try {\n    await act(\"seat.leave\", {});\n    stopPolling();",
-      "note": "离桌：先发请求再停轮询。await 期间 interval 照常触发一次 refresh，它带的凭据到达服务端时已经作废——403 加一条控制台错误。这就是那个偶发 403 的一半。"
+      "find": "  stopPolling();\n  let localFailure = false;",
+      "replace": "  let localFailure = false;",
+      "note": "离桌共用函数不先停轮询，已发心跳可能碰到待作废令牌；同时有真实页面VM的离桌检查。"
     },
     {
       "id": "disconnect-stops-polling-after-request",
@@ -69,19 +69,61 @@
     {
       "id": "leave-failure-leaves-page-frozen",
       "file": "web/table/table.js",
-      "find": "    showError(el(\"global-error\"), error);\n    startPolling();\n  }\n});\n\n// 掉线与恢复。",
-      "replace": "    showError(el(\"global-error\"), error);\n  }\n});\n\n// 掉线与恢复。",
+      "find": "    if (current()) startPolling();",
+      "replace": "    if (current()) void 0;",
       "note": "离桌失败之后不把轮询接回去。页面从此静止，而玩家看到的是一张不再更新的牌桌——比报错更糟，它看起来是正常的。这是「先停轮询」这个顺序带来的义务：停了就得在失败路径上恢复。"
+    },
+    {
+      "id": "automatic-tick-replaces-active-request",
+      "file": "web/table/table.js",
+      "find": "  if (state.pollAbort === null) return refresh();",
+      "replace": "  return refresh();",
+      "note": "恢复旧的每拍启动：响应慢于三拍时实际渲染数为零，显式 await refresh 也返回却未应用。"
+    },
+    {
+      "id": "finished-request-keeps-poll-slot",
+      "file": "web/table/table.js",
+      "find": "    if (state.pollAbort === controller) state.pollAbort = null;",
+      "replace": "",
+      "note": "完成后不释放自动轮询槽，VM 第二拍请求数不足；包括非终态失败后重试路径。"
+    },
+    {
+      "id": "late-finally-releases-new-request",
+      "file": "web/table/table.js",
+      "find": "    if (state.pollAbort === controller) state.pollAbort = null;",
+      "replace": "    state.pollAbort = null;",
+      "note": "旧响应或旧错误的 finally 释放新请求槽，让自动拍再次取代显式请求；VM 乱序与重启检查可达。"
+    },
+    {
+      "id": "explicit-refresh-dropped-when-busy",
+      "file": "web/table/table.js",
+      "find": "  const session = state.sessionToken;\n  const generation = state.viewGeneration;\n  const wakeTicket = wakeControls?.viewTicket();",
+      "replace": "  if (state.pollAbort !== null) return;\n  const session = state.sessionToken;\n  const generation = state.viewGeneration;\n  const wakeTicket = wakeControls?.viewTicket();",
+      "note": "把自动单飞规则误加到显式 refresh，操作后只留下操作前旧请求，显式请求数量及应用断言失败。"
+    },
+    {
+      "id": "stopped-refresh-revives-heartbeat",
+      "file": "web/table/table.js",
+      "find": "  if (state.sessionToken === null || state.pollingStopped || state.disconnected || seatDeparture) return;",
+      "replace": "  if (state.sessionToken === null || state.disconnected || seatDeparture) return;",
+      "note": "掉线命令仍在途且 disconnected 尚未置真时，迟到显式刷新重发心跳；停止后的 VM 请求数必须保持不变。"
+    },
+    {
+      "id": "restart-keeps-stopped-fence",
+      "file": "web/table/table.js",
+      "find": "  state.pollingStopped = false;",
+      "replace": "",
+      "note": "停后重启未清屏障，停止/重入 VM 无法产生新的肯定视图。"
     }
   ],
   "excluded": [
     {
       "id": "poll-interval-700ms",
-      "note": "改轮询周期（700 → 5000）杀不掉，也不该有测试杀它。它是一个调优参数，不是行为契约；把它写进断言等于以后调周期就红。竞态与周期长短无关——周期只决定撞上的概率，而这一节修的是「撞上时会发生什么」。"
+      "note": "本片明确不调大既有 700ms 来掩盖竞态，源码和 VM 均检查该接线；未另外变异性能调优参数，不将本片周期保留外推为永久性能承诺。"
     },
     {
       "id": "client-behavioural-coverage",
-      "note": "这一份里九条中的大部分只由源码断言杀，不由行为断言杀：web/table/table.js 是 classic script，没有测试能把它 require 进来，而 Playwright 层要复现这些竞态需要 2.5 秒慢响应那种人为窗口（artifacts/probe-leave-403.mjs 做的正是这件事，但它是探针不是回归测试）。已知代价：这些断言查的是代码长什么样，不是它做了什么，改写成等价的另一种写法会误红。行为侧的兜底只有验收脚本那条「窗口外非 2xx/3xx 为 0」——它能抓住 leave/disconnect 那两条顺序变异真的打出 403，抓不住其余几条。"
+      "note": "轮询主体已有直接运行产品源码的 VM 行为覆盖；DOM 事件到共用离桌/掉线函数的顺序仍以源码断言配合既有整页 VM/浏览器验收。这里替换的是网络、计时器及渲染边界，不能由此宣称公网、浏览器原生调度或双设备已通过。"
     }
   ]
 }

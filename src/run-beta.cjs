@@ -43,7 +43,7 @@ function joinInstructions({ origin, adapter, banner, publicOriginConfigured = fa
     "",
     `牌桌地址：${origin}`,
     remoteReady
-      ? "这是显式配置的 HTTPS 分享地址，可以发给好友；牌局服务本身仍只监听本机回环。"
+      ? "这是显式配置的 HTTPS 分享地址，可以发给好友；房主和朋友都须打开此精确地址，房主不能用 localhost 网页搭配 HTTPS 连接材料。牌局服务本身仍只监听本机回环。"
       : "仅供本机隔离浏览器/宿主测试；此回环地址不能直接发给异地朋友。远程联机尚未开放。",
     "",
     "第一个人（建房）：",
@@ -57,6 +57,14 @@ function joinInstructions({ origin, adapter, banner, publicOriginConfigured = fa
     "  3. 按「我准备好了」",
     "",
     "让自己的宿主 AI 在座位旁说话：",
+    "  1. 各自在本机按 docs/LOCAL-AGENT.md 完成 agent:prepare / agent:check，并用 agent --config 启动 TokenGold Agent。",
+    "  2. 网页进入「设置 → 连接与设备」，按向导检查连接、由本人批准当前网页来源，并连接本机已配置的 AI 宿主。",
+    "  3. 入座并确认公开范围后查看本席状态；符合条件会自动接入，也可明确点击「接入本席 AI」。",
+    "     普通 Agent 路径不需要下载文件、Connector、queue、MCP 或开启旧通知窗口。",
+    "     「检查连接」不调用模型；「测试 AI 响应」是可选私测，牌局 AI 响应也会消耗宿主额度。",
+    "     本启动命令不启动各人的 Agent 或模型；当前仍需显式本机配置，不是一键安装。",
+    "",
+    "高级手动兼容路径（旧 JSON / queue / MCP / Connector）：",
     "  0. 首次按插件 README 的当前宿主接入章节配置项目；新增服务器后可能需要重启一次宿主。",
     "  1. 在自己的牌桌上确认权限，点「下载本席 AI 连接文件」",
     "  2. 由真人运行 npm run connection:activate -- <下载文件的绝对路径>",
@@ -65,14 +73,14 @@ function joinInstructions({ origin, adapter, banner, publicOriginConfigured = fa
     "  3. 在宿主里让模型调 tokengame_table 的 ai.take_intents",
     "  4. 可在牌桌上随时撤销；随后运行 npm run connection:clear 清本地活动槽位。",
     "",
-    "关于唤醒：固定版本的单席一次通知已验证，持续主动产品尚未验证。",
+    "旧兼容路径的唤醒：固定版本的单席一次通知已验证，持续主动产品尚未验证。以下通知窗口只适用于旧路径。",
     banner?.managed_wake === "available"
-      ? "有界通知发送器已配置，但尚未启动；必须由本人另行开启最多4次/10分钟的窗口。开启前先让固定目标游戏任务结束当前回复并保持空闲；任务正在运行时，通知可能已接收却不能并发结清。"
-      : "有界自动通知默认关闭；当前可由宿主轮询领取 ai.take_intents。",
+      ? "旧有界通知发送器已配置，但尚未启动；必须由本人另行开启最多4次/10分钟的窗口。开启前先让固定目标游戏任务结束当前回复并保持空闲；任务正在运行时，通知可能已接收却不能并发结清。"
+      : "旧有界自动通知默认关闭；兼容路径可由宿主轮询领取 ai.take_intents。",
     "宿主停止运行时可能需要用户发消息或点击继续；这不是持续自主 AI 已验证的证明。",
     "",
     adapter === null
-      ? "未挂推理运行时；模型通道有请求也不等于真实模型能力已验证。"
+      ? "牌桌进程未挂推理运行时；各自 Agent 的本席状态请在设置页查看。模型通道有请求也不等于真实模型能力已验证。"
       : `本进程挂了推理运行时 ${adapter.label}${adapter.simulated ? "（模拟，不是真实宿主能力）" : ""}。`,
     "",
     "Ctrl+C 停止。",

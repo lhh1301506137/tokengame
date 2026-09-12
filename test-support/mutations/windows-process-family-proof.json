@@ -1,0 +1,11 @@
+{
+  "name": "合成进程族回执的反例防线",
+  "note": "只变异纯回执校验，不编译原生程序、不调用Codex；不以此证明原生API或工具权限隔离。",
+  "test": "test/windows-process-family-probe.test.cjs",
+  "mutations": [
+    {"id":"invent-member-exits", "file":"test-support/windows-process-family-probe.cjs", "find":"exited = receipt.exited_member_pids", "replace":"exited = receipt.before_pids", "note":"不能用初始成员冒充已确认退出成员。"},
+    {"id":"ignore-nonempty-job", "file":"test-support/windows-process-family-probe.cjs", "find":"|| receipt.group_empty_confirmed !== true", "replace":"|| false", "note":"不能凭主进程退出就忽略进程组未清空。"},
+    {"id":"accept-deadline-cleanup", "file":"test-support/windows-process-family-probe.cjs", "find":"receipt.cleanup_ms >= 2000", "replace":"false", "note":"不能把达到或超过原总截止的结果算通过。"},
+    {"id":"resume-rejected-worker", "file":"test-support/windows-process-family-probe.cjs", "find":"receipt.assignment_succeeded === false && receipt.resumed === false", "replace":"receipt.assignment_succeeded === false", "note":"加入受管组失败后不能恢复执行。"}
+  ]
+}

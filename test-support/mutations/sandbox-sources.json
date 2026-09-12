@@ -1,0 +1,9 @@
+{
+  "name": "沙盒来源入口与正向对照不能绕过",
+  "test": "test/windows-codex-sources-probe.test.cjs",
+  "mutations": [
+    {"id":"ignore-guest-identity","file":"test-support/sandbox-codex-sources.cjs","find":"context.username === \"WDAGUtilityAccount\"","replace":"true","note":"固定用户目录不能替代真实账户身份。"},
+    {"id":"ignore-pinned-binary","file":"test-support/sandbox-codex-sources.cjs","find":"manifest.files.find(f => f.path === \"bin/codex.exe\").sha256 === INSTALLED_BINARY_SHA","replace":"true","note":"相同清单形状不能放行另一份宿主程序。"},
+    {"id":"continue-after-failed-control","file":"test-support/sandbox-codex-sources.cjs","find":"if (!assessCase(item)) throw Error","replace":"if (false) throw Error","note":"控制组或受限组失败必须停止，不能仍将整组标绿。"}
+  ]
+}

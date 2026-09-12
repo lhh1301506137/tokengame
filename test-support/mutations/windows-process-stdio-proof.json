@@ -1,0 +1,11 @@
+{
+  "name": "原生管道回执的调用端正文校验",
+  "note": "只运行便携校验单测，不编译原生夹具、不运行Codex。",
+  "test": "test/windows-process-family-stdio.test.cjs",
+  "mutations": [
+    {"id":"ignore-output-body", "file":"test-support/windows-process-family-probe.cjs", "find":"stdout === `OUT:${challenge}\\n${tail}`", "replace":"true", "note":"等长错误正文也必须拒绝，不能只数写入字节。"},
+    {"id":"ignore-stderr-body", "file":"test-support/windows-process-family-probe.cjs", "find":"stderr === `ERR:${challenge}\\n${tail}`", "replace":"true", "note":"标准错误通道须独立核对。"},
+    {"id":"ignore-output-eof", "file":"test-support/windows-process-family-probe.cjs", "find":"io.stdout_eof !== true", "replace":"false", "note":"收到正文不等于管道已结束。"},
+    {"id":"cancel-after-natural-exit", "file":"test-support/windows-process-family-probe.cjs", "find":"receipt.alive_at_cancel === true", "replace":"true", "note":"已经退出的程序不能冒充活跃取消成功。"}
+  ]
+}

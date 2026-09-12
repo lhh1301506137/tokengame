@@ -1,0 +1,28 @@
+{
+  "name": "agent-browser-cleanup",
+  "note": "离线清理判据：不能把席位终态、清理失败或非标准页面文字放过；不启动真实浏览器。",
+  "test": "test/agent-browser-cleanup.test.cjs",
+  "mutations": [
+    {
+      "id": "seat-final-state-not-required",
+      "file": "test-support/agent-browser-cleanup.cjs",
+      "find": "if (state?.model_state !== \"unbound\" || state?.agent?.seat !== \"inactive\" || state?.agent?.driver_ready !== false) {",
+      "replace": "if (false) {",
+      "note": "三个 UI 判据中任一失败都必须被保留，不能只凭 HTTP 200 通过。"
+    },
+    {
+      "id": "cleanup-failure-promoted-to-pass",
+      "file": "test-support/agent-browser-cleanup.cjs",
+      "find": "cleanup.push({ name, outcome: \"fail\", code, step: budget.step, details });",
+      "replace": "cleanup.push({ name, outcome: \"pass\", code, step: budget.step, details });",
+      "note": "超时或异常后继续剩余清理，不等于失败阶段可以改成通过。"
+    },
+    {
+      "id": "arbitrary-result-text-disclosed",
+      "file": "test-support/agent-browser-cleanup.cjs",
+      "find": "return allowed.includes(text) ? text : \"[非标准文案已隐藏]\";",
+      "replace": "return text;",
+      "note": "失败分项只保留固定文案，不把任意页面正文写入证据。"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "插件来源候选的启动关闭、明确回执与监督边界",
+  "test": "test/codex-source-policy.test.cjs",
+  "mutations": [
+    {"id":"omit-process-plugin-gates","file":"src/host/codex-app-server-client.cjs","find":"? [...SOURCE_POLICY_APP_SERVER_ARGS] : [\"app-server\", \"--stdio\"]","replace":"? [\"app-server\", \"--stdio\"] : [\"app-server\", \"--stdio\"]","note":"任务级限制不能代替进程启动限制。"},
+    {"id":"accept-missing-plugin-ack","file":"src/host/codex-app-server-client.cjs","find":"value.features?.plugins !== false || value.features?.remote_plugin !== false","replace":"value.features?.remote_plugin !== false","note":"插件父开关缺省时不能推断关闭。"},
+    {"id":"accept-missing-remote-plugin-ack","file":"src/host/codex-app-server-client.cjs","find":"value.features?.plugins !== false || value.features?.remote_plugin !== false","replace":"value.features?.plugins !== false","note":"远程插件开关也必须明确关闭。"},
+    {"id":"omit-thread-plugin-gate","file":"src/host/codex-app-server-client.cjs","find":"\"features.plugins\": false,","replace":"\"features.plugins\": true,","note":"新建、临时和恢复任务不能反转固定插件限制。"},
+    {"id":"accept-extra-supervised-args","test":"test/windows-supervised-transport.test.cjs","file":"test-support/windows-supervised-transport.cjs","find":"!allowed.some(expected => args.length === expected.length && expected.every((a, i) => a === args[i]))","replace":"false","note":"监督适配不能接收缺项或任意参数，只靠下层报另一错误不够。"},
+    {"id":"ignore-observed-process-args","test":"test/windows-codex-sources-probe.test.cjs","file":"test-support/windows-codex-sources-probe.cjs","find":"if (!Array.isArray(r.spawn_args) || r.spawn_args.length !== processArgs.length\n    || !processArgs.every((a, i) => r.spawn_args[i] === a)) return false;","replace":"if (false) return false;","note":"旧证据没有实际启动参数时不得补签为当前候选通过。"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "受管停止的独立送达与清理证据",
+  "note": "只运行便携反例，不启动原生宿主或信号发送程序。",
+  "test": "test/windows-app-server-probe.test.cjs",
+  "mutations": [
+    {"id":"ignore-stop-delivery","file":"test-support/windows-app-server-probe.cjs","find":"(!state.stop_requested || state.stop_confirmed === true)","replace":"true","note":"完整组回执不能抹掉已知信号发送失败。"},
+    {"id":"ignore-forced-fallback","file":"test-support/windows-app-server-probe.cjs","find":"!state.forced && (!state.stop_requested","replace":"true && (!state.stop_requested","note":"强杀兜底不能被迟到成功改写。"},
+    {"id":"repeat-stop-sender","file":"test-support/windows-app-server-probe.cjs","find":"if (stopPromise === null)","replace":"if (true)","note":"同一停止请求不能启动多个发送程序。"},
+    {"id":"accept-dead-stop-target","file":"test-support/windows-app-server-probe.cjs","find":"r.leaf_alive_at_stop !== true","replace":"false","note":"已经退出的辅助进程不能冒充活跃停止通过。"},
+    {"id":"ignore-sender-deadline","file":"test-support/windows-app-server-probe.cjs","find":"expired = now() - began >= 500;","replace":"expired = false;","note":"事件循环迟到不能把超时送达变绿。"}
+  ]
+}

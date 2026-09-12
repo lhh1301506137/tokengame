@@ -1,0 +1,331 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const { randomUUID, createHash } = require("node:crypto");
+const { types: { isProxy } } = require("node:util");
+const { connectionOrigin } = require("../shared/model-connection-file.cjs");
+const { agentError, AGENT_POLICY_VERSION, UUID } = require("../shared/agent-protocol.cjs");
+const { isGameTaskState } = require("../shared/game-task-state.cjs");
+const { AI_PROFILE_SCHEMA, AI_PROFILE_STORE_SCHEMA, AI_PROFILE_STORE_LIMITS,
+  validateAiProfileContent } = require("../shared/ai-profile.cjs");
+
+const PRIVATE_FILE_BYTES = 16 * 1024;
+const SEAT_GAME_TASK_SCHEMA = "tokengold.agent.seat-game-tasks.v1";
+// 64 records fit even when every valid runtime string needs JSON escaping.
+const SEAT_GAME_TASK_LIMITS = Object.freeze({ entries: 64, bytes: 512 * 1024 });
+
+function defaultStateDirectory(environment = process.env) {
+  if (process.platform === "win32") {
+    if (!environment.LOCALAPPDATA) throw agentError("agent_state_unavailable", 503);
+    return path.join(environment.LOCALAPPDATA, "TokenGold", "Agent", "v1");
+  }
+  return process.platform === "darwin"
+    ? path.join(os.homedir(), "Library", "Application Support", "TokenGold", "Agent", "v1")
+    : path.join(environment.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "tokengold", "agent", "v1");
+}
+
+// Walk existing ancestors too: a fixed filename below a junction is not a fixed target.
+function ensureDirectory(directory) {
+  const parent = path.dirname(directory);
+  if (parent !== directory) ensureDirectory(parent);
+  if (!fs.existsSync(directory)) fs.mkdirSync(directory, { mode: 0o700 });
+  const stat = fs.lstatSync(directory);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw agentError("agent_state_unavailable", 503);
+}
+function readRegular(file, maxBytes = PRIVATE_FILE_BYTES, encoding = "utf8") {
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > maxBytes) {
+    throw agentError("agent_state_unavailable", 503);
+  }
+  return fs.readFileSync(file, encoding);
+}
+function validate(value) {
+  if (!value || value.schema !== "tokengold.agent.device.v1" || Object.keys(value).length !== 4
+    || typeof value.enabled !== "boolean" || !Number.isSafeInteger(value.policy_version)
+    || !Array.isArray(value.approved_origins) || value.approved_origins.length > 32) {
+    throw agentError("agent_state_unavailable", 503);
+  }
+  for (const origin of value.approved_origins) {
+    if (connectionOrigin(origin) !== origin) throw agentError("agent_state_unavailable", 503);
+  }
+  if (new Set(value.approved_origins).size !== value.approved_origins.length) {
+    throw agentError("agent_state_unavailable", 503);
+  }
+  return { ...value, approved_origins: [...value.approved_origins] };
+}
+
+function validateSeatGameTasks(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || !Object.hasOwn(value, "schema") || !Object.hasOwn(value, "entries")
+    || value.schema !== SEAT_GAME_TASK_SCHEMA || Object.keys(value).length !== 2
+    || !Array.isArray(value.entries) || value.entries.length > SEAT_GAME_TASK_LIMITS.entries
+    || value.entries.some((entry) => !entry || typeof entry !== "object" || Array.isArray(entry)
+      || !Object.hasOwn(entry, "scope") || !Object.hasOwn(entry, "task") || Object.keys(entry).length !== 2
+      || typeof entry.scope !== "string" || !/^[a-f0-9]{64}$/.test(entry.scope)
+      || !isGameTaskState(entry.task))
+    || new Set(value.entries.map((entry) => entry.scope)).size !== value.entries.length) {
+    throw agentError("agent_state_unavailable", 503);
+  }
+  return value;
+}
+
+function assertOtherTasksResolved(registry, scope = null) {
+  if (registry.entries.some((entry) => entry.scope !== scope && entry.task.state !== "owned")) {
+    throw agentError("agent_state_unavailable", 503);
+  }
+}
+
+function profileExpectedRevision(options) {
+  if (!options || typeof options !== "object" || isProxy(options) || Array.isArray(options)
+    || Object.getPrototypeOf(options) !== Object.prototype || Reflect.ownKeys(options).length !== 1) {
+    throw agentError("agent_profile_invalid", 400);
+  }
+  const field = Object.getOwnPropertyDescriptor(options, "expectedRevision");
+  if (!field || !Object.hasOwn(field, "value") || field.enumerable !== true
+    || !Number.isSafeInteger(field.value) || field.value < 0) throw agentError("agent_profile_invalid", 400);
+  return field.value;
+}
+
+function profileSnapshot(store) {
+  if (store === null) return null;
+  const current = store.revisions.at(-1);
+  return { schema: AI_PROFILE_SCHEMA, profile_id: store.profile_id, revision: current.revision,
+    content: validateAiProfileContent(current.content) };
+}
+
+class DeviceState {
+  constructor(directory) {
+    this.directory = directory;
+    this.lock = null;
+    this.value = null;
+  }
+  open() {
+    if (this.lock !== null) throw agentError("agent_state_unavailable", 503);
+    try {
+      const directory = this.directory ?? defaultStateDirectory();
+      if (!path.isAbsolute(directory)) throw agentError("agent_state_unavailable", 503);
+      this.directory = path.resolve(directory);
+      ensureDirectory(this.directory);
+      const lockPath = path.join(this.directory, "agent.lock");
+      let fd;
+      try { fd = fs.openSync(lockPath, "wx", 0o600); }
+      catch (error) {
+        if (error.code === "EEXIST") throw agentError("agent_already_running", 409);
+        throw error;
+      }
+      this.lock = { path: lockPath, content: JSON.stringify({ pid: process.pid, owner: randomUUID() }) };
+      try { fs.writeFileSync(fd, this.lock.content); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      const file = path.join(this.directory, "device.json");
+      this.value = fs.existsSync(file) ? validate(JSON.parse(readRegular(file)))
+        : { schema: "tokengold.agent.device.v1", policy_version: AGENT_POLICY_VERSION,
+          enabled: false, approved_origins: [] };
+    } catch (error) {
+      if (this.lock !== null) this.close();
+      if (error.agentError) throw error;
+      throw agentError("agent_state_unavailable", 503);
+    }
+  }
+  approved(origin) {
+    return this.value?.enabled === true && this.value.policy_version === AGENT_POLICY_VERSION
+      && this.value.approved_origins.includes(origin);
+  }
+  #assertOwned() {
+    if (!this.lock || readRegular(this.lock.path) !== this.lock.content) throw new Error("lost lock");
+    ensureDirectory(this.directory);
+  }
+  #write(name, value, maxBytes = PRIVATE_FILE_BYTES) {
+    let temporary;
+    try {
+      this.#assertOwned();
+      const file = path.join(this.directory, `${name}.json`);
+      try { readRegular(file, maxBytes); } catch (error) {
+        // lstat sees dangling symlinks; existsSync would mistake them for empty.
+        if (error.code !== "ENOENT") throw error;
+      }
+      const serialized = `${JSON.stringify(value)}\n`;
+      if (Buffer.byteLength(serialized) > maxBytes) throw new Error("oversize state");
+      temporary = path.join(this.directory, `.${name}-${randomUUID()}.tmp`);
+      const fd = fs.openSync(temporary, "wx", 0o600);
+      try { fs.writeFileSync(fd, serialized); fs.fsyncSync(fd); }
+      finally { fs.closeSync(fd); }
+      fs.renameSync(temporary, file);
+      temporary = null;
+    } catch { throw agentError("agent_state_unavailable", 503); }
+    finally { if (temporary) { try { fs.unlinkSync(temporary); } catch { /* Never scan other files. */ } } }
+  }
+  save(next) {
+    const value = validate(next);
+    this.#write("device", value);
+    this.value = value;
+  }
+  // Raw reads never consult each other. The public stores enforce both fences.
+  #readGameTask() {
+    const file = path.join(this.directory, "game-task.json");
+    let raw;
+    try { raw = readRegular(file); } catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    }
+    const value = JSON.parse(raw);
+    if (!isGameTaskState(value)) throw new Error("invalid ownership");
+    return value;
+  }
+  #readSeatGameTasks() {
+    const file = path.join(this.directory, "seat-game-tasks.json");
+    let raw;
+    try { raw = readRegular(file, SEAT_GAME_TASK_LIMITS.bytes); } catch (error) {
+      if (error.code === "ENOENT") return { schema: SEAT_GAME_TASK_SCHEMA, entries: [] };
+      throw error;
+    }
+    return validateSeatGameTasks(JSON.parse(raw));
+  }
+  readGameTask() {
+    try {
+      this.#assertOwned();
+      assertOtherTasksResolved(this.#readSeatGameTasks());
+      return this.#readGameTask();
+    } catch { throw agentError("agent_state_unavailable", 503); }
+  }
+  saveGameTask(value) {
+    try {
+      this.#assertOwned();
+      if (!isGameTaskState(value)) throw new Error("invalid ownership");
+      assertOtherTasksResolved(this.#readSeatGameTasks());
+      this.#write("game-task", value);
+    } catch { throw agentError("agent_state_unavailable", 503); }
+  }
+  seatGameTaskStore(connection) {
+    let scope;
+    try {
+      const origin = connection?.origin, token = connection?.token;
+      if (connectionOrigin(origin) !== origin || typeof token !== "string"
+        || !/^[A-Za-z0-9_-]{32,256}$/.test(token)) throw new Error("invalid scope");
+      // A local capability index, never a model input or a persistent profile ID.
+      // Capture the digest now: later caller mutation cannot redirect this store.
+      scope = createHash("sha256").update(JSON.stringify([
+        "tokengold-seat-game-task-v1", origin, token,
+      ])).digest("hex");
+    } catch { throw agentError("agent_state_unavailable", 503); }
+    const read = () => {
+      this.#assertOwned();
+      const legacy = this.#readGameTask();
+      if (legacy && legacy.state !== "owned") throw new Error("unresolved legacy task");
+      const registry = this.#readSeatGameTasks();
+      assertOtherTasksResolved(registry, scope);
+      const entry = registry.entries.find((item) => item.scope === scope);
+      if (!entry && registry.entries.length >= SEAT_GAME_TASK_LIMITS.entries) {
+        throw new Error("task registry full");
+      }
+      return { registry, entry };
+    };
+    return Object.freeze({
+      load: () => {
+        try { return read().entry?.task ?? null; }
+        catch { throw agentError("agent_state_unavailable", 503); }
+      },
+      save: (value) => {
+        try {
+          if (!isGameTaskState(value)) throw new Error("invalid ownership");
+          const { registry, entry } = read();
+          // A deadline can occur just after owned is durable but before the
+          // driver installs its runtime. Keep that known ID when it fences
+          // cleanup with a null runtime; never reject the uncertainty marker.
+          const next = value.state === "cleanup_unconfirmed" && value.runtime === null && entry?.task.runtime
+            ? { ...value, runtime: entry.task.runtime } : value;
+          // A stale empty read cannot reserve again after another driver saved.
+          // A cleanup fence cannot be cleared by a later write from that driver.
+          if ((!entry && next.state === "owned") || (entry && (next.state === "creating"
+            || next.binding !== entry.task.binding
+            || (entry.task.state === "cleanup_unconfirmed" && next.state !== "cleanup_unconfirmed")
+            || (entry.task.runtime && next.runtime?.thread_id !== entry.task.runtime.thread_id)))) {
+            throw new Error("ownership transition rejected");
+          }
+          if (entry) entry.task = next;
+          else registry.entries.push({ scope, task: next });
+          this.#write("seat-game-tasks", registry, SEAT_GAME_TASK_LIMITS.bytes);
+        } catch { throw agentError("agent_state_unavailable", 503); }
+      },
+    });
+  }
+  #readAiProfileStore() {
+    try {
+      this.#assertOwned();
+      let raw;
+      try { raw = readRegular(path.join(this.directory, "ai-profile.json"), AI_PROFILE_STORE_LIMITS.bytes, null); }
+      catch (error) { if (error.code === "ENOENT") return null; throw error; }
+      // Unlike lossy UTF-8 decoding, a corrupt byte stream must not silently
+      // turn into different but valid profile text.
+      if (raw.byteLength > AI_PROFILE_STORE_LIMITS.bytes) throw new Error("oversize profile store");
+      const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+      if (!value || typeof value !== "object" || Array.isArray(value)
+        || Object.keys(value).length !== 3 || value.schema !== AI_PROFILE_STORE_SCHEMA
+        || typeof value.profile_id !== "string" || !UUID.test(value.profile_id)
+        || !Array.isArray(value.revisions) || value.revisions.length < 1
+        || value.revisions.length > AI_PROFILE_STORE_LIMITS.revisions) throw new Error("invalid profile store");
+      for (const [index, entry] of value.revisions.entries()) {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)
+          || Object.keys(entry).length !== 2 || entry.revision !== index + 1
+          || !Object.hasOwn(entry, "content")) throw new Error("invalid profile revision");
+        entry.content = validateAiProfileContent(entry.content);
+      }
+      return value;
+    } catch { throw agentError("agent_state_unavailable", 503); }
+  }
+  readAiProfile() {
+    return profileSnapshot(this.#readAiProfileStore());
+  }
+  #appendAiProfile(store, content) {
+    const revisions = store?.revisions ?? [];
+    if (revisions.length >= AI_PROFILE_STORE_LIMITS.revisions) throw agentError("agent_profile_capacity", 429);
+    const next = { schema: AI_PROFILE_STORE_SCHEMA, profile_id: store?.profile_id ?? randomUUID(),
+      revisions: [...revisions, { revision: revisions.length + 1, content }] };
+    if (Buffer.byteLength(`${JSON.stringify(next)}\n`) > AI_PROFILE_STORE_LIMITS.bytes) {
+      throw agentError("agent_profile_capacity", 429);
+    }
+    this.#write("ai-profile", next, AI_PROFILE_STORE_LIMITS.bytes);
+    // No cached profile is updated before the atomic write succeeds.
+    return profileSnapshot(next);
+  }
+  saveAiProfile(content, options) {
+    const expected = profileExpectedRevision(options);
+    const snapshot = validateAiProfileContent(content);
+    const current = this.#readAiProfileStore();
+    if ((current?.revisions.length ?? 0) !== expected) throw agentError("agent_profile_conflict", 409);
+    return this.#appendAiProfile(current, snapshot);
+  }
+  restoreAiProfile(revision, options) {
+    const expected = profileExpectedRevision(options);
+    if (!Number.isSafeInteger(revision) || revision < 1) throw agentError("agent_profile_invalid", 400);
+    const current = this.#readAiProfileStore();
+    if ((current?.revisions.length ?? 0) !== expected) throw agentError("agent_profile_conflict", 409);
+    const previous = current?.revisions[revision - 1];
+    if (!previous) throw agentError("agent_profile_invalid", 400);
+    return this.#appendAiProfile(current, validateAiProfileContent(previous.content));
+  }
+  approve(origin) {
+    const origins = this.value.policy_version === AGENT_POLICY_VERSION ? this.value.approved_origins : [];
+    const next = [...new Set([...origins, origin])];
+    if (next.length > 32) throw agentError("agent_capacity", 429);
+    this.save({ schema: "tokengold.agent.device.v1", enabled: true,
+      policy_version: AGENT_POLICY_VERSION, approved_origins: next });
+  }
+  disconnectOrigin(origin) {
+    this.save({ ...this.value, approved_origins: this.value.approved_origins.filter((item) => item !== origin) });
+  }
+  disable() {
+    this.save({ schema: "tokengold.agent.device.v1", enabled: false,
+      policy_version: AGENT_POLICY_VERSION, approved_origins: [] });
+  }
+  close() {
+    if (!this.lock) return;
+    const owned = this.lock;
+    this.lock = null;
+    try {
+      if (readRegular(owned.path) !== owned.content) throw new Error("lost lock");
+      fs.unlinkSync(owned.path);
+    } catch { throw agentError("agent_cleanup_failed", 500); }
+  }
+}
+module.exports = { DeviceState, defaultStateDirectory, SEAT_GAME_TASK_SCHEMA, SEAT_GAME_TASK_LIMITS };

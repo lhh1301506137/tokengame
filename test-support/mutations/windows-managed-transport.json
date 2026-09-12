@@ -1,0 +1,14 @@
+{
+  "name": "持续受管传输的归属与清理",
+  "test": "test/windows-managed-transport.test.cjs",
+  "mutations": [
+    {"id":"accept-old-run","file":"src/host/windows-managed-transport.cjs","find":"r.run_id !== runId","replace":"false","note":"旧回执不能复用。"},
+    {"id":"ignore-group-members","file":"src/host/windows-managed-transport.cjs","find":"r.final_pids.length !== 0","replace":"false","note":"不能忽略组内残留。"},
+    {"id":"ignore-output-count","file":"src/host/windows-managed-transport.cjs","find":"receipt.stdio.stdout_bytes === state.stdout_bytes","replace":"true","note":"实际输出必须与回执一致。"},
+    {"id":"ignore-stop-receipt","file":"src/host/windows-managed-transport.cjs","find":"(!state.stop_requested || receipt.reason === \"stop\")","replace":"true","note":"停止请求不是停止回执。"},
+    {"id":"accept-forced-cleanup","file":"src/host/windows-managed-transport.cjs","find":"state.acknowledged = !state.forced && !state.io_failed","replace":"state.acknowledged = true && !state.io_failed","note":"强杀不能记正常清理。"},
+    {"id":"allow-repeated-spawn","file":"src/host/windows-managed-transport.cjs","find":"if (used || file !== executable","replace":"if (false || file !== executable","note":"同实例不得再次启动。"},
+    {"id":"ignore-native-limits","file":"src/host/windows-managed-transport.cjs","find":"!Object.entries(LIMITS).every(([k, v]) => r.limits[k] === v)","replace":"false","note":"回执不能改变控制限额。"},
+    {"id":"drain-rpc-after-stop","file":"src/host/windows-managed-transport.cjs","find":"if (!input.destroyed) input.destroy();","replace":"void 0;","note":"取消必须丢弃尚未送出的 RPC，不能在停止后继续排空。"}
+  ]
+}

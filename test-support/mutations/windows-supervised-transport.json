@@ -1,0 +1,14 @@
+{
+  "name": "独立宿主候选传输证据边界",
+  "test": "test/windows-supervised-transport.test.cjs",
+  "mutations": [
+    {"id":"ignore-run-identity","file":"test-support/windows-supervised-transport.cjs","find":"r.run_id !== runId","replace":"false","note":"旧回执不可复用。"},
+    {"id":"ignore-root-membership","file":"test-support/windows-supervised-transport.cjs","find":"r.root_membership_confirmed !== true","replace":"false","note":"必须先确认根的原句柄属于自有组。"},
+    {"id":"ignore-group-empty","file":"test-support/windows-supervised-transport.cjs","find":"r.final_pids.length !== 0","replace":"false","note":"组内残留不能报清理成功。"},
+    {"id":"ignore-stop-observation","file":"test-support/windows-supervised-transport.cjs","find":"(!state.stop_requested || state.receipt.stop_received === true)","replace":"true","note":"发起停止时须获得对应观察。"},
+    {"id":"allow-second-launch","file":"test-support/windows-supervised-transport.cjs","find":"if (used || file !== executable","replace":"if (false || file !== executable","note":"同一传输不能复用启动槽和回执。"},
+    {"id":"accept-other-profile","file":"test-support/windows-supervised-transport.cjs","find":"r.profile !== profile","replace":"false","note":"不能借另一个上限配置的回执放行。"},
+    {"id":"trust-receipt-limits","file":"test-support/windows-supervised-transport.cjs","find":"!Object.entries(limits).every(([k, v]) => r.limits[k] === v)","replace":"false","note":"回执不能自行扩大容量和期限。"},
+    {"id":"ignore-input-cap","file":"test-support/windows-supervised-transport.cjs","find":"io.input_bytes > limits.input_bytes","replace":"false","note":"输入上限与输出上限分开验证。"}
+  ]
+}

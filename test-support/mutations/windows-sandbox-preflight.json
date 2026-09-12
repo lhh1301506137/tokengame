@@ -1,0 +1,11 @@
+{
+  "name": "断网 Sandbox 回环拓扑预检",
+  "test": "test/windows-sandbox-preflight.test.cjs",
+  "mutations": [
+    {"id":"empty-is-not-proof","file":"test-support/windows-sandbox-sources.ps1","find":"if ($interfaces.Count -eq 0) { throw 'network_inventory_empty' }","replace":"# empty inventory incorrectly accepted","note":"空集合不是本机拓扑核验通过。"},
+    {"id":"external-interface-refused","file":"test-support/windows-sandbox-sources.ps1","find":"throw 'network_not_isolated'","replace":"# external interface incorrectly accepted","note":"非回环接口不论连接状态都要拒收。"},
+    {"id":"stale-success-cleared","file":"test-support/windows-sandbox-sources.ps1","find":"$Receipt.network_state_checked = $false","replace":"# stale success incorrectly retained","note":"本次查询异常不能继承上次通过标记。"},
+    {"id":"gate-before-launch","file":"test-support/windows-sandbox-sources.ps1","find":"    Assert-GuestNetworkIsolated $bootstrap","replace":"    # network gate incorrectly omitted","note":"删去正式调用必须被检查捕获。"}
+  ],
+  "excluded": []
+}

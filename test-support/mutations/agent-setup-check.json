@@ -1,0 +1,10 @@
+{
+  "name": "Agent只读启动检查",
+  "test": "test/agent-setup-check.test.cjs",
+  "mutations": [
+    {"id":"ignores-explicit-opt-in","file":"src/check-agent.cjs","find":"const enabled = environment?.TOKENGAME_AGENT_CODEX === \"1\";","replace":"const enabled = true;"},
+    {"id":"accepts-changed-package","file":"src/check-agent.cjs","find":"() => readManagedHostPackage(environment.TOKENGAME_CODEX_MANAGED_PACKAGE)","replace":"() => {}"},
+    {"id":"skips-formal-factory-validation","file":"src/check-agent.cjs","find":"if (typeof configuredDriverFactory(environment, workingDirectory) !== \"function\") throw Error(\"invalid\");","replace":"void environment;"},
+    {"id":"leaks-exception-in-cli","file":"src/check-agent.cjs","find":"} catch {\n    stderr.write(\"启动配置检查未完成；","replace":"} catch (error) { stderr.write(error.message);\n    stderr.write(\"启动配置检查未完成；"}
+  ]
+}

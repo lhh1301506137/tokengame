@@ -1,0 +1,40 @@
+{
+  "name": "已连接设备自动本席接入",
+  "mutations": [
+    {
+      "id": "automatic-entry-ignores-new-capability",
+      "file": "web/table/table.js",
+      "find": "agent.autoSeatBinding === true && agent.approved === true",
+      "replace": "agent.approved === true",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "automatic-entry-ignores-on-mode",
+      "file": "web/table/table.js",
+      "find": "me.public_scope_reconfirm_reason == null && me.ai?.mode === \"ON\" && !state.disconnected",
+      "replace": "me.public_scope_reconfirm_reason == null && !state.disconnected",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "automatic-entry-retries-after-revoke",
+      "file": "web/table/table.js",
+      "find": "automaticSeatPhase() !== \"waiting\" || modelBindingBusy",
+      "replace": "modelBindingBusy",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "automatic-entry-skips-saved-profile",
+      "file": "web/table/table.js",
+      "find": "savedProfile = await local.readProfile();",
+      "replace": "savedProfile = null;",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "automatic-entry-inherits-old-device-policy",
+      "file": "src/shared/agent-protocol.cjs",
+      "find": "const AGENT_POLICY_VERSION = 3;",
+      "replace": "const AGENT_POLICY_VERSION = 2;",
+      "test": "test/agent-profile-api.test.cjs"
+    }
+  ]
+}

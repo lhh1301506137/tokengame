@@ -289,6 +289,7 @@ const SEAT_STATE_WRITES = Object.freeze([
   "hand.act", //                 以该席身份行动，写筹码与牌局版本
   "hand.reveal", //              以该席身份亮牌，写牌局版本
   "chat.say", //                 以该席身份发 PLAYER_PUBLIC_SPEECH
+  "ai.configure", //            真人修改本席 AI 身份及行为限额
   "ai.set_mode", //              写 mode，决定本席 AI 会不会替你说话
   "ai.hide_local", //            写该查看者的本地隐藏表
   "ai.take_intents", //          取走本席待办，取走即消费
@@ -374,6 +375,8 @@ function forgedParams(command, seatId) {
       ...base, hand_id: "probe-hand", expected_revision: 0, idempotency_key: "k2",
     };
     case "chat.say": return { ...base, text: "探测", idempotency_key: "k3" };
+    case "ai.configure": return { ...base, expected_revision: 0,
+      configuration: { name: "测试 AI", avatar: "A", maxPublicPerHand: 6, responseTimeoutMs: 25_000 } };
     case "ai.set_mode": return { ...base, mode: "OFF" };
     case "ai.hide_local": return { ...base, target: "ai", target_id: seatId, hidden: true };
     case "ai.start": return { ...base, context: { revision: 0 } };

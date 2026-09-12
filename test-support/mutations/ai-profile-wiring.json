@@ -1,0 +1,30 @@
+{
+  "name": "AI档案到真实命令和runner快照接线",
+  "note": "共享源码冻结后串行；只假driver，不调用真实模型。",
+  "mutations": [
+    { "id": "runner-accepts-another-configuration-revision", "file": "src/agent/seat-runner.cjs",
+      "find": "configuration.revision !== configurationRevision", "replace": "false",
+      "test": "test/seat-runner.test.cjs", "note": "另一配置修订不能用当前人格发言。" },
+    { "id": "runner-accepts-wider-authority-cap", "file": "src/agent/seat-runner.cjs",
+      "find": "configuration.max_public_per_hand > profile.behavior.max_public_speeches_per_hand", "replace": "false",
+      "test": "test/seat-runner.test.cjs", "note": "不能把服务器放宽值当成玩家请求值。" },
+    { "id": "runner-drops-persona", "file": "src/agent/seat-runner.cjs",
+      "find": "aiProfile: profile ? copyResolvedAiProfile(profile) : aiProfile,", "replace": "aiProfile: {},",
+      "test": "test/seat-runner.test.cjs", "note": "已绑定档案必须真正到达driver。" },
+    { "id": "runner-uses-legacy-timeout", "file": "src/agent/seat-runner.cjs",
+      "find": "timeoutMs: responseTimeoutMs, signal: controller.signal", "replace": "timeoutMs: turnTimeoutMs, signal: controller.signal",
+      "test": "test/seat-runner.test.cjs", "note": "自定义较短时限不能被25秒覆盖。" },
+    { "id": "runner-exposes-owned-snapshot", "file": "src/agent/seat-runner.cjs",
+      "find": "aiProfile: profile ? copyResolvedAiProfile(profile) : aiProfile,", "replace": "aiProfile: profile ?? aiProfile,",
+      "test": "test/seat-runner.test.cjs", "note": "driver修改入参不能改变下次快照。" },
+    { "id": "runner-reuses-caller-snapshot", "file": "src/agent/seat-runner.cjs",
+      "find": "profile = copyResolvedAiProfile(profileSnapshot);", "replace": "copyResolvedAiProfile(profileSnapshot); profile = profileSnapshot;",
+      "test": "test/seat-runner.test.cjs", "note": "调用者后改对象不能改变已构造runner。" },
+    { "id": "agent-accepts-another-profile", "file": "src/agent/server.cjs",
+      "find": "profile?.profile_id !== binding.profile_id || profile?.revision !== binding.revision", "replace": "profile?.revision !== binding.revision",
+      "test": "test/local-agent.test.cjs", "note": "稳定身份不能只靠版本号匹配。" },
+    { "id": "agent-accepts-stale-profile", "file": "src/agent/server.cjs",
+      "find": "profile?.profile_id !== binding.profile_id || profile?.revision !== binding.revision", "replace": "profile?.profile_id !== binding.profile_id",
+      "test": "test/local-agent.test.cjs", "note": "迟到的网页绑定不能套用新版人格。" }
+  ]
+}

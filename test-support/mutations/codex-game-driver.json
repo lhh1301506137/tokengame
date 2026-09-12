@@ -1,0 +1,79 @@
+{
+  "name": "Codex 游戏驱动：任务、截止与清理隔离",
+  "note": "仅修改独占本地源码后立即还原，不启动真实 Codex；绿色基线是驱动的先决条件。",
+  "mutations": [
+    {
+      "id": "creation-reservation-not-persisted",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "        saveTask(\"creating\", null);",
+      "replace": "        void taskStore;",
+      "test": "test/game-task-state.test.cjs",
+      "note": "创建请求前必须有持久预留，丢失回执重启后不能重复创建。"
+    },
+    {
+      "id": "stored-binding-check-removed",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "      if (saved.binding !== binding) throw driverError(\"driver_task_binding_mismatch\");",
+      "replace": "      void binding;",
+      "test": "test/game-task-state.test.cjs",
+      "note": "本机可执行程序或目录改变不能把旧任务当成新绑定继续使用。"
+    },
+    {
+      "id": "probe-unlocks-after-unknown-cleanup",
+      "file": "test-support/codex-game-driver-probe.cjs",
+      "find": "    if (state && cleanupOk) {",
+      "replace": "    if (state) {",
+      "test": "test/codex-game-driver-probe.test.cjs",
+      "note": "进程清理未确认不能释放跨进程锁，让第二次运行覆盖未知状态。"
+    },
+    {
+      "id": "cross-thread-item-enters-terminal",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": ".filter(([, item]) => item.threadId === terminal.threadId)",
+      "replace": ".filter(() => true)",
+      "test": "test/codex-app-server-client.test.cjs",
+      "note": "别的任务相同 turn id 的消息污染本次终态。"
+    },
+    {
+      "id": "resume-loses-read-only",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "      approvalPolicy: \"never\",\n      sandbox: \"read-only\",\n      developerInstructions:",
+      "replace": "      approvalPolicy: \"never\",\n      developerInstructions:",
+      "test": "test/codex-app-server-client.test.cjs",
+      "note": "恢复路径不能仅靠创建时权限或提示词假定继续只读。"
+    },
+    {
+      "id": "deadline-depends-only-on-timer-callback",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "if (timeout || now() >= deadline) throw driverError(phaseCode);",
+      "replace": "if (timeout) throw driverError(phaseCode);",
+      "test": "test/codex-game-driver.test.cjs",
+      "note": "事件循环忙时计时器未回调，超时终态仍必须拒绝。"
+    },
+    {
+      "id": "unknown-cleanup-allows-another-process",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "    if (slot) throw driverError(\"driver_busy\");\n    if (!cleanupOk) throw driverError(\"driver_cleanup_unconfirmed\");",
+      "replace": "    if (slot) throw driverError(\"driver_busy\");\n    void cleanupOk;",
+      "test": "test/codex-game-driver.test.cjs",
+      "note": "清理没有肯定回执时不能重开另一个任务进程。"
+    },
+    {
+      "id": "diagnostic-ignores-runtime-mismatch",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": ".some((key) => probe[key] !== task[key])",
+      "replace": ".some(() => false)",
+      "test": "test/codex-game-driver.test.cjs",
+      "note": "用另一模型或强度跑通的诊断不能冒称当前游戏任务响应正常。"
+    },
+    {
+      "id": "probe-runs-without-explicit-opt-in",
+      "file": "test-support/codex-game-driver-probe.cjs",
+      "find": "  if (!options.live) return { ...base, status: \"disabled\", cleanup_ok: true };",
+      "replace": "  void options.live;",
+      "test": "test/codex-game-driver-probe.test.cjs",
+      "note": "普通 npm 探针入口必须零宿主副作用，不能默认消耗额度。"
+    }
+  ],
+  "excluded": []
+}

@@ -1,0 +1,46 @@
+{
+  "name": "设备宿主连接、私测与双资源清理",
+  "note": "仅使用真实临时文件、fake driver或JSONL假AppServer。由主线程源码冻结后串行执行；规格准备不等于变异已通过。",
+  "mutations": [
+    {
+      "id": "host-status-leaks-across-grants",
+      "file": "src/agent/server.cjs",
+      "find": "const ownHost = host?.grant === grant && this.hostCurrent(host) ? host : null;",
+      "replace": "const ownHost = this.hostCurrent(host) ? host : null;",
+      "test": "test/device-host-connection.test.cjs",
+      "note": "同Origin的新grant也不能读取旧设备连接ID或私测证明。"
+    },
+    {
+      "id": "old-device-receipt-replays-on-new-connection",
+      "file": "src/agent/server.cjs",
+      "find": "this.hostCurrent(owner) && owner.id === result.connection_id",
+      "replace": "this.hostCurrent(owner)",
+      "test": "test/device-host-connection.test.cjs",
+      "note": "相同grant与重复宿主test_id仍不足以把旧操作成功重放到新连接。"
+    },
+    {
+      "id": "first-cleanup-releases-global-fence",
+      "file": "src/agent/server.cjs",
+      "find": "this.driverCleanupOk = !this.cleanupFailed && this.cleanupPending === 0;",
+      "replace": "this.driverCleanupOk = !this.cleanupFailed;",
+      "test": "test/device-host-connection.test.cjs",
+      "note": "席位先清完时，设备仍pending不能开放新工作。"
+    },
+    {
+      "id": "device-private-test-reports-seat-scope",
+      "file": "src/agent/server.cjs",
+      "find": "...(device ? { scope: \"device\", connection_id: seat.id } : {}),",
+      "replace": "...(device ? { scope: \"seat\", connection_id: seat.id } : {}),",
+      "test": "test/device-host-connection.test.cjs",
+      "note": "独立设备终态必须保留device作用域，不能伪装成本席证明。"
+    },
+    {
+      "id": "device-anchor-load-treated-as-empty",
+      "file": "src/agent/server.cjs",
+      "find": "load: () => this.device.readGameTask(), save: (value) => this.device.saveGameTask(value),",
+      "replace": "load: () => null, save: (value) => this.device.saveGameTask(value),",
+      "test": "test/device-host-connection.test.cjs",
+      "note": "真实driver和临时持久存储必须在重连时恢复设备锚点，不能把已有归属当空槽。"
+    }
+  ]
+}

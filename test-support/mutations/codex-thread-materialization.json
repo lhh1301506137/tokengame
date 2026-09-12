@@ -1,0 +1,71 @@
+{
+  "test": "test/codex-thread-materialization.test.cjs",
+  "mutations": [
+    {
+      "id": "driver-skips-materialization",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "developerInstructions: GAME_INSTRUCTIONS, materialize: true",
+      "replace": "developerInstructions: GAME_INSTRUCTIONS"
+    },
+    {
+      "id": "implicit-history-default",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "...(input.materialize === true ? { historyMode: \"legacy\" } : {})",
+      "replace": "...{}"
+    },
+    {
+      "id": "client-skips-naming",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "if (input.materialize === true) {",
+      "replace": "if (false) {"
+    },
+    {
+      "id": "wrong-thread-named",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "threadId: runtime.thread_id, name: \"TokenGold 游戏助手\"",
+      "replace": "threadId: \"another-task\", name: \"TokenGold 游戏助手\""
+    },
+    {
+      "id": "invalid-name-ack-accepted",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "!record(named) || Object.keys(named).length !== 0",
+      "replace": "false"
+    },
+    {
+      "id": "ignored-mode-accepted",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "result.thread.historyMode !== \"legacy\"",
+      "replace": "false"
+    },
+    {
+      "id": "nonpersistent-start-accepted",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "result.thread.ephemeral !== false",
+      "replace": "false"
+    },
+    {
+      "id": "late-security-ignored",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "requireAvailable();\n        if (!record(named)",
+      "replace": "void 0;\n        if (!record(named)"
+    },
+    {
+      "id": "ephemeral-may-materialize",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "(ephemeral || input.materialize !== true)",
+      "replace": "(input.materialize !== true)"
+    },
+    {
+      "id": "missing-rollout-accepted",
+      "file": "test-support/empty-thread-diagnostic.cjs",
+      "find": "r.cases[0].rollout_after_close === \"present\"",
+      "replace": "true"
+    },
+    {
+      "id": "wrong-history-evidence",
+      "file": "test-support/empty-thread-diagnostic.cjs",
+      "find": "r.cases[0].host_metadata?.history_mode === \"legacy\"",
+      "replace": "true"
+    }
+  ]
+}

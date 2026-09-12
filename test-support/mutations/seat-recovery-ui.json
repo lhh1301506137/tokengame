@@ -1,0 +1,23 @@
+{
+  "name": "设置页显式恢复本席",
+  "note": "只变异当前网页和协议客户端，使用VM/协议替身；不启动真实宿主。必须串行执行并还原。",
+  "mutations": [
+    { "id": "authorize-prepares-host", "file": "web/table/agent-connection.mjs",
+      "find": "authorize() { return this.#connect(false); }", "replace": "authorize() { return this.#connect(true); }",
+      "test": "test/agent-connection.test.cjs", "note": "恢复网页授权不能变成宿主重建。" },
+    { "id": "resume-keeps-test-proof", "file": "web/table/agent-connection.mjs",
+      "find": "clearTestProof: true", "replace": "clearTestProof: false",
+      "test": "test/agent-connection.test.cjs", "note": "转交后不能继承旧模型私测证明，包括瞬时绿色。" },
+    { "id": "resume-does-not-check-profile", "file": "web/table/agent-connection.mjs",
+      "find": "profileRevision: result.profile_revision ?? null, clearTestProof", "replace": "profileRevision: undefined, clearTestProof",
+      "test": "test/agent-connection.test.cjs", "note": "诊断需匹配本次回执的原人格快照。" },
+    { "id": "recovery-skips-origin", "file": "web/table/table.js",
+      "find": "result.binding?.binding_id !== bindingId || result.connection?.table_origin !== window.location.origin",
+      "replace": "result.binding?.binding_id !== bindingId",
+      "test": "test/table-wake-bootstrap.test.cjs", "note": "其他来源的恢复材料不能交付本机。" },
+    { "id": "recovery-forgets-leave-barrier", "file": "web/table/table.js",
+      "find": "modelActivationPending = true;\n    await local.resumeSeat(result.connection);",
+      "replace": "modelActivationPending = false;\n    await local.resumeSeat(result.connection);",
+      "test": "test/table-wake-bootstrap.test.cjs", "note": "已发转交必须先按肯定回执收尾，再使真人席位失效。" }
+  ]
+}

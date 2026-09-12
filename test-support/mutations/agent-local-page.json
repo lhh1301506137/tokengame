@@ -1,0 +1,34 @@
+{
+  "name": "本机确认页消费及校验真实正文",
+  "test": "test/agent-local-page.test.cjs",
+  "mutations": [
+    {
+      "id": "local-page-skip-body",
+      "file": "src/agent/server.cjs",
+      "find": "const receipt=await r.json().catch(()=>null);",
+      "replace": "const receipt={ok:true};",
+      "note": "不消费正文不能由 HTTP 成功冒充已确认。"
+    },
+    {
+      "id": "local-page-ignore-http",
+      "file": "src/agent/server.cjs",
+      "find": "textContent=r.ok&&receipt?.ok===true?",
+      "replace": "textContent=receipt?.ok===true?",
+      "note": "非成功 HTTP 即便包含 ok:true 也不能显示成功。"
+    },
+    {
+      "id": "local-page-ignore-receipt",
+      "file": "src/agent/server.cjs",
+      "find": "textContent=r.ok&&receipt?.ok===true?",
+      "replace": "textContent=r.ok?",
+      "note": "解析成功不等于业务成功，必须校验 ok:true。"
+    },
+    {
+      "id": "local-page-truthy-ok",
+      "file": "src/agent/server.cjs",
+      "find": "textContent=r.ok&&receipt?.ok===true?",
+      "replace": "textContent=r.ok&&receipt?.ok?",
+      "note": "字符串 true 等非布尔值不能作为成功回执。"
+    }
+  ]
+}

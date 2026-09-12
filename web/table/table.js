@@ -26,15 +26,30 @@
 
 // ---- 状态 ----
 
+const DEFAULT_APPEARANCE = Object.freeze({ theme: "system", fontSize: "medium" });
+const DEFAULT_AI_STUDIO = Object.freeze({
+  name: "我的 AI",
+  avatar: "AI",
+  persona: "",
+  mode: "default",
+  maxSpeeches: 6,
+  maxWaitSeconds: 25,
+});
+const APPEARANCE_STORAGE_KEY = "tokengold.appearance.v1";
+const AI_STUDIO_STORAGE_KEY = "tokengold.ai-studio.v1";
+
 const state = {
   sessionToken: null,
   connectionId: null,
   seatId: null,
   view: null,
   polling: null,
-  // 当前那次轮询的中止句柄。stopPolling 要掐的不只是「下一次」，还有「这一次」——
-  // 理由写在 stopPolling 里。
+  // 未启动自动轮询不等于主动停止；后者须阻止迟到操作重新发心跳。
+  pollingStopped: false,
+  // 最新视图请求拥有接收资格；显式操作可超越尚未返回的自动轮询。
   pollAbort: null,
+  // 停止时也要取消已被超越但仍在飞的请求，它们同样携带心跳。
+  pollRequests: new Set(),
   // 通知/授权控制前后的屏障：旧轮询不能覆盖较新的控制回执或恢复旧绑定。
   viewGeneration: 0,
   disconnected: false,
@@ -48,6 +63,13 @@ const state = {
   pendingEntry: null,
   // 纯本地工作面；切换不改变席位、绑定、授权或轮询。
   workspace: "game",
+  // 只有外观偏好持久化；AI 档案仅在本页内存，稳定版本由本机 Agent 保存。
+  appearance: { ...DEFAULT_APPEARANCE },
+  aiStudio: { ...DEFAULT_AI_STUDIO, identity: { name: null, avatar: null, persona: null } },
+  savedProfile: null,
+  profileLoaded: false,
+  studioBusy: false,
+  studioEditRevision: 0,
 };
 
 const el = (id) => document.getElementById(id);
@@ -97,6 +119,212 @@ function graphemeLength(text) {
   return count;
 }
 
+// ---- 本机非敏感偏好 ----
+
+function readLocalPreference(key) {
+  try {
+    const raw = globalThis.localStorage?.getItem(key);
+    return typeof raw === "string" && raw !== "" ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalPreference(key, value) {
+  try {
+    if (globalThis.localStorage === undefined) return false;
+    globalThis.localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeAppearance(value) {
+  const theme = ["system", "light", "dark"].includes(value?.theme)
+    ? value.theme : DEFAULT_APPEARANCE.theme;
+  const fontSize = ["small", "medium", "large"].includes(value?.fontSize)
+    ? value.fontSize : DEFAULT_APPEARANCE.fontSize;
+  return { theme, fontSize };
+}
+
+function applyAppearance({ announce = false, persisted = true } = {}) {
+  const root = document.documentElement;
+  if (root?.dataset !== undefined) {
+    root.dataset.theme = state.appearance.theme;
+    root.dataset.fontSize = state.appearance.fontSize;
+    const prefersDark = globalThis.matchMedia?.("(prefers-color-scheme: dark)")?.matches === true;
+    root.dataset.resolvedTheme = state.appearance.theme === "system"
+      ? (prefersDark ? "dark" : "light") : state.appearance.theme;
+  }
+  el("appearance-theme").value = state.appearance.theme;
+  el("appearance-font-size").value = state.appearance.fontSize;
+  const themeLabel = { system: "跟随系统", light: "浅色", dark: "深色" }[state.appearance.theme];
+  const fontLabel = { small: "较小字体", medium: "标准字体", large: "较大字体" }[state.appearance.fontSize];
+  el("appearance-status").textContent = announce
+    ? `${themeLabel} · ${fontLabel}，已即时应用${persisted ? "并保存在本机" : "；此浏览器未允许持久保存"}。不包含任何牌桌凭据。`
+    : `${themeLabel} · ${fontLabel}。本机保存，不包含任何牌桌凭据。`;
+}
+
+function renderAiStudio() {
+  const profile = state.aiStudio;
+  el("ai-profile-name").value = profile.name;
+  el("ai-profile-avatar").value = profile.avatar;
+  el("ai-profile-persona").value = profile.persona;
+  for (const key of ["name", "avatar", "persona"]) {
+    el(`ai-holdem-${key}`).value = profile.identity[key] ?? "";
+    el(`ai-inherit-${key}`).checked = profile.identity[key] === null;
+    el(`ai-holdem-${key}`).disabled = profile.identity[key] === null;
+  }
+  el("ai-behavior-default").checked = profile.mode === "default";
+  el("ai-behavior-custom").checked = profile.mode === "custom";
+  el("ai-max-speeches").value = String(profile.maxSpeeches);
+  el("ai-max-wait").value = String(profile.maxWaitSeconds);
+  const custom = profile.mode === "custom";
+  el("ai-max-speeches").disabled = !custom;
+  el("ai-max-wait").disabled = !custom;
+  el("ai-custom-fields").dataset.enabled = String(custom);
+}
+
+function setStudioEditor(content) {
+  const game = content.games.holdem;
+  state.aiStudio = { ...content.global, identity: { ...game.identity }, mode: game.behavior.mode,
+    maxSpeeches: game.behavior.max_public_speeches_per_hand, maxWaitSeconds: game.behavior.max_wait_ms / 1000 };
+  renderAiStudio();
+}
+function studioEditorContent() {
+  return { global: Object.fromEntries(["name", "avatar", "persona"].map((key) => [key, el(`ai-profile-${key}`).value])),
+    games: { holdem: {
+      identity: Object.fromEntries(["name", "avatar", "persona"].map((key) =>
+        [key, el(`ai-inherit-${key}`).checked ? null : el(`ai-holdem-${key}`).value])),
+      behavior: { mode: el("ai-behavior-custom").checked ? "custom" : "default",
+        max_public_speeches_per_hand: Number(el("ai-max-speeches").value),
+        max_wait_ms: Number(el("ai-max-wait").value) * 1000 },
+    } } };
+}
+function renderStudioVersions(agent = agentUiView()) {
+  agent = agentUiView(agent);
+  el("ai-saved-version").textContent = state.profileLoaded
+    ? state.savedProfile ? `本机已保存：第 ${state.savedProfile.revision} 版（本页上次读取/保存）` : "本机尚无档案"
+    : "尚未读取本机档案";
+  const adopted = agent.approved && !agent.busy && agent.driverReady ? agent.seatProfileRevision : null;
+  el("ai-adopted-version").textContent = adopted ? `本席采用：第 ${adopted} 版` : "本席采用版本：尚未确认";
+  el("model-profile-version").textContent = state.savedProfile
+    ? `本页上次读取第 ${state.savedProfile.revision} 版；接入时重新读取本机最新保存版本，不采用未保存编辑。${adopted ? `本席当前第 ${adopted} 版。` : "本席采用尚未确认。"}`
+    : "接入时读取本机已保存档案；没有档案则使用默认配置，不采用未保存编辑。高级文件下载不附人格。";
+  const busy = state.studioBusy || agent.busy || modelBindingBusy;
+  for (const id of ["ai-profile-read", "ai-profile-save", "ai-profile-restore", "ai-profile-import"]) el(id).disabled = busy;
+  el("ai-profile-save").disabled ||= !state.profileLoaded;
+  el("ai-profile-restore").disabled ||= !state.savedProfile;
+  el("ai-profile-form").setAttribute("aria-busy", String(busy));
+}
+
+async function runStudioAction(action) {
+  if (seatDeparture || state.studioBusy || modelBindingBusy || agentUiView().busy) return;
+  const epoch = agentUiEpoch;
+  const editRevision = state.studioEditRevision;
+  const contentAtClick = action === "save" ? studioEditorContent() : null;
+  state.studioBusy = true;
+  renderStudioVersions();
+  try {
+    const studio = await import("/ai-studio.mjs");
+    if (epoch !== agentUiEpoch) return;
+    if (action === "import") {
+      const raw = localStorage.getItem(AI_STUDIO_STORAGE_KEY);
+      if (raw === null) throw new Error("studio_legacy_missing");
+      const imported = studio.importLegacyDraft(JSON.parse(raw));
+      if (editRevision !== state.studioEditRevision) throw new Error("studio_edits_changed");
+      setStudioEditor(imported);
+      el("ai-studio-status").textContent = "旧草稿已原样导入编辑区；未保存到 Agent，也未删除旧草稿。请检查范围后显式保存。";
+      return;
+    }
+    const local = agentConnection ?? await loadAgentConnection();
+    if (epoch !== agentUiEpoch) return;
+    if (!local.snapshot().approved) throw new Error("studio_approval_required");
+    const expectedRevision = state.savedProfile?.revision ?? 0;
+    if (action !== "read" && !state.profileLoaded) throw new Error("studio_read_required");
+    const profile = action === "read" ? await local.readProfile()
+      : action === "save" ? await local.saveProfile(studio.validateProfileContent(contentAtClick), { expectedRevision })
+        : await local.restoreProfile(Number(el("ai-restore-revision").value), { expectedRevision });
+    if (epoch !== agentUiEpoch || local !== agentConnection) return;
+    state.savedProfile = profile;
+    state.profileLoaded = true;
+    const editedWhileWaiting = editRevision !== state.studioEditRevision;
+    if (profile && !editedWhileWaiting) setStudioEditor(profile.content);
+    el("ai-studio-status").textContent = profile
+      ? `本机第 ${profile.revision} 版已${action === "read" ? "读取" : "保存"}。当前本席快照不变；下次本人重新连接才采用。`
+      : "本机没有档案。编辑区已保留，可显式保存第一版。";
+    if (editedWhileWaiting) el("ai-studio-status").textContent += " 等待期间的新编辑已保留，尚未保存。";
+  } catch (error) {
+    if (epoch !== agentUiEpoch) return;
+    const code = error?.code ?? error?.message;
+    el("ai-studio-status").textContent = {
+      studio_legacy_missing: "没有旧浏览器草稿。编辑内容未改变。",
+      studio_approval_required: "请先在设置中检查并批准本机 Agent；读取档案不会自动连接或测试模型。",
+      studio_read_required: "请先显式读取本机档案，确认当前保存版本。",
+      studio_edits_changed: "等待期间编辑已变化，未导入旧草稿；新编辑已保留。需要时再次明确导入。",
+      agent_profile_invalid: "内容无效，未改动或截断编辑区。昵称 1–40 字素、头像 1–4、人格 0–500；自定义每手 1–12 条、等待 1–25 秒。",
+      agent_profile_conflict: "版本冲突：编辑内容已保留。请先自行留存编辑内容，再点击读取本机档案更新版本；不会自动覆盖。",
+      agent_profile_capacity: "本机版本/容量已满，未保存、未删除历史；编辑内容已保留。",
+      agent_cancelled: "操作已停止，迟到响应不会替换编辑内容；保存结果请显式重新读取确认。",
+    }[code] ?? "本机档案操作未完成，编辑内容已保留。请检查授权/存储或输入，必要时重新读取确认；不会自动重试保存。";
+  } finally {
+    state.studioBusy = false;
+    renderStudioVersions();
+  }
+}
+
+function initializeLocalPreferences() {
+  state.appearance = normalizeAppearance(readLocalPreference(APPEARANCE_STORAGE_KEY));
+  applyAppearance();
+  renderAiStudio();
+  renderStudioVersions();
+}
+
+for (const id of ["appearance-theme", "appearance-font-size"]) {
+  el(id).addEventListener("change", () => {
+    state.appearance = normalizeAppearance({
+      theme: el("appearance-theme").value,
+      fontSize: el("appearance-font-size").value,
+    });
+    const persisted = writeLocalPreference(APPEARANCE_STORAGE_KEY, state.appearance);
+    applyAppearance({ announce: true, persisted });
+  });
+}
+
+for (const id of ["ai-behavior-default", "ai-behavior-custom"]) {
+  el(id).addEventListener("change", () => {
+    const custom = el("ai-behavior-custom").checked;
+    if (!custom) {
+      el("ai-max-speeches").value = String(DEFAULT_AI_STUDIO.maxSpeeches);
+      el("ai-max-wait").value = String(DEFAULT_AI_STUDIO.maxWaitSeconds);
+    }
+    el("ai-max-speeches").disabled = !custom;
+    el("ai-max-wait").disabled = !custom;
+    el("ai-custom-fields").dataset.enabled = String(custom);
+    el("ai-studio-status").textContent = "模式已在本页切换；保存后才会保留。当前仍不会改变牌桌 AI。";
+  });
+}
+
+const systemThemeQuery = globalThis.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+systemThemeQuery?.addEventListener?.("change", () => {
+  if (state.appearance.theme === "system") applyAppearance();
+});
+
+el("ai-profile-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  void runStudioAction("save");
+});
+for (const eventName of ["input", "change"]) el("ai-profile-form").addEventListener(eventName, () => {
+  state.studioEditRevision += 1;
+});
+for (const action of ["read", "restore", "import"]) {
+  el(`ai-profile-${action}`).addEventListener("click", () => { void runStudioAction(action); });
+}
+for (const key of ["name", "avatar", "persona"]) el(`ai-inherit-${key}`).addEventListener("change", () => {
+  el(`ai-holdem-${key}`).disabled = el(`ai-inherit-${key}`).checked;
+});
+
 // ---- 与协调器通信 ----
 
 async function post(route, body, { signal } = {}) {
@@ -125,6 +353,8 @@ async function post(route, body, { signal } = {}) {
 // 动作一律经 /api/action。协调器按白名单把关，并注入席位句柄——页面既不知道
 // 自己的凭据，也无法替别席行动。
 function act(command, params = {}) {
+  if (seatDeparture && command !== "seat.leave") return Promise.reject(new Error("seat_departure_pending"));
+  if (command === "seat.leave" || (command === "ai.set_mode" && params.mode === "OFF")) cancelAutomaticSeat();
   const guarded = command === "ai.set_mode" || command === "seat.leave";
   const ticket = guarded ? pauseWakeControls(command === "seat.leave" ? "正在离桌" : "正在更改本席 AI 状态") : null;
   const result = post("/api/action", { session_token: state.sessionToken, command, params });
@@ -133,6 +363,7 @@ function act(command, params = {}) {
 
 // 错误码到人话。看不懂的码原样显示：编一句更顺的话会把真实原因藏起来。
 const MESSAGES = {
+  seat_departure_pending: "正在收尾并离桌，请等待本次操作完成。",
   invite_code_unknown: "邀请码不对，或这一桌已经关了。",
   room_full: "座位满了。",
   public_scope_not_confirmed: "要先确认公开范围才能继续。",
@@ -158,7 +389,20 @@ const MESSAGES = {
   model_binding_changed: "本席 AI 权限已变化，这次旧请求已失效。请刷新后重试。",
   model_binding_request_conflict: "这次下载请求已过期。请刷新页面，重新确认并下载。",
   model_binding_history_full: "本会话的连接换发次数已用完；可继续手动打牌，结束本次参与后重新入座再连接 AI。",
-  model_connection_invalid: "连接文件响应无效，未下载。请重试或报告问题。",
+  model_connection_invalid: "连接响应无效，未交付或下载。请先撤销可能已签发的本席连接。",
+  model_configuration_invalid: "牌桌配置回执不匹配，未绑定本机档案。请刷新后明确重试。",
+  model_local_revoke_required: "本机已有本席任务。请先点击撤销 AI 连接，等待本机清理确认后再重新连接。",
+  model_local_cleanup_unconfirmed: "远端授权已撤销，但本机清理仍未确认。请在上方断开本网页授权，取得清理确认后再重新接入或手动下载。",
+  model_binding_revoke_required: "本席已有绑定或绑定结果待确认。请先撤销 AI 连接，再本人重新连接。",
+  model_seat_unavailable: "请先加入本席、确认公开范围并勾选本人同意。",
+  model_device_not_ready: "请先在上方批准本机来源并连接我的 Codex；无需先测试 AI 响应。",
+  model_agent_activation_failed: "本席接入失败或尚未确认；没有下载文件或自动重试。表端绑定可能仍有效，请先撤销 AI 连接。",
+  model_recovery_failed: "原本席 AI 的恢复未确认，没有重建任务或重试。请检查本机状态；清理未知时需显式断开来源。",
+  agent_recovery_unsupported: "本机助手尚不支持恢复本席，请更新 TokenGold；原任务未重建。",
+  agent_cleanup_failed: "本机任务清理未确认，不能重新连接。请检查本机状态并再次撤销。",
+  agent_activation_rejected: "本席本机任务已变化，请先重新检查连接状态。",
+  seat_ai_configuration_busy: "本席 AI 回合仍在处理，暂不能改配置。请完成后明确重试。",
+  seat_ai_configuration_conflict: "席位配置版本已变化。请刷新牌桌后再连接。",
   secure_random_unavailable: "浏览器不支持安全随机数，无法建立 AI 连接。请使用本机回环地址打开。",
 };
 
@@ -222,7 +466,18 @@ el("join-form").addEventListener("submit", (event) => {
   stageEntry("join", { player_id: playerId, invite_code: inviteCode });
 });
 
+// 邀请码来自本人建房/恢复回执，不进入牌桌投影或浏览器持久存储。
+function renderInvite(code) {
+  const available = typeof code === "string" && code.trim() !== "";
+  el("invite-code").textContent = available ? code : "";
+  el("invite-wrap").hidden = !available;
+  el("copy-invite").disabled = !available;
+  el("copy-invite").textContent = "复制";
+}
+
 function enterTable(result) {
+  agentSeatBinding = null;
+  automaticSeatAttempt = null;
   state.sessionToken = result.session_token;
   wakeControls?.setSession(state.sessionToken);
   state.connectionId = result.connection_id ?? null;
@@ -232,11 +487,8 @@ function enterTable(result) {
   el("table-main").hidden = false;
   state.workspace = "game";
   renderWorkspace();
-  if (typeof result.invite_code === "string") {
-    el("invite-code").textContent = result.invite_code;
-  } else {
-    el("invite-wrap").hidden = true;
-  }
+  renderAgentConnection(agentRawView());
+  renderInvite(result.invite_code);
   setConnState("connected", "已连接");
   startPolling();
 }
@@ -249,19 +501,26 @@ function setConnState(kind, text) {
 
 // ---- 轮询 ----
 //
-// 轮询而不是推送。这一层是 MVP：一个 700ms 的 GET 循环足够让一桌四个人看到彼此的
+// 轮询而不是推送。这一层是 MVP：一个 700ms 的视图循环足够让一桌四个人看到彼此的
 // 动作，而 SSE 或 WebSocket 会在协调器上多出一套连接生命周期，那套东西的失败模式
 // （半开连接、重连风暴）现在没有测试能覆盖。等有了推送的验收标准再换。
 
 function startPolling() {
   if (state.polling !== null) return;
-  refresh();
-  state.polling = setInterval(refresh, 700);
+  state.pollingStopped = false;
+  state.polling = setInterval(pollIfIdle, 700);
+  void pollIfIdle();
+}
+
+function pollIfIdle() {
+  // 只合并自动拍：慢于 700ms 的请求不能每拍都失去接收资格。
+  // 操作后的 await refresh() 仍另发新请求，不复用操作前的旧投影。
+  if (state.pollAbort === null) return refresh();
 }
 
 function stopPolling() {
-  if (state.polling === null) return;
-  clearInterval(state.polling);
+  state.pollingStopped = true;
+  if (state.polling !== null) clearInterval(state.polling);
   state.polling = null;
   // 已经在飞的那一次也要掐掉。只 clearInterval 拦得住「下一次」，拦不住「这一次」，
   // 而出问题的恰恰是这一次：
@@ -274,21 +533,20 @@ function stopPolling() {
   // 所以它时有时无。用 2.5 秒的慢响应把窗口撑开之后每次必现。
   //
   // 修的是根因而不是证据：页面自己请求作废凭据之后就不该再拿它去问。
-  if (state.pollAbort !== null) {
-    state.pollAbort.abort();
-    state.pollAbort = null;
-  }
+  for (const controller of state.pollRequests) controller.abort();
+  state.pollRequests.clear();
+  state.pollAbort = null;
 }
 
 async function refresh() {
-  if (state.sessionToken === null) return;
+  if (state.sessionToken === null || state.pollingStopped || state.disconnected || seatDeparture) return;
   const session = state.sessionToken;
   const generation = state.viewGeneration;
   const wakeTicket = wakeControls?.viewTicket();
   // 每次轮询自带一个可中止句柄，但**这里不掐上一次**。
   //
-  // 重叠确实要处理：服务端慢下来时两次拉取会同时在飞，而哪一条先回来是不定的，
-  // 后到的旧响应会把新画面覆盖回去。处理办法是下面 await 之后那道围栏，不是中止。
+  // 显式操作仍可能与旧请求重叠，返回顺序不定；旧响应不能覆盖操作后的新画面。
+  // 自动拍已在 pollIfIdle 合并，接收围栏仍保持只接受最新请求，不放宽旧快照顺序。
   //
   // 为什么不中止：一条已经发出去的轮询同时是心跳，让它自然完成对服务端有用；
   // 而中止它只换来一条 net::ERR_ABORTED——那是噪声，而噪声会淹掉真的网络失败。
@@ -298,6 +556,7 @@ async function refresh() {
   // 不能让它到达。见 stopPolling。
   const controller = new AbortController();
   state.pollAbort = controller;
+  state.pollRequests.add(controller);
   try {
     // 每次轮询都带 connection_id：这一条请求同时是心跳。不另发一种心跳，理由写在
     // table-web-host.cjs 的 touchConnection 上——两条不同节流特性的请求会让一个正常
@@ -314,6 +573,7 @@ async function refresh() {
     state.view = result.view;
     clearError(el("global-error"));
     render(result.view);
+    void maybeAutoConnectSeat();
   } catch (error) {
     // 自己掐的不算错误。AbortError 是「这条结果已经没人要了」，不是故障——
     // 把它当故障显示会在离桌与掉线时闪一条无意义的红字。
@@ -327,6 +587,10 @@ async function refresh() {
       return;
     }
     showError(el("global-error"), error);
+  } finally {
+    state.pollRequests.delete(controller);
+    // 迟到请求的 finally 不能释放新请求占用的自动轮询槽。
+    if (state.pollAbort === controller) state.pollAbort = null;
   }
 }
 
@@ -339,27 +603,290 @@ const TERMINAL_SESSION_CODES = [
 // ---- 渲染 ----
 
 function renderWorkspace() {
-  const surface = state.sessionToken === null ? "setup" : state.workspace;
+  const surface = state.workspace === "game" && state.sessionToken === null ? "setup" : state.workspace;
   el("entry-view").hidden = surface !== "setup";
   el("table-main").hidden = surface !== "game";
+  el("ai-studio-main").hidden = surface !== "studio";
   el("config-main").hidden = surface !== "settings";
   el("workspace-shell").dataset.workspace = surface;
-  el("workspace-title").textContent = surface === "game" ? "私人牌桌" : "配置中心";
-  el("nav-game").disabled = state.sessionToken === null;
-  el("nav-game").setAttribute("aria-current", surface === "game" ? "page" : "false");
-  el("nav-settings").setAttribute("aria-current", surface === "game" ? "false" : "page");
+  el("workspace-title").textContent = surface === "studio" ? "AI 工作室"
+    : surface === "settings" ? "设置" : "德州扑克 · 私人牌桌";
+  el("nav-game").setAttribute("aria-current", ["setup", "game"].includes(surface) ? "page" : "false");
+  el("nav-studio").setAttribute("aria-current", surface === "studio" ? "page" : "false");
+  el("nav-settings").setAttribute("aria-current", surface === "settings" ? "page" : "false");
 }
 
 function selectWorkspace(surface) {
-  if (!["game", "settings"].includes(surface) || (surface === "game" && state.sessionToken === null)) return;
+  if (!["game", "studio", "settings"].includes(surface)) return;
   state.workspace = surface;
-  if (surface === "settings" && state.sessionToken !== null) el("model-connection-panel").open = true;
   renderWorkspace();
   window.scrollTo?.(0, 0);
 }
 
 el("nav-game").addEventListener("click", () => selectWorkspace("game"));
+el("nav-studio").addEventListener("click", () => selectWorkspace("studio"));
 el("nav-settings").addEventListener("click", () => selectWorkspace("settings"));
+
+// 本机来源授权不等于游戏席位；只在本人点击时加载，已批准自动连接复用本实例。
+let agentConnection = null;
+let agentLoading = null;
+let agentUiEpoch = 0;
+let agentLoadError = "";
+// 本机单槽不带桌面身份；只有本页肯定激活可建立关联。控制身份仅留在内存。
+let agentSeatBinding = null;
+// A departure owns only this page's seat. It never revokes an Origin or another grant.
+let seatDeparture = null;
+// Only one automatic attempt per page/seat; this is not another authority state.
+let automaticSeatAttempt = null;
+function cancelAutomaticSeat() {
+  if (state.sessionToken !== null) automaticSeatAttempt = {
+    session: state.sessionToken, seat: state.seatId, phase: "cancelled",
+  };
+}
+function automaticSeatPhase() {
+  return automaticSeatAttempt?.session === state.sessionToken && automaticSeatAttempt?.seat === state.seatId
+    ? automaticSeatAttempt.phase : "waiting";
+}
+function autoSeatEligible() {
+  const agent = agentUiView(), me = state.view?.seats.find((seat) => seat.is_viewer);
+  return modelSeatAvailable(state.view) && me.seat_id === state.seatId
+    && me.public_scope_reconfirm_reason == null && me.ai?.mode === "ON" && !state.disconnected
+    && state.pendingEntry === null && agent.autoSeatBinding === true && agent.approved === true
+    && agent.deviceDriverReady === true && !agent.busy && !agent.seatSlotOccupied
+    && state.view.model_connection.state === "unbound" && !currentModelBindingResidual();
+}
+async function maybeAutoConnectSeat() {
+  if (automaticSeatPhase() !== "waiting" || modelBindingBusy || state.studioBusy || !autoSeatEligible()) return;
+  const attempt = { session: state.sessionToken, seat: state.seatId, phase: "running" };
+  automaticSeatAttempt = attempt; // Fence synchronously before the first await.
+  try { await bindModelSeat({ automatic: attempt }); }
+  finally {
+    if (automaticSeatAttempt === attempt) {
+      attempt.phase = agentUiView().driverReady ? "connected" : "stopped";
+      if (state.view) renderModelConnection(state.view);
+    }
+  }
+}
+function agentRawView() {
+  return agentConnection?.snapshot() ?? {
+    state: agentLoading ? "loading" : agentLoadError ? "error" : "not_loaded",
+    busy: agentLoading !== null, reachable: false, approved: false, seat: "unknown",
+    checkedAt: null, error: agentLoadError, approvalUrl: null,
+    canDisconnect: false, driverReady: false, aiReady: false,
+    deviceConnection: false, deviceDriverReady: false, deviceAiReady: false, hostState: "unknown", privateTest: null,
+  };
+}
+function agentUiView(raw = agentRawView()) {
+  const binding = agentSeatBinding;
+  const ownState = ["validating", "material_accepted_waiting_driver", "active"].includes(raw.seat);
+  const associated = binding !== null && binding.agent === agentConnection
+    && binding.session === state.sessionToken && binding.seat === state.seatId
+    && state.sessionToken !== null && state.seatId !== null && binding.epoch === agentUiEpoch
+    && raw.canDisconnect !== false && !["inactive", "in_use"].includes(raw.seat)
+    // stale/检查中会隐藏版本，但保留grant与撤销能力；未知不是肯定换版。
+    && (raw.approved !== true || raw.busy || !ownState || (raw.seatProfileRevision ?? null) === binding.profileRevision);
+  const ready = !seatDeparture && associated && raw.approved === true && !raw.busy && raw.seat === "active" && raw.driverReady === true;
+  const occupied = raw.seatSlotOccupied === true || raw.canRevokeSeat === true || ownState || raw.seat === "in_use";
+  return { ...raw,
+    seat: associated ? raw.seat : occupied ? "in_use" : raw.seat,
+    seatSlotOccupied: occupied,
+    canRevokeSeat: associated && raw.canRevokeSeat === true,
+    driverReady: ready,
+    aiReady: ready && raw.aiReady === true,
+    seatProfileRevision: ready ? raw.seatProfileRevision ?? null : null,
+    privateTest: raw.privateTest?.scope === "seat" && !ready ? null : raw.privateTest,
+  };
+}
+function renderAgentConnection(view) {
+  // 槽位已消失/换主或本机授权结束时丢弃旧证明；单独status永不创建关联。
+  if (agentSeatBinding && (!view.busy && (["inactive", "in_use"].includes(view.seat)
+    || view.canDisconnect === false || (view.approved === true && ["active", "material_accepted_waiting_driver"].includes(view.seat)
+      && (view.seatProfileRevision ?? null) !== agentSeatBinding.profileRevision)))) agentSeatBinding = null;
+  view = agentUiView(view);
+  renderStudioVersions(view);
+  if (state.view !== null) renderModelConnection(state.view);
+  const states = {
+    not_loaded: "未检查", loading: "加载连接组件", idle: "未连接", checking: "正在检查", connecting: "正在连接",
+    available: "本机可达", authorizing: "确认网页授权", approval_required: "需要本机批准", waiting: "等待本机批准",
+    authorized: "网页已授权", stale: "需要重新检查", disconnecting: "正在断开",
+    activating: "正在接入本席", resuming: "正在恢复本席控制", testing: "正在测试 AI 响应",
+    profile_read: "读取本机档案", profile_save: "保存本机档案", profile_restore: "恢复档案旧版", revoking: "撤销本席",
+    disconnected: "已断开", error: "连接未完成",
+  };
+  // 检查/断开进行中不沿用上一次绿色结果；否则用户会看到“已授权”而请求仍未完成。
+  const fresh = !view.busy && view.state !== "stale" && view.state !== "error";
+  const reachable = view.reachable && fresh, approved = view.approved && fresh;
+  const seatReady = approved && ["material_accepted_waiting_driver", "active"].includes(view.seat);
+  const driverReady = seatReady && view.driverReady === true;
+  const aiReady = driverReady && view.aiReady === true;
+  const deviceDriverReady = approved && view.deviceDriverReady === true;
+  const deviceAiReady = deviceDriverReady && view.deviceAiReady === true;
+  const count = Number(reachable) + Number(approved) + Number(deviceDriverReady) + Number(deviceAiReady);
+  el("agent-status-chip").textContent = deviceAiReady ? "设备 AI 私测通过"
+    : deviceDriverReady ? "设备 Codex 已连接" : states[view.state] ?? "未连接";
+  el("agent-wizard").setAttribute("aria-busy", String(view.busy));
+  el("agent-progress").value = count;
+  el("agent-progress-label").textContent = `${count} / 4`;
+  el("agent-progress").textContent = `${count} / 4`;
+  for (const [id, passed, number, pending, complete] of [
+    ["agent-step-local", reachable, "1", "等待检查", "检查通过"],
+    ["agent-step-origin", approved, "2", "首次需要本机确认", "已批准此网页"],
+    ["agent-step-driver", deviceDriverReady, "3", "等待设备连接", "设备 Codex 已连接"],
+    ["agent-step-ai", deviceAiReady, "4", "等待测试", "设备 AI 私测通过"],
+  ]) {
+    const row = el(id);
+    row.dataset.state = passed ? "pass" : "pending";
+    row.querySelector("span").textContent = passed ? "✓" : number;
+    row.querySelector("small").textContent = passed ? complete : pending;
+  }
+  const controlBusy = view.busy || modelBindingBusy;
+  el("agent-connect").disabled = controlBusy;
+  el("agent-check").disabled = controlBusy;
+  el("agent-disconnect").disabled = controlBusy || !view.canDisconnect;
+  el("agent-test-ai").disabled = controlBusy || (!deviceDriverReady && !driverReady);
+  el("agent-seat-status").textContent = `本席状态（不计入设备进度）：${aiReady ? "本席私测通过"
+    : driverReady ? "本席 Codex 已接入" : seatReady ? "本席材料已通过，等待驱动"
+      : approved && view.seat === "in_use" ? "本机槽位未与当前桌面关联；如为刷新前的本席，可使用下方恢复入口" : "尚未接入本席"}。`;
+  el("agent-cancel").hidden = !controlBusy && view.approvalUrl === null;
+  el("agent-approval").hidden = view.approvalUrl === null;
+  if (view.approvalUrl) el("agent-approval-link").href = view.approvalUrl;
+  else el("agent-approval-link").removeAttribute("href");
+  el("agent-wait").disabled = view.busy;
+  el("agent-error").textContent = view.error;
+  el("agent-error").hidden = view.error === "";
+  el("agent-checked-at").textContent = view.checkedAt === null ? ""
+    : `上次检查：${new Date(view.checkedAt).toLocaleTimeString()}。已授权页面约每20秒自动检查；超过30秒未确认不沿用绿色，不代表模型实战通过。`;
+  el("agent-feedback").textContent = {
+    not_loaded: "点击检查连接，确认本机助手是否可达。此检查不会调用模型。",
+    loading: "正在加载连接组件……可以停止等待，不影响牌桌操作。",
+    idle: "点击检查连接，确认本机助手是否可达。此检查不会调用模型。",
+    checking: "正在检查本机助手和已有网页授权……",
+    connecting: "正在批准来源并准备设备 Codex 连接，不调用模型……",
+    authorizing: "正在恢复网页授权，只配对和检查状态，不准备或替换模型任务……",
+    resuming: "正在核验并转交原本席控制，不重启或重新测试模型……",
+    available: "本机助手可达。点击连接我的 Codex，批准此网页并准备设备连接。",
+    approval_required: "请打开下方本机确认页。只打开页面不会自动批准。",
+    waiting: "正在等待你的本机批准。你可以继续查看牌桌，或停止等待。",
+    authorized: deviceDriverReady
+      ? "设备 Codex 已连接，未建房也可测试一次 AI 响应；测试会消耗宿主额度。"
+      : view.hostState === "in_use" ? "网页已批准，设备 Codex 正由其他连接使用。"
+        : view.deviceConnection ? "网页已批准，请点击连接我的 Codex 准备设备宿主。"
+          : "网页已批准。当前本机助手未提供设备连接能力；本席接入可使用下方高级连接。",
+    testing: "正在进行私有 AI 测试……这次响应会消耗宿主额度。",
+    stale: "上次检查已超过30秒，请重新检查。当前不会自动调用模型或轮询本机助手。",
+    disconnecting: "正在撤销这个网页的本机授权……",
+    disconnected: "本机助手已撤销这个网页的授权。手动牌桌连接和历史公开消息保持原状。",
+    error: "连接准备未完成。可重试本机检查，或使用高级手动连接。",
+  }[view.state] ?? "请检查连接。";
+  if (view.privateTest && (deviceAiReady || aiReady)) {
+    const result = view.privateTest;
+    const runtime = result.runtime;
+    el("agent-feedback").textContent = `${result.scope === "device" ? "设备" : "本席"}私有 AI：${result.text}`
+      + `（仅本人设置可见；${runtime.host} / ${runtime.model_provider} / ${runtime.model} / ${runtime.reasoning_effort}；`
+      + `${result.response_elapsed_ms} 毫秒；已消耗宿主额度，不等于实战验收）`;
+  }
+}
+async function loadAgentConnection() {
+  if (agentConnection) return agentConnection;
+  if (!agentLoading) {
+    const epoch = agentUiEpoch;
+    let cancelled = false, timer, rejectLoading;
+    const timeout = new Promise((_, reject) => {
+      rejectLoading = reject;
+      timer = setTimeout(() => {
+        cancelled = true;
+        reject(new Error("agent_module_timeout"));
+      }, 5_000);
+    });
+    const loading = {
+      promise: null,
+      cancel() { cancelled = true; rejectLoading(new Error("agent_module_cancelled")); },
+    };
+    loading.promise = Promise.race([
+      import("/agent-connection.mjs").then(({ AgentConnection }) => {
+        if (cancelled || epoch !== agentUiEpoch) throw new Error("agent_module_cancelled");
+        let local;
+        local = new AgentConnection({ autoRefresh: true, onChange: (view) => {
+          if (agentConnection === local) renderAgentConnection(view);
+        } });
+        agentSeatBinding = null;
+        agentConnection = local;
+        return agentConnection;
+      }),
+      timeout,
+    ]).finally(() => {
+      clearTimeout(timer);
+      if (agentLoading === loading) agentLoading = null;
+    });
+    agentLoading = loading;
+    renderAgentConnection(agentUiView());
+  }
+  return agentLoading.promise;
+}
+async function runAgentAction(action) {
+  if (agentLoading || seatDeparture || modelBindingBusy) return;
+  const epoch = agentUiEpoch;
+  agentLoadError = "";
+  el("agent-connect").disabled = true;
+  el("agent-check").disabled = true;
+  try {
+    const connection = await loadAgentConnection();
+    if (epoch === agentUiEpoch) {
+      const view = agentUiView();
+      if (action === "testAiResponse" && !view.deviceDriverReady && !view.driverReady) return;
+      if (action === "disconnect") { cancelAutomaticSeat(); agentSeatBinding = null; }
+      await connection[action]();
+      if (action !== "disconnect") void maybeAutoConnectSeat();
+    }
+  } catch {
+    if (epoch !== agentUiEpoch) return;
+    agentLoadError = "连接组件未能完成加载或初始化。请重试，或使用高级手动连接。";
+    renderAgentConnection({ ...agentUiView(), state: "error", busy: false, error: agentLoadError });
+  } finally {
+    if (epoch === agentUiEpoch && !agentConnection?.snapshot().busy) {
+      // A completed device action can already have started automatic seat
+      // entry. Its own completion must not clear that operation's UI fence.
+      el("agent-connect").disabled = modelBindingBusy;
+      el("agent-check").disabled = modelBindingBusy;
+    }
+  }
+}
+el("agent-connect").addEventListener("click", () => { void runAgentAction("connect"); });
+el("agent-check").addEventListener("click", () => { void runAgentAction("check"); });
+el("agent-disconnect").addEventListener("click", () => { void runAgentAction("disconnect"); });
+el("agent-test-ai").addEventListener("click", () => { void runAgentAction("testAiResponse"); });
+el("agent-cancel").addEventListener("click", () => {
+  cancelAutomaticSeat();
+  agentUiEpoch += 1;
+  agentSeatBinding = null;
+  if (agentConnection) {
+    agentConnection.cancel("已停止等待；本机已批准的来源授权不会因此撤销。");
+  } else {
+    agentLoading?.cancel();
+    agentLoading = null;
+    agentLoadError = "";
+    renderAgentConnection(agentUiView());
+  }
+});
+async function waitForAgentApproval() {
+  await agentConnection?.waitForApproval();
+  void maybeAutoConnectSeat();
+}
+el("agent-approval-link").addEventListener("click", () => { void waitForAgentApproval(); });
+el("agent-wait").addEventListener("click", () => { void waitForAgentApproval(); });
+window.addEventListener("pagehide", () => {
+  cancelAutomaticSeat();
+  agentUiEpoch += 1;
+  agentSeatBinding = null;
+  agentLoading?.cancel();
+  agentLoading = null;
+  agentLoadError = "";
+  agentConnection?.close();
+  agentConnection = null;
+  state.savedProfile = null;
+  state.profileLoaded = false;
+  renderAgentConnection(agentUiView());
+});
 
 function render(view) {
   renderWorkspace();
@@ -447,6 +974,8 @@ el("scope-accept").addEventListener("click", async () => {
 // 回到入口。离桌、拒绝确认、以及座位被权威释放都走这一条：这三种情况的共同点是
 // 本机会话已经没有对应的座位了，继续留在牌桌画面上只会显示一份不再更新的旧快照。
 function returnToEntry(message) {
+  cancelAutomaticSeat();
+  agentSeatBinding = null;
   stopPolling();
   // 回入口的每条路径都意味着这个令牌再也用不上了（离桌、被释放、会话失效）。留着它只会
   // 让下一次刷新拿一个必然被拒的令牌去试恢复，然后在控制台留一条 403。
@@ -461,15 +990,29 @@ function returnToEntry(message) {
   // 而它对应的那次意图早就作废了。
   state.pendingEntry = null;
   modelBindingRequest = null;
+  modelBindingResidual = null;
   el("model-consent").checked = false;
+  el("model-consent").disabled = true;
+  el("model-bind-download").disabled = true;
+  el("model-connect-seat").disabled = true;
+  el("model-recover-seat").hidden = true;
+  el("model-recover-seat").disabled = true;
+  el("model-recovery-help").hidden = true;
+  el("model-unbind").disabled = true;
+  el("model-connection-state").textContent = "请先加入私人牌桌";
   el("model-connection-feedback").textContent = "";
   clearError(el("model-connection-error"));
   el("scope-gate").hidden = true;
   el("table-main").hidden = true;
   el("entry-view").hidden = false;
+  el("simulate-disconnect").hidden = false;
+  el("simulate-disconnect").disabled = true;
+  el("simulate-reconnect").hidden = true;
+  el("simulate-reconnect").disabled = true;
   state.workspace = "game";
   renderWorkspace();
-  el("invite-wrap").hidden = false;
+  renderInvite(null);
+  renderAgentConnection(agentRawView());
   setConnState("idle", "未连接");
   if (typeof message === "string" && message !== "") {
     const node = el("entry-error");
@@ -479,6 +1022,7 @@ function returnToEntry(message) {
 }
 
 el("scope-decline").addEventListener("click", async () => {
+  if (seatDeparture) return;
   // 还没建东西的那条路径：没有座位可离，收起对话框就完了。这正是重排顺序想要的结果——
   // 拒绝确认的人不会在公开时间线上留下任何痕迹，因为他从来没绑定过。
   if (state.pendingEntry !== null) {
@@ -489,12 +1033,7 @@ el("scope-decline").addEventListener("click", async () => {
   }
   // 已经落座但没确认（刷新恢复回来的那条路径）。这时才需要离桌：留在桌上不确认会占着
   // 一个座位，而规则 1 要求确认在进桌之前。
-  try {
-    await act("seat.leave", {});
-  } catch {
-    // 离桌失败也要回到入口：本机会话已经没有意义了。
-  }
-  returnToEntry("");
+  await leaveCurrentSeat();
 });
 
 function renderRoom(view) {
@@ -754,7 +1293,7 @@ function seatBubbleNode(entry, seat) {
   who.className = "seat-bubble-who";
   // AI 说话时写「<玩家> 的 AI」而不只是玩家名：否则同一张卡片上两条气泡的署名一模一样。
   who.textContent = entry.speaker_type === "SEAT_AI"
-    ? `${entry.player_id ?? seat.player_id} 的 AI`
+    ? entry.ai_identity ? `${entry.ai_identity.avatar} ${entry.ai_identity.name}` : `${entry.player_id ?? seat.player_id} 的 AI`
     : (entry.player_id ?? "—");
   li.append(who);
 
@@ -974,9 +1513,22 @@ async function submitAction(type, to, panel, button) {
 
 // ---- 座位控制 ----
 
-// 本人授权后下载的 token 只存活在下载函数局部，不进入状态对象、DOM、URL 或 storage。
+// 本人授权后的 token 只存活在提交函数局部，不进入状态对象、DOM、URL 或 storage。
 let modelBindingBusy = false;
+let modelBindingCompletion = null;
+let modelActivationPending = false;
+let localSeatCleanup = null;
 let modelBindingRequest = null;
+// 仅标记当前页请求过的绑定；未知回执也不能被旧投影误当作不存在。不保存令牌。
+let modelBindingResidual = null;
+
+function setModelBindingBusy(busy) {
+  // All three seat operations share device, studio and binding controls.
+  // Pair every transition with a render from the current owner, including
+  // failure/cancel/seat changes; never wait for a later status poll.
+  modelBindingBusy = busy;
+  renderAgentConnection(agentRawView());
+}
 
 function pauseWakeControls(reason) {
   const ticket = { sessionToken: state.sessionToken, reason };
@@ -1062,91 +1614,311 @@ function modelConnectionLabel(connection) {
   }[connection?.state] ?? "未接入";
 }
 
+function modelSeatAvailable(view) {
+  const me = view?.seats.find((seat) => seat.is_viewer) ?? null;
+  return state.sessionToken !== null && state.seatId !== null && view?.model_connection !== undefined
+    && view.model_connection.state !== "disabled" && me !== null && me.seat_id === state.seatId
+    && me.leave_requested !== true && me.public_scope_confirmed === true;
+}
+
+function currentModelBindingResidual() {
+  return modelBindingResidual?.session === state.sessionToken && modelBindingResidual?.seat === state.seatId;
+}
+
 function renderModelConnection(view) {
-  const connection = view.model_connection;
-  const me = view.seats.find((seat) => seat.is_viewer) ?? null;
-  el("model-connection-state").textContent = modelConnectionLabel(connection);
-  const available = connection !== undefined && connection.state !== "disabled"
-    && me !== null && me.leave_requested !== true && me.public_scope_confirmed === true;
+  const connection = view?.model_connection;
+  const residual = currentModelBindingResidual();
+  const agent = agentUiView();
+  el("model-connection-state").textContent = residual && connection?.state === "unbound"
+    ? "本席绑定已请求，请确认接入或撤销" : modelConnectionLabel(connection);
+  const available = modelSeatAvailable(view);
   const bound = ["awaiting_host", "host_seen"].includes(connection?.state);
+  const connected = available && bound && !state.disconnected && agent.driverReady === true;
+  const localOccupied = agent.canRevokeSeat === true;
+  const cannotBind = !!seatDeparture || !available || modelBindingBusy || state.studioBusy || agent.busy
+    || agent.seatSlotOccupied || bound || residual || !el("model-consent").checked;
   el("model-consent").disabled = !available || modelBindingBusy;
-  el("model-bind-download").disabled = !available || modelBindingBusy || !el("model-consent").checked;
-  el("model-unbind").disabled = !available || !bound || modelBindingBusy;
-  el("model-connection-help").textContent = connection?.state === "host_seen"
-    ? "协调器收到过本席宿主请求，不代表持续在线或无点击主动唤醒。宿主停止后可能需要你发消息或点击继续。"
-    : "使用你当前宿主会话的模型，不需要另填模型 API。此处只建立本席通道，不证明宿主能无点击主动唤醒。";
+  el("model-connect-seat").disabled = cannotBind || agent.approved !== true || agent.deviceDriverReady !== true;
+  el("model-bind-download").disabled = cannotBind;
+  el("model-unbind").disabled = !available || (!bound && !localOccupied && !residual) || modelBindingBusy || state.studioBusy;
+  const canOfferRecovery = available && bound && !localOccupied;
+  el("model-recover-seat").hidden = !canOfferRecovery;
+  el("model-recovery-help").hidden = !canOfferRecovery;
+  el("model-recover-seat").disabled = !canOfferRecovery || !!seatDeparture || modelBindingBusy
+    || state.studioBusy || agent.busy || agentRawView().seatSlotOccupied === true;
+  el("model-connection-help").textContent = connected
+    ? "本席 AI 已接入当前 Codex 游戏任务；游戏回复消耗宿主额度。需要断开时，可撤销本席 AI 连接。"
+    : connection?.state === "host_seen"
+      ? "协调器收到过本席宿主请求，不代表持续在线或无点击主动唤醒。宿主停止后可能需要你发消息或点击继续。"
+      : agent.approved !== true || agent.deviceDriverReady !== true
+        ? "普通接入需要本机来源已批准、Codex 设备连接已就绪；不要求先私测。手动文件接入请展开高级选项。"
+        : "设备已就绪。本人同意后可接入本席，不需要另填模型 API，也不会自动私测。";
+  if (agent.autoSeatBinding === true && !connected) {
+    const phase = automaticSeatPhase();
+    el("model-connection-help").textContent = phase === "running"
+      ? "正在按设备批准自动接入本席；无需再次勾选，也不会下载文件或私测。"
+      : ["cancelled", "stopped"].includes(phase)
+        ? "本次自动接入已停止，不会自动重试。需要时可检查状态、先撤销残留，再明确手动接入。"
+        : "已允许自动接入：确认房间公开范围且本席 AI 开启后，会读取已保存档案并接入；游戏回复消耗宿主额度。";
+  }
 }
 
 el("model-consent").addEventListener("change", () => {
   if (state.view !== null) renderModelConnection(state.view);
 });
 
-el("model-bind-form").addEventListener("submit", async (event) => {
+el("model-bind-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (modelBindingBusy || state.sessionToken === null || !el("model-consent").checked) return;
+  cancelAutomaticSeat();
+  return bindModelSeat({ manualDownload: event.submitter?.id === "model-bind-download" });
+});
+
+el("model-recover-seat").addEventListener("click", () => { void recoverModelSeat(); });
+
+async function recoverModelSeat() {
+  if (seatDeparture || modelBindingBusy || state.studioBusy || agentUiView().busy
+    || agentUiView().canRevokeSeat || agentRawView().seatSlotOccupied === true || !modelSeatAvailable(state.view)) return;
+  const bindingId = state.view.model_connection.binding_id;
+  if (!["awaiting_host", "host_seen"].includes(state.view.model_connection.state) || typeof bindingId !== "string") return;
+  if (!window.confirm("将原本席 AI 的控制转交给本窗口？旧窗口将失去本席控制。保留原任务和人格，不重启、不重新测试；原 AI 仍按牌局事件使用宿主额度。")) return;
+  cancelAutomaticSeat();
+  const session = state.sessionToken, seat = state.seatId, agentEpoch = agentUiEpoch;
+  const wakeTicket = pauseWakeControls("正在恢复原本席 AI 控制");
+  const generation = state.viewGeneration;
+  let local = agentConnection, completeBinding;
+  const sameOwner = () => session === state.sessionToken && seat === state.seatId
+    && agentEpoch === agentUiEpoch && local === agentConnection;
+  const isCurrent = () => !seatDeparture && sameOwner() && generation === state.viewGeneration
+    && modelSeatAvailable(state.view) && state.view.model_connection.binding_id === bindingId;
+  setModelBindingBusy(true);
+  modelBindingCompletion = new Promise((resolve) => { completeBinding = resolve; });
+  clearError(el("model-connection-error"));
+  el("model-connection-feedback").textContent = "正在确认网页授权并核验原本席连接；不重建模型任务。";
+  try {
+    local = local ?? await loadAgentConnection();
+    if (!isCurrent()) return;
+    await local.authorize(); // Pair/status only. Never prepare or replace a host.
+    if (!isCurrent()) return;
+    const approved = local.snapshot();
+    if (approved.state === "approval_required") {
+      el("model-connection-feedback").textContent = "请先完成上方本机允许；批准后再点击恢复本席 AI，不会自动转交。";
+      return;
+    }
+    if (!approved.approved) throw new Error("model_recovery_failed");
+    if (!approved.seatRecovery) throw new Error("agent_recovery_unsupported");
+    const result = await post("/api/model/recover", {
+      session_token: session, expected_binding_id: bindingId, acknowledged: true,
+    }, { signal: AbortSignal.timeout(5_000) });
+    if (!isCurrent()) return;
+    if (result.binding?.binding_id !== bindingId || result.connection?.table_origin !== window.location.origin) {
+      throw new Error("model_recovery_failed");
+    }
+    modelActivationPending = true;
+    await local.resumeSeat(result.connection);
+    const leavingOwner = sameOwner() && seatDeparture?.session === session && seatDeparture?.seat === seat
+      && seatDeparture?.agent === local && seatDeparture?.epoch === agentEpoch && seatDeparture?.generation === generation;
+    if (!isCurrent() && !leavingOwner) return;
+    const resumed = local.snapshot();
+    if (!resumed.approved || resumed.busy || !resumed.canRevokeSeat
+      || !["active", "material_accepted_waiting_driver"].includes(resumed.seat)) throw new Error("model_recovery_failed");
+    agentSeatBinding = { agent: local, session, seat, epoch: agentEpoch, profileRevision: resumed.seatProfileRevision ?? null };
+    if (leavingOwner) return;
+    renderAgentConnection(resumed);
+    el("model-connection-feedback").textContent = resumed.driverReady
+      ? "本席 AI 控制已恢复，保留原任务和人格；旧窗口不再控制本席。没有重新测试模型。"
+      : "原本席材料控制已恢复，但本机未配置驱动；不能视为 AI 已就绪。";
+  } catch (failure) {
+    if (sameOwner() && !seatDeparture) {
+      showError(el("model-connection-error"), new Error(MESSAGES[failure?.code ?? failure?.message] ?? MESSAGES.model_recovery_failed));
+      el("model-connection-feedback").textContent = "恢复没有确认成功，未重建、下载或自动重试。请检查状态；清理未确认时可显式断开本网页授权。";
+    }
+  } finally {
+    modelActivationPending = false; modelBindingCompletion = null; completeBinding();
+    resumeWakeControls(wakeTicket); setModelBindingBusy(false);
+  }
+}
+
+async function bindModelSeat({ manualDownload = false, automatic = null } = {}) {
+  if (seatDeparture || modelBindingBusy || state.studioBusy || agentUiView().busy || state.sessionToken === null
+    || (automatic ? !autoSeatEligible() : !el("model-consent").checked)) return;
+  const local = agentConnection;
   const session = state.sessionToken;
   const seat = state.seatId;
   const wakeTicket = pauseWakeControls("正在换发本席 AI 连接");
-  modelBindingBusy = true;
+  const generation = state.viewGeneration, agentEpoch = agentUiEpoch;
+  let pageProfile = state.savedProfile;
+  let savedProfile = manualDownload ? null : pageProfile;
+  const sameOwner = () => session === state.sessionToken && seat === state.seatId
+    && agentEpoch === agentUiEpoch && local === agentConnection;
+  const isCurrent = () => !seatDeparture && session === state.sessionToken && seat === state.seatId
+    && generation === state.viewGeneration && agentEpoch === agentUiEpoch
+    && (manualDownload || (pageProfile === state.savedProfile && local === agentConnection))
+    && (!automatic || (automaticSeatAttempt === automatic && automatic.phase === "running"
+      && modelSeatAvailable(state.view) && !state.disconnected
+      && state.view.seats.some((me) => me.is_viewer && me.seat_id === seat
+        && me.ai?.mode === "ON" && me.public_scope_reconfirm_reason == null)));
+  setModelBindingBusy(true);
+  let completeBinding;
+  modelBindingCompletion = new Promise((resolve) => { completeBinding = resolve; });
   clearError(el("model-connection-error"));
-  renderModelConnection(state.view);
   try {
+    if (!modelSeatAvailable(state.view)) throw new Error("model_seat_unavailable");
+    if (agentUiView().seatSlotOccupied) {
+      throw new Error("model_local_revoke_required");
+    }
+    if (currentModelBindingResidual() || ["awaiting_host", "host_seen"].includes(state.view.model_connection.state)) {
+      throw new Error("model_binding_revoke_required");
+    }
+    const deviceReady = () => local !== null && local.snapshot().approved === true && local.snapshot().deviceDriverReady === true;
+    if (!manualDownload && !deviceReady()) throw new Error("model_device_not_ready");
     if (typeof globalThis.crypto?.randomUUID !== "function") {
       throw new Error("secure_random_unavailable");
     }
-    modelBindingRequest ??= `model-bind-${crypto.randomUUID()}`;
+    if (!manualDownload) {
+      // Manual and automatic seat entry share the current saved profile.
+      // A page cache is neither proof of an empty store nor the latest revision.
+      savedProfile = await local.readProfile();
+      if (!isCurrent()) return;
+      // Reading the saved version must never overwrite unsaved editor content.
+      state.savedProfile = pageProfile = savedProfile;
+      state.profileLoaded = true;
+      renderStudioVersions();
+    }
+    let profileBinding;
+    if (!manualDownload) {
+      const { configureProfileForSeat } = await import("/ai-studio.mjs");
+      if (!isCurrent()) return;
+      const me = state.view?.seats.find((item) => item.is_viewer);
+      profileBinding = await configureProfileForSeat(savedProfile, {
+        expectedRevision: me?.ai?.configuration?.revision ?? 0, seatId: seat,
+        configure: (params) => act("ai.configure", params), isCurrent,
+      });
+      // The configuration is a new accepted revision: do not replay an older bind receipt.
+      modelBindingRequest = `model-bind-${crypto.randomUUID()}`;
+    } else modelBindingRequest ??= `model-bind-${crypto.randomUUID()}`;
+    if (!isCurrent()) return;
+    if (!manualDownload && !deviceReady()) throw new Error("model_device_not_ready");
+    modelBindingResidual = { session, seat };
     const result = await post("/api/model/bind", {
       session_token: session,
       acknowledged: true,
       binding_request_id: modelBindingRequest,
     });
-    if (session !== state.sessionToken) return;
+    if (!isCurrent()) return;
     const connection = result.connection;
     if (connection?.schema !== "tokengame.model-connection.v1"
       || typeof connection.model_token !== "string" || typeof connection.table_origin !== "string") {
       throw new Error("model_connection_invalid");
     }
-    const blob = new Blob([JSON.stringify(connection, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `tokengame-ai-${seat}.json`;
-    try { link.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    if (!manualDownload) {
+      if (!deviceReady()) throw new Error("model_device_not_ready");
+      modelActivationPending = true;
+      await local.activateSeat(connection, profileBinding ? { profileBinding } : {});
+      // An activation already sent before Leave must settle. A positive receipt
+      // may establish cleanup ownership, never readiness or a new-seat binding.
+      const leavingOwner = sameOwner() && seatDeparture?.session === session && seatDeparture?.seat === seat
+        && seatDeparture?.agent === local && seatDeparture?.epoch === agentEpoch && seatDeparture?.generation === generation;
+      if ((!isCurrent() && !leavingOwner) || local !== agentConnection) return;
+      const activated = local.snapshot();
+      const acceptedForSeat = activated.approved === true && !activated.busy
+        && ["active", "material_accepted_waiting_driver"].includes(activated.seat) && activated.canRevokeSeat === true
+        && (activated.seatProfileRevision ?? null) === (profileBinding?.revision ?? null);
+      if (acceptedForSeat) {
+        agentSeatBinding = { agent: local, session, seat, epoch: agentEpoch,
+          profileRevision: profileBinding?.revision ?? null };
+        if (!leavingOwner) renderAgentConnection(activated);
+      }
+      if (leavingOwner) return;
+      if (!acceptedForSeat || activated.driverReady !== true) throw new Error("model_agent_activation_failed");
+    }
+    if (!isCurrent()) return;
+    if (manualDownload) {
+      const blob = new Blob([JSON.stringify(connection, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `tokengame-ai-${seat}.json`;
+      try { link.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    }
     modelBindingRequest = null;
     el("model-consent").checked = false;
-    el("model-connection-feedback").textContent = "下载请求已发出。请由真人运行 npm run connection:activate -- \"<下载文件绝对路径>\"；成功后无需重启 MCP。原下载文件不会自动删除，也不要粘贴其内容。";
+    el("model-connection-feedback").textContent = !manualDownload
+      ? `本席已接入本机 Codex 游戏任务。${profileBinding ? `采用已保存第 ${profileBinding.revision} 版；后续保存须撤销再连接才采用。` : "使用默认身份和6条/25秒上限，未创建档案。"}没有自动发起私测。`
+      : "下载请求已发出。工作室档案未确认被本席采用，JSON/CLI 回退不附人格。请由真人运行 npm run connection:activate -- \"<下载文件绝对路径>\"；成功后无需重启 MCP。原下载文件不会自动删除，也不要粘贴其内容。";
     resumeWakeControls(wakeTicket);
     await refresh();
   } catch (error) {
-    if (session === state.sessionToken) showError(el("model-connection-error"), error);
+    if (session === state.sessionToken && seat === state.seatId) {
+      showError(el("model-connection-error"), error);
+      if (currentModelBindingResidual()) {
+        el("model-connection-feedback").textContent = "接入未完成或结果待确认。没有自动下载或重试；表端绑定可能仍有效，请先撤销 AI 连接。";
+        resumeWakeControls(wakeTicket);
+        await refresh();
+      }
+    }
   } finally {
+    modelActivationPending = false;
+    modelBindingCompletion = null;
+    completeBinding();
     resumeWakeControls(wakeTicket);
-    modelBindingBusy = false;
-    if (state.view !== null) renderModelConnection(state.view);
+    setModelBindingBusy(false);
   }
-});
+}
+
+function revokeOwnedLocalSeat() {
+  const local = agentConnection, binding = agentSeatBinding;
+  // Reuse an explicit revoke already in flight; releasing the remote credential
+  // ahead of that cleanup would again break the runner's final silent resolve.
+  if (localSeatCleanup?.agent === local && localSeatCleanup.session === state.sessionToken
+    && localSeatCleanup.seat === state.seatId && localSeatCleanup.epoch === agentUiEpoch) return localSeatCleanup.promise;
+  if (!local || !agentUiView().canRevokeSeat) return Promise.resolve(false);
+  const cleanup = { agent: local, session: state.sessionToken, seat: state.seatId, epoch: agentUiEpoch };
+  cleanup.promise = (async () => {
+    try {
+      const revoked = await local.revokeSeat();
+      if (revoked && agentSeatBinding === binding) agentSeatBinding = null;
+      return revoked;
+    } finally { if (localSeatCleanup === cleanup) localSeatCleanup = null; }
+  })();
+  localSeatCleanup = cleanup;
+  return cleanup.promise;
+}
 
 el("model-unbind").addEventListener("click", async () => {
-  if (modelBindingBusy || state.sessionToken === null) return;
+  cancelAutomaticSeat();
+  if (seatDeparture || modelBindingBusy || state.studioBusy || agentUiView().busy || state.sessionToken === null) return;
   const session = state.sessionToken;
   const wakeTicket = pauseWakeControls("正在撤销本席 AI 连接");
-  modelBindingBusy = true;
-  renderModelConnection(state.view);
+  setModelBindingBusy(true);
   clearError(el("model-connection-error"));
   try {
+    const local = agentConnection;
+    let localRevoked = false, localFailure;
+    if (local && agentUiView().canRevokeSeat) {
+      try { localRevoked = await revokeOwnedLocalSeat(); }
+      catch (error) { localFailure = error; }
+    }
+    // Runner 的 silent 收尾仍需有效令牌；本机失败也不能阻止本人撤销服务器权限。
     await post("/api/model/unbind", { session_token: session });
     if (session !== state.sessionToken) return;
-    modelBindingRequest = null;
+    modelBindingResidual = null;
+    modelBindingRequest = null; // 远端世代已结束，清理失败不应保留旧请求。
+    if (localFailure) throw localFailure;
+    if (local?.snapshot().seatSlotOccupied === true) {
+      el("model-connection-feedback").textContent = "远端已撤权，本机仍待确认；尚未开放重新接入或下载。";
+      throw new Error("model_local_cleanup_unconfirmed");
+    }
     el("model-consent").checked = false;
-    el("model-connection-feedback").textContent = "本席 AI 连接已撤销，旧文件不能发起后续请求。再由真人运行 npm run connection:clear 清本地活动槽位；已提交处理的请求可能仍完成。";
+    el("model-connection-feedback").textContent = localRevoked
+      ? "本席通道与本机任务已肯定撤销。可重新勾选同意并连接；不会自动采用新档案或调用模型。"
+      : "本席 AI 连接已撤销，旧文件不能发起后续请求。若使用 CLI 回退，再由真人运行 npm run connection:clear 清本地活动槽位；已提交处理的请求可能仍完成。";
     resumeWakeControls(wakeTicket);
     await refresh();
   } catch (error) {
     if (session === state.sessionToken) showError(el("model-connection-error"), error);
   } finally {
     resumeWakeControls(wakeTicket);
-    modelBindingBusy = false;
-    if (state.view !== null) renderModelConnection(state.view);
+    setModelBindingBusy(false);
   }
 });
 
@@ -1160,6 +1932,8 @@ function renderSeatControls(view) {
   if (me === null) {
     for (const button of [readyBtn, refillBtn, sitoutBtn, aiBtn]) button.disabled = true;
     refillBtn.hidden = true;
+    el("simulate-disconnect").disabled = true;
+    el("simulate-reconnect").disabled = true;
     return;
   }
 
@@ -1191,6 +1965,8 @@ function renderSeatControls(view) {
   el("reveal-btn").hidden = view.action_panel.can_reveal !== true;
   el("simulate-disconnect").hidden = state.disconnected;
   el("simulate-reconnect").hidden = !state.disconnected;
+  el("simulate-disconnect").disabled = state.disconnected;
+  el("simulate-reconnect").disabled = !state.disconnected;
 }
 
 function wireControl(id, handler) {
@@ -1244,7 +2020,53 @@ wireControl("reveal-btn", () => {
   });
 });
 
+async function leaveCurrentSeat() {
+  if (seatDeparture || state.sessionToken === null) return;
+  const departure = { session: state.sessionToken, seat: state.seatId, agent: agentConnection,
+    epoch: agentUiEpoch, generation: state.viewGeneration };
+  seatDeparture = departure;
+  const current = () => departure.session === state.sessionToken && departure.seat === state.seatId;
+  cancelAutomaticSeat();
+  const wakeTicket = pauseWakeControls("正在收尾并离桌");
+  el("leave-btn").disabled = true;
+  const leaveLabel = el("leave-btn").textContent;
+  el("leave-btn").textContent = "正在收尾并离桌…";
+  el("scope-decline").disabled = true;
+  stopPolling();
+  let localFailure = false;
+  try {
+    // Only an already-sent local activation must settle (Agent HTTP is bounded).
+    // A pending profile/table request must not hold the human hostage; its late
+    // response is fenced before it can activate a local task.
+    if (modelActivationPending) await modelBindingCompletion;
+    if (!current()) return;
+    try { await revokeOwnedLocalSeat(); } catch { localFailure = true; }
+    localFailure ||= agentUiView().seatSlotOccupied === true;
+    if (!current()) return;
+    // Even failed local cleanup must not prevent the human releasing the seat.
+    await act("seat.leave", {});
+    if (!current()) return;
+    returnToEntry(localFailure
+      ? "你已离桌；本机 AI 清理未确认，暂不能自动接入下一席。请到设置显式断开本机来源，或关闭本机设备后重新检查。"
+      : "你已离桌；本页没有待清理的 AI 槽位，设备连接设置保留。");
+  } catch (error) {
+    if (current()) {
+      showError(el("global-error"), error);
+      el("scope-error").textContent = "离桌尚未确认，请检查连接后重试；不会自动重启本席 AI。";
+      el("scope-error").hidden = false;
+    }
+  } finally {
+    if (seatDeparture === departure) seatDeparture = null;
+    resumeWakeControls(wakeTicket);
+    el("leave-btn").disabled = false;
+    el("leave-btn").textContent = leaveLabel;
+    el("scope-decline").disabled = false;
+    if (current()) startPolling();
+  }
+}
+
 el("leave-btn").addEventListener("click", async () => {
+  if (seatDeparture || state.sessionToken === null) return;
   // 离桌是不可逆的（座位会被释放，凭据作废），所以要一次确认。
   if (!window.confirm("离桌后这个座位会被释放，筹码结算按当前状态处理。确定离桌？")) return;
   // 先停轮询，再发离桌。顺序要紧。
@@ -1254,18 +2076,7 @@ el("leave-btn").addEventListener("click", async () => {
   // 撞不撞上取决于点击落在 700 毫秒周期的哪个位置，所以它表现为偶发。
   //
   // 停在这里是安全的：离桌成功就 returnToEntry（本来也要停），失败则在下面恢复。
-  stopPolling();
-  try {
-    await act("seat.leave", {});
-    // 离桌之后本机会话手里的席位凭据立刻作废，再拉视图只会拿到 403。所以这里必须
-    // 收摊回入口，而不是 refresh()——后者会让页面停在一份不再更新的旧快照上。
-    returnToEntry("你已离桌。");
-  } catch (error) {
-    // 没离成就得把轮询接回去，否则页面从此静止，而玩家看到的是一张不再更新的牌桌
-    // ——比报错更糟：它看起来是正常的。
-    showError(el("global-error"), error);
-    startPolling();
-  }
+  await leaveCurrentSeat();
 });
 
 // 掉线与恢复。真实掉线是关掉标签页，但那样就没法在同一个页面里演示 120 秒保留窗，
@@ -1289,7 +2100,10 @@ el("simulate-disconnect").addEventListener("click", async () => {
     state.disconnected = true;
     setConnState("offline", "已掉线（保留窗内可恢复）");
     el("simulate-disconnect").hidden = true;
+    el("simulate-disconnect").disabled = true;
     el("simulate-reconnect").hidden = false;
+    el("simulate-reconnect").disabled = false;
+    if (state.view !== null) renderModelConnection(state.view);
   } catch (error) {
     // 没断成就把轮询接回去，理由同离桌那条：一张不再更新的牌桌看起来是正常的。
     showError(el("global-error"), error);
@@ -1304,7 +2118,10 @@ el("simulate-reconnect").addEventListener("click", async () => {
     state.disconnected = false;
     setConnState("connected", "已连接");
     el("simulate-reconnect").hidden = true;
+    el("simulate-reconnect").disabled = true;
     el("simulate-disconnect").hidden = false;
+    el("simulate-disconnect").disabled = false;
+    if (state.view !== null) renderModelConnection(state.view);
     startPolling();
   } catch (error) {
     showError(el("global-error"), error);
@@ -1357,7 +2174,8 @@ function bubbleNode(message, view) {
 
   const who = document.createElement("span");
   who.className = "bubble-who";
-  who.textContent = message.player_id ?? "—";
+  who.textContent = message.speaker_type === "SEAT_AI" && message.ai_identity
+    ? `${message.ai_identity.avatar} ${message.ai_identity.name}` : message.player_id ?? "—";
   head.append(who);
 
   const seatLabel = document.createElement("span");
@@ -1451,6 +2269,7 @@ el("say-form").addEventListener("submit", async (event) => {
 
 el("copy-invite").addEventListener("click", async () => {
   const code = el("invite-code").textContent ?? "";
+  if (code === "" || el("invite-wrap").hidden) return;
   try {
     await navigator.clipboard.writeText(code);
     el("copy-invite").textContent = "已复制";
@@ -1461,19 +2280,56 @@ el("copy-invite").addEventListener("click", async () => {
   }
 });
 
+initializeLocalPreferences();
+renderWorkspace();
 updateCounter();
 
 // 只读机器视图与测试采样钩子，不暴露会话/连接文件，也不能快进权威牌局时钟。
 window.render_game_to_text = () => JSON.stringify({
   coordinate_system: "DOM 布局，左上为原点；所有扑克动作由权威决定",
-  screen: state.view === null ? "entry" : "table",
+  screen: state.workspace === "game" ? (state.view === null ? "entry" : "table") : state.workspace,
   ui: {
-    surface: state.sessionToken === null ? "setup" : state.workspace,
+    surface: state.workspace === "game" && state.sessionToken === null ? "setup" : state.workspace,
     seat_count: state.view?.seats?.length ?? 0,
-    settings_open: state.sessionToken !== null && state.workspace === "settings"
+    // “设置工作面已打开”和其中“高级连接详情已展开”是两个事实。旧版进入设置会
+    // 自动展开唯一的 details，因此曾共用一个字段；现在设置还承载外观，继续混用会
+    // 产生 surface=settings 但 settings_open=false 的矛盾机器视图。
+    settings_open: state.workspace === "settings",
+    advanced_connection_open: state.workspace === "settings"
       && el("model-connection-panel").open === true,
+    studio_open: state.workspace === "studio",
     scope_confirmation_open: el("scope-gate").hidden === false,
   },
+  appearance: { ...state.appearance },
+  ai_studio: {
+    mode: state.aiStudio.mode,
+    max_public_speeches_per_hand: state.aiStudio.maxSpeeches,
+    max_wait_seconds: state.aiStudio.maxWaitSeconds,
+    saved_revision: state.savedProfile?.revision ?? null,
+    seat_profile_revision: agentUiView().seatProfileRevision ?? null,
+    wired_to_table_ai: agentUiView().approved === true && agentUiView().driverReady === true
+      && Number.isSafeInteger(agentUiView().seatProfileRevision),
+  },
+  agent_connection: (() => {
+    const agent = agentUiView();
+    return {
+      state: agent.state,
+      busy: agent.busy,
+      reachable: agent.reachable,
+      approved: agent.approved,
+      seat: agent.seat,
+      driver_ready: agent.driverReady,
+      ai_ready: agent.aiReady,
+      device_connection: agent.deviceConnection,
+      auto_seat_binding: agent.autoSeatBinding === true,
+      auto_seat_state: automaticSeatPhase(),
+      host_state: agent.hostState,
+      device_driver_ready: agent.deviceDriverReady,
+      device_ai_ready: agent.deviceAiReady,
+      checked_at: agent.checkedAt,
+      error: agent.error,
+    };
+  })(),
   room: state.view?.room ?? null,
   hand: state.view?.hand ?? null,
   seats: state.view?.seats ?? [],
@@ -1522,11 +2378,8 @@ window.advanceTime = async () => {
     // 上：复用会让复制出来的标签页共用一条租约，关一个断两个。
     state.connectionId = result.connection_id ?? null;
     state.seatId = result.seat_id ?? null;
-    el("entry-view").hidden = true;
-    el("table-main").hidden = false;
-    // 恢复路径上拿不到邀请码：它只在 room.create 的返回里出现一次。隐藏比显示一个「—」
-    // 好——后者看起来像「这桌没有邀请码」。
-    el("invite-wrap").hidden = true;
+    renderWorkspace();
+    renderInvite(result.invite_code);
     setConnState("connected", "已连接");
     startPolling();
   } catch {

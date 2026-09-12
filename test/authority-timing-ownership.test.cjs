@@ -72,6 +72,33 @@ const DRIVER_STEPS = Object.freeze([
 // 行动是两个不同的谓词，所以是两条。
 const CLOCK_COMPARISONS = Object.freeze([
   {
+    file: "authority/seat-ai-store.cjs",
+    code: "if (turn.response_deadline_at !== undefined && this.now() >= turn.response_deadline_at) {",
+    kind: "on_demand",
+    reason: "配置响应截止只决定到达的输出是否可公开，到期不代发消息、不推进真人时钟。" +
+      "尚未返回的回合继续占用独立清理租约，活性由既有 lease_deadline_at/reclaimExpiredEvaluations 保证；" +
+      "不能把这条25秒发布界限错误归给120秒回收步骤。配置测试覆盖前/等于/之后及租约仍独立。",
+  },
+  // 配置对象含 responseTimeoutMs，名字级过近似传播连带染色了同对象的额度字段。
+  // 保留扫描器强度并逐条登记；这些计数/范围校验不是时钟到期，不需要新建驱动步骤。
+  ...[
+    "|| !Number.isSafeInteger(configuration.maxPublicPerHand) || configuration.maxPublicPerHand < 1",
+    "|| configuration.maxPublicPerHand > 12 || !Number.isSafeInteger(configuration.responseTimeoutMs)",
+    "|| configuration.responseTimeoutMs < 1_000 || configuration.responseTimeoutMs > 25_000) {",
+  ].map((code) => ({ file: "authority/seat-ai-store.cjs", code, kind: "on_demand",
+    reason: "配置输入范围验证，不比较当前时间；合法时限与条数只能由显式配置写入，时间流逝本身不修改配置。" })),
+  ...[
+    "if (seat.player_published_this_hand >= this.limits.playerMaxPerHand) {",
+    "seat.player_recent_timestamps.length >= this.limits.playerMaxPerRollingWindow",
+    "if (seat.configuration !== null && seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) continue;",
+    "if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {",
+    "if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {",
+    "if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {",
+    "if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {",
+  ].map((code) => ({ file: "authority/seat-ai-store.cjs", code, kind: "on_demand",
+    reason: "公开计数与额度的请求时检查，时间流逝不会增加公开计数或改写每手上限。滚动记录另由 cutoff 剪枝，" +
+      "手序切换重置本手计数；pending 的冷却促进仍由已登记 promotePendingContexts 驱动，不由这行新增时限。" })),
+  {
     file: "authority/room-store.cjs",
     code: "if (at < this.interHandEndsAt) {",
     kind: "driver",

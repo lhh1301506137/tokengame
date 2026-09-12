@@ -108,6 +108,7 @@ const BROWSER_ACTIONS = Object.freeze([
   "hand.act",
   "hand.reveal",
   "chat.say",
+  "ai.configure",
   "ai.set_mode",
   "ai.hide_local",
 ]);
@@ -373,7 +374,7 @@ class TableWebHost {
     this.assertModelSessionCurrent(session, binding.generation);
     if (this.modelBindings.get(session.seat_handle) !== binding) throw new CoreError("model_binding_changed", 403);
     const { proactive_wake_verified: _wake, ...visible } = this.modelConnection(session);
-    // 这是唯一允许 model_token 出门的受限下载。三个字段均由服务器铸造；不合并请求体。
+    // 这是本人签发/恢复共用的受限能力出口。三个字段均由服务器铸造；不合并请求体。
     return {
       ok: true,
       connection: { schema: MODEL_CONNECTION_SCHEMA, table_origin: this.publicOrigin, model_token: binding.token },
@@ -411,6 +412,21 @@ class TableWebHost {
     }
     const binding = await request.promise;
     await this.verifyModelSession(session, request.generation);
+    sendJson(response, 200, this.bindingResponse(session, binding));
+  }
+
+  async postModelRecover(response, body) {
+    if (!this.modelBindingEnabled) throw new CoreError("model_command_route_disabled", 503);
+    if (Object.keys(body).length !== 3 || Object.keys(body).some((key) =>
+      !["session_token", "expected_binding_id", "acknowledged"].includes(key)) || body.acknowledged !== true) {
+      throw new CoreError("invalid_field", 400, { field: "model_recovery" });
+    }
+    const session = this.requireSession(body.session_token);
+    const binding = this.modelBindings.get(session.seat_handle);
+    if (!binding || body.expected_binding_id !== binding.binding_id) throw new CoreError("model_binding_changed", 403);
+    // Only the existing capability: issuing a new binding here would revoke the
+    // running seat's token before its local owner could be recovered/cleaned up.
+    await this.verifyModelSession(session, binding.generation);
     sendJson(response, 200, this.bindingResponse(session, binding));
   }
 
@@ -827,7 +843,9 @@ class TableWebHost {
       case "/api/view": return this.postView(response, body);
       case "/api/action": return this.postAction(response, body);
       case "/api/model/command": return this.postModelCommand(request, response, body);
+      case "/api/model/check": return this.postModelCheck(request, response, body);
       case "/api/model/bind": return this.postModelBind(response, body);
+      case "/api/model/recover": return this.postModelRecover(response, body);
       case "/api/model/unbind": return this.postModelUnbind(response, body);
       case "/api/model/wake/start": return this.postModelWake(response, body, "start");
       case "/api/model/wake/status": return this.postModelWake(response, body, "status");
@@ -854,8 +872,9 @@ class TableWebHost {
     const bound = this.custody.bindFromResult(created);
     const session = await this.openSession(bound);
     // 邀请码要给浏览器：建房的人必须看得见才能转给朋友（同 F6 对邀请码的判断）。
-    // 但它不进 knownSecrets 之外的任何地方，也不进视图模型。
+    // 只随建房者会话保留，供该会话刷新恢复；不进入公共视图或模型面。
     this.custody.remember(created.invite_code);
+    session.invite_code = created.invite_code;
     const payload = {
       ok: true,
       session_token: session.token,
@@ -864,8 +883,7 @@ class TableWebHost {
       // postDisconnect 在缺参数时也回落到会话令牌——两处巧合相等，但依赖巧合会在
       // 任一侧改动时断掉，而断掉的表现是「点了掉线却没掉」，很难查。
       connection_id: session.first_connection_id,
-      // 邀请码只在 room.create 的返回里出现这一次。所以整份响应必须存下来重放，而不是
-      // 重放时按会话重新拼一份：那样重试成功的人拿不到邀请码，等于建了一张没人能加入的桌。
+      // 入口重放保留原响应；刷新另经有效会话恢复，二者都不重签发邀请码。
       invite_code: created.invite_code,
       room_id: created.room?.room_id ?? null,
     };
@@ -1195,6 +1213,18 @@ class TableWebHost {
     return true;
   }
 
+  // 本地 Agent 的无模型检查；不领取意图，也不返回任何席位投影。
+  async postModelCheck(request, response, body) {
+    const authenticated = await this.authenticateModelRequest(request, response);
+    if (authenticated === null || !this.verifyModelContract(body, response)) return;
+    if (Object.keys(body).some((key) => key !== "contract_version")) {
+      throw new CoreError("invalid_field", 400, { field: "model_check" });
+    }
+    const { session, binding } = authenticated;
+    await this.verifyModelSession(session, binding.generation);
+    sendJson(response, 200, { ok: true, binding: "active" });
+  }
+
   // 远端模型客户端的入口。MCP 与连接器复用同一鉴权边界，但只有本路由可调用模型命令。
   async postModelCommand(request, response, body) {
     const authenticated = await this.authenticateModelRequest(request, response);
@@ -1210,7 +1240,8 @@ class TableWebHost {
     this.assertNoModelLeak(sanitized, "model_command_response");
     // ok 由路由补。模型面内部的 body 形状是 { result } / { code }，不带 ok——而 HTTP
     // 调用方必须能不看状态码就分辨成败：状态码会被代理改写，body 不会。
-    sendJson(response, result.status ?? (result.ok ? 200 : 400), { ok: result.ok, ...sanitized });
+    const status = result.status ?? (result.ok ? 200 : 400);
+    sendJson(response, status, { ...sanitized, ok: result.ok, status, contract_version: CONTRACT_VERSION });
   }
 
   // 刷新页面后重新建连接。
@@ -1242,6 +1273,7 @@ class TableWebHost {
       seat_id: session.seat_id,
       connection_id: connectionId,
       connection_count: session.connections.size,
+      ...(typeof session.invite_code === "string" ? { invite_code: session.invite_code } : {}),
     });
   }
 
@@ -1329,6 +1361,8 @@ class TableWebHost {
       "/index.html": ["index.html", "text/html; charset=utf-8"],
       "/table.js": ["table.js", "text/javascript; charset=utf-8"],
       "/wake-controls.mjs": ["wake-controls.mjs", "text/javascript; charset=utf-8"],
+      "/agent-connection.mjs": ["agent-connection.mjs", "text/javascript; charset=utf-8"],
+      "/ai-studio.mjs": ["ai-studio.mjs", "text/javascript; charset=utf-8"],
       "/table.css": ["table.css", "text/css; charset=utf-8"],
     };
     const entry = files[url.pathname];

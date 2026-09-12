@@ -501,6 +501,36 @@ test("HTTP 传输与进程内传输行为一致，且核心不可达有独立错
   assert.equal(afterStop.status, 502);
 });
 
+test("刷新仅向仍有效的建房者会话返回原邀请码，不重签发或进入投影", async (t) => {
+  const { client, surface } = await withHost(t);
+  const { created, a, b } = await seatTwo(client);
+  const inviteCount = surface.orchestrator.rooms.invites.size;
+  for (let i = 0; i < 2; i += 1) {
+    const resumed = await client.post("/api/session/resume", { session_token: a });
+    assert.equal(resumed.status, 200);
+    assert.equal(resumed.body.invite_code, created.invite_code);
+    assert.equal(surface.orchestrator.rooms.invites.size, inviteCount, "恢复不能重新签发邀请码");
+  }
+  const joinedResume = await client.post("/api/session/resume", {
+    session_token: b, invite_code: created.invite_code, seat_id: created.seat_id,
+  });
+  assert.equal(joinedResume.status, 200);
+  assert.equal(Object.hasOwn(joinedResume.body, "invite_code"), false, "加入者不能借请求字段冒领建房者的返回");
+  for (const token of [a, b]) {
+    const view = await client.view(token);
+    assert.ok(view.room, "必须有真实投影，不能用空结果通过保密检查");
+    assert.ok(!JSON.stringify(view).includes(created.invite_code));
+    assert.ok(!JSON.stringify(view).includes('"invite_code"'));
+  }
+  const unknown = await client.post("/api/session/resume", { session_token: "unknown" });
+  assert.equal(unknown.status, 403);
+  assert.ok(!JSON.stringify(unknown.body).includes(created.invite_code));
+  assert.equal((await client.act(a, "seat.leave")).status, 200);
+  const departed = await client.post("/api/session/resume", { session_token: a });
+  assert.notEqual(departed.status, 200);
+  assert.ok(!JSON.stringify(departed.body).includes(created.invite_code));
+});
+
 test("同席两个连接只关掉一个不算掉线；最后一个消失才起 120 秒保留窗", async (t) => {
   const { client, core, clock } = await withHost(t);
   const { a, b } = await seatTwo(client);

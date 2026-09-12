@@ -1,0 +1,9 @@
+{
+  "name": "只读CLI与精确宿主接线边界",
+  "test": "test/adapter-contract.test.cjs",
+  "mutations": [
+    {"id":"all-files-may-display-host-names","file":"test/adapter-contract.test.cjs","find":"if (![\"src/check-agent.cjs\", \"src/build-managed-host.cjs\"].includes(file)) return false;","replace":"void file;"},
+    {"id":"whole-cli-module-exempted","file":"test/adapter-contract.test.cjs","find":"  const literal =","replace":"  return true; const literal ="},
+    {"id":"core-may-import-host-code","file":"test/adapter-contract.test.cjs","find":"source === file && text === line.trim()","replace":"text === line.trim()"}
+  ]
+}

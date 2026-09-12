@@ -1,0 +1,13 @@
+{
+  "name": "空会话诊断不得用隐式回合或缺失回执伪装成功",
+  "test": "test/empty-thread-diagnostic.test.cjs",
+  "mutations": [
+    {"id":"allows-model-request","file":"test-support/empty-thread-diagnostic.cjs","find":"r.requests === 0","replace":"true"},
+    {"id":"allows-task-replacement","file":"test-support/empty-thread-diagnostic.cjs","find":", \"task_unchanged\"","replace":""},
+    {"id":"ignores-cleanup-receipt","file":"test-support/empty-thread-diagnostic.cjs","find":"c.receipt_valid === true","replace":"true"},
+    {"id":"ignores-partial-observation","file":"test-support/empty-thread-diagnostic.cjs","find":"c.rpc.complete === true","replace":"true"},
+    {"id":"accepts-unrelated-error","file":"test-support/empty-thread-diagnostic.cjs","find":"r.cases[1].rpc.errors[0].method === \"thread/resume\"","replace":"true"},
+    {"id":"allows-hidden-turn","file":"test-support/empty-thread-diagnostic.cjs","find":"[\"turn/start\", \"thread/fork\", \"thread/inject_items\"]","replace":"[\"thread/fork\", \"thread/inject_items\"]"},
+    {"id":"rejects-equivalent-cwd","file":"src/host/managed-codex-client.cjs","find":"transport.spawn(executable, args, { ...config, cwd })","replace":"transport.spawn(executable, args, config)"}
+  ]
+}

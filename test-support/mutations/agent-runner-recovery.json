@@ -1,0 +1,54 @@
+{
+  "name": "席位 runner 正常启动拒绝恢复与未知结果围栏",
+  "note": "只用临时回环协调器与 fake driver；主集成者在没有共享源码读写时串行运行。",
+  "mutations": [
+    {
+      "id": "normal-no-start-becomes-fatal",
+      "file": "src/agent/seat-runner.cjs",
+      "find": "if (NO_START_REFUSALS[started.body.code] === started.body.status) {",
+      "replace": "if (false) {",
+      "test": "test/coordinator-model-route.test.cjs",
+      "note": "真实核心 OFF/ON、跨手与 claim 换代后的同实例恢复必须捕获永久停止。"
+    },
+    {
+      "id": "no-start-trusts-status-without-code",
+      "file": "src/agent/seat-runner.cjs",
+      "find": "if (NO_START_REFUSALS[started.body.code] === started.body.status) {",
+      "replace": "if ([404, 409, 429].includes(started.body.status)) {",
+      "test": "test/seat-runner.test.cjs",
+      "note": "未知409/429不能获得无副作用豁免或恢复。"
+    },
+    {
+      "id": "no-start-trusts-code-without-status",
+      "file": "src/agent/seat-runner.cjs",
+      "find": "if (NO_START_REFUSALS[started.body.code] === started.body.status) {",
+      "replace": "if (Object.hasOwn(NO_START_REFUSALS, started.body.code)) {",
+      "test": "test/seat-runner.test.cjs",
+      "note": "同名码携带鉴权拒绝或错误状态仍必须停止且保留未知清理。"
+    },
+    {
+      "id": "no-start-exemption-spreads-to-other-commands",
+      "file": "src/agent/seat-runner.cjs",
+      "find": "if (reply.ok) return true;",
+      "replace": "if (reply.ok) return true;\n    if (NO_START_REFUSALS[reply.body.code] === reply.body.status) return false;",
+      "test": "test/seat-runner.test.cjs",
+      "note": "take/resolve 的同名拒绝不能复用仅适用于 start 的恢复规则。"
+    },
+    {
+      "id": "unknown-start-claims-cleanup-success",
+      "file": "src/agent/seat-runner.cjs",
+      "find": "        accepted(started);\n        return outcome;",
+      "replace": "        cleanupOk = true;\n        accepted(started);\n        return outcome;",
+      "test": "test/seat-runner.test.cjs",
+      "note": "非白名单启动拒绝（含401/403）缺少真实回合回执，不能报清理成功。"
+    },
+    {
+      "id": "late-no-start-skips-authorization-fence",
+      "file": "src/agent/seat-runner.cjs",
+      "find": "          cleanupOk = true;\n          authorized();",
+      "replace": "          cleanupOk = true;",
+      "test": "test/seat-runner.test.cjs",
+      "note": "正常拒绝返回前本机授权已经到期，仍须终止而非等待恢复。"
+    }
+  ]
+}

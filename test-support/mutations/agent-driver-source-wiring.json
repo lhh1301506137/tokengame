@@ -1,0 +1,43 @@
+{
+  "name": "Agent显式driver来源接线与持久身份",
+  "test": "test/agent-driver-source-policy.test.cjs",
+  "note": "纯假JSONL与存储，不启动Codex；所有目标在原位变异后还原。",
+  "mutations": [
+    {
+      "id": "agent-omits-source-policy",
+      "file": "src/run-agent.cjs",
+      "find": "sourcePolicy: GAME_SOURCE_POLICY",
+      "replace": "sourcePolicy: undefined",
+      "note": "Agent明确启用后必须进入候选，不能退回低层默认路径。"
+    },
+    {
+      "id": "binding-omits-source-policy",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "...(clientOptions.sourcePolicy === undefined ? [] : [\"source_policy\", clientOptions.sourcePolicy]),",
+      "replace": "...[],",
+      "note": "相同路径但策略不同不能恢复同一任务。"
+    },
+    {
+      "id": "driver-accepts-unknown-policy",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "|| !(options.clientOptions.sourcePolicy === undefined || options.clientOptions.sourcePolicy === GAME_SOURCE_POLICY)",
+      "replace": "|| false",
+      "note": "策略非法必须在构造拒绝，不能等待客户端工厂自行校验。"
+    },
+    {
+      "id": "binding-mismatch-resumes-history",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "      if (saved.binding !== binding) throw driverError(\"driver_task_binding_mismatch\");",
+      "replace": "      void binding;",
+      "note": "策略升级和降级都不能绕过已有任务身份围栏。"
+    },
+    {
+      "id": "factory-mutable-dependency-redirects-reconnect",
+      "file": "src/run-agent.cjs",
+      "find": "{ taskStore, clientFactory });",
+      "replace": "{ taskStore, clientFactory: dependencies.clientFactory });",
+      "note": "工厂必须冻结可信依赖，外部对象后改不能重定向后继driver。"
+    }
+  ],
+  "excluded": []
+}

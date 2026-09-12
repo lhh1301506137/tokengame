@@ -97,8 +97,8 @@
     {
       "id": "ok-flag-dropped",
       "file": "src/host/table-web-host.cjs",
-      "find": "    sendJson(response, result.status ?? (result.ok ? 200 : 400), { ok: result.ok, ...sanitized });",
-      "replace": "    sendJson(response, result.status ?? (result.ok ? 200 : 400), sanitized);",
+      "find": "    sendJson(response, status, { ...sanitized, ok: result.ok, status, contract_version: CONTRACT_VERSION });",
+      "replace": "    sendJson(response, status, { ...sanitized, status, contract_version: CONTRACT_VERSION });",
       "note": "响应体里不带 ok。HTTP 调用方必须能不看状态码就分辨成败——状态码会被代理改写，body 不会。"
     },
     {

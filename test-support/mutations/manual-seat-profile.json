@@ -1,0 +1,55 @@
+{
+  "name": "普通接入的实时保存版本与取消边界",
+  "test": "test/table-wake-bootstrap.test.cjs",
+  "mutations": [
+    {
+      "id": "manual-profile-leaves-device-buttons-disabled",
+      "file": "web/table/table.js",
+      "find": "modelBindingBusy = busy;\n  renderAgentConnection(agentRawView());",
+      "replace": "modelBindingBusy = busy;\n  renderStudioVersions();\n  if (state.view !== null) renderModelConnection(state.view);",
+      "note": "接入结束必须刷新设备控件，不得依赖下一次状态轮询。"
+    },
+    {
+      "id": "manual-profile-reads-page-cache",
+      "file": "web/table/table.js",
+      "find": "savedProfile = await local.readProfile();",
+      "replace": "savedProfile = automatic ? await local.readProfile() : pageProfile;",
+      "note": "没打开工作室或缓存旧版时，普通接入也必须读取当前磁盘版。"
+    },
+    {
+      "id": "manual-profile-late-read-updates-new-owner",
+      "file": "web/table/table.js",
+      "find": "savedProfile = await local.readProfile();\n      if (!isCurrent()) return;",
+      "replace": "savedProfile = await local.readProfile();\n      if (automatic && !isCurrent()) return;",
+      "note": "普通接入取消或换席后的迟到读取不能更新当前保存档案。"
+    },
+    {
+      "id": "manual-profile-skips-default-configuration",
+      "file": "web/table/table.js",
+      "find": "let profileBinding;\n    if (!manualDownload) {",
+      "replace": "let profileBinding;\n    if (!manualDownload && (savedProfile || automatic)) {",
+      "note": "没有档案的普通接入仍配置默认6条/25秒，不沿用旧席位偏好。"
+    },
+    {
+      "id": "revoke-skips-shared-terminal-render",
+      "file": "web/table/table.js",
+      "find": "resumeWakeControls(wakeTicket);\n    setModelBindingBusy(false);\n  }\n});",
+      "replace": "resumeWakeControls(wakeTicket);\n    modelBindingBusy = false;\n  }\n});",
+      "note": "撤销成功、失败和停止等待后都必须同步恢复共享控件。"
+    },
+    {
+      "id": "recovery-skips-shared-terminal-render",
+      "file": "web/table/table.js",
+      "find": "resumeWakeControls(wakeTicket); setModelBindingBusy(false);",
+      "replace": "resumeWakeControls(wakeTicket); modelBindingBusy = false;",
+      "note": "恢复原本席的终态必须刷新设备控件，不能依赖轮询。"
+    },
+    {
+      "id": "device-completion-unlocks-running-seat-entry",
+      "file": "web/table/table.js",
+      "find": "el(\"agent-connect\").disabled = modelBindingBusy;\n      el(\"agent-check\").disabled = modelBindingBusy;",
+      "replace": "el(\"agent-connect\").disabled = false;\n      el(\"agent-check\").disabled = false;",
+      "note": "设备操作结束不能提前解除已启动的自动本席接入围栏。"
+    }
+  ]
+}

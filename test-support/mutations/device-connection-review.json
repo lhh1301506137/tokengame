@@ -1,0 +1,46 @@
+{
+  "name": "设备连接复核修复：控制ID与Unicode回复",
+  "note": "只用假宿主/HTTP；先绿基线再串行变异，验证复核发现的两个具体失败。",
+  "mutations": [
+    {
+      "id": "private-prompt-includes-control-id",
+      "file": "src/host/codex-game-driver.cjs",
+      "find": "prompt: \"TokenGold 私有连接测试。",
+      "replace": "prompt: testId + \"TokenGold 私有连接测试。",
+      "test": "test/codex-game-driver.test.cjs",
+      "note": "测试ID只在本地关联，不能再发给模型。"
+    },
+    {
+      "id": "agent-allows-control-id-in-prose",
+      "file": "src/agent/server.cjs",
+      "find": "[result.test_id, seat.id, grant.id].some((id) => text.includes(id.toLowerCase()))",
+      "replace": "[].some((id) => text.includes(id.toLowerCase()))",
+      "test": "test/device-host-connection.test.cjs",
+      "note": "确定性拒绝已知控制ID，不能单靠提示词或前端。"
+    },
+    {
+      "id": "browser-allows-control-id-in-prose",
+      "file": "web/table/agent-connection.mjs",
+      "find": "knownIds.some((id) => result.text.toLowerCase().includes(id.toLowerCase()))",
+      "replace": "[].some((id) => result.text.toLowerCase().includes(id.toLowerCase()))",
+      "test": "test/agent-connection.test.cjs",
+      "note": "兼容回执进入页面前仍检查已知控制ID。"
+    },
+    {
+      "id": "browser-reverts-to-512-code-units",
+      "file": "web/table/agent-connection.mjs",
+      "find": "result.text.length > AI_TEXT_CODE_UNITS",
+      "replace": "result.text.length > 512",
+      "test": "test/agent-connection.test.cjs",
+      "note": "复杂emoji合法但码元较多，不能误拒已完成的私测。"
+    },
+    {
+      "id": "private-reply-reverts-to-small-http-envelope",
+      "file": "web/table/agent-connection.mjs",
+      "find": "}, epoch, true, AI_TEST_MS, AI_TEST_BODY_BYTES);",
+      "replace": "}, epoch, true, AI_TEST_MS, BODY_BYTES);",
+      "test": "test/agent-connection.test.cjs",
+      "note": "合法4096码元组合字回复加运行信息需要私测专用传输预算。"
+    }
+  ]
+}

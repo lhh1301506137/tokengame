@@ -1,0 +1,86 @@
+{
+  "name": "权威席位AI配置与独立响应截止",
+  "note": "首个底层切片；仅确定性时间与脚本文本。由根线程在共享源码冻结后串行运行。",
+  "mutations": [
+    {
+      "id": "configuration-conflict-ignored",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (input.expectedRevision !== seat.configuration_revision) {",
+      "replace": "if (false) {",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "旧修订或重复提交不能覆写当前配置。"
+    },
+    {
+      "id": "configuration-busy-ignored",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (seat.active_turn !== null) throw new ProbeError(\"seat_ai_configuration_busy\", 409);",
+      "replace": "if (false) throw new ProbeError(\"seat_ai_configuration_busy\", 409);",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "进行中的评估不能混用配置修订。"
+    },
+    {
+      "id": "configuration-resets-hand-count",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "seat.configuration_revision += 1;",
+      "replace": "seat.configuration_revision += 1; seat.ai_published_this_hand = 0;",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "改配置不能刷新本手已公开额度。"
+    },
+    {
+      "id": "configuration-resets-cooldown",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "seat.configuration_revision += 1;",
+      "replace": "seat.configuration_revision += 1; seat.last_evaluation_started_at = null;",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "配置更新不能取消评估启动冷却。"
+    },
+    {
+      "id": "requested-cap-bypasses-room-limit",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": ": Math.min(seat.configuration.maxPublicPerHand, this.limits.aiMaxPublicPerHand);",
+      "replace": ": seat.configuration.maxPublicPerHand;",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "请求12条不构成超过房间上限的授权。"
+    },
+    {
+      "id": "claim-ignores-lowered-configuration",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (seat.configuration !== null && seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) continue;",
+      "replace": "if (false) continue;",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "降低配置后，旧工作项不得被继续领取。"
+    },
+    {
+      "id": "promote-uses-legacy-room-cap",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {\n      seat.pending_context = null;",
+      "replace": "if (seat.ai_published_this_hand >= this.limits.aiMaxPublicPerHand) {\n      seat.pending_context = null;",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "pending促进也必须应用当前席位限额。"
+    },
+    {
+      "id": "deadline-equality-publishes",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "turn.response_deadline_at !== undefined && this.now() >= turn.response_deadline_at",
+      "replace": "turn.response_deadline_at !== undefined && this.now() > turn.response_deadline_at",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "截止相等的毫秒不能公开。"
+    },
+    {
+      "id": "deadline-disables-hard-cutoff",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "turn.response_deadline_at !== undefined && this.now() >= turn.response_deadline_at",
+      "replace": "false",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "同手迟到结果在新配置路径必须丢弃。"
+    },
+    {
+      "id": "configuration-deadline-shrinks-cleanup-lease",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "lease_deadline_at: at + this.evaluationLeaseMs,",
+      "replace": "lease_deadline_at: at + (seat.configuration?.responseTimeoutMs ?? this.evaluationLeaseMs),",
+      "test": "test/seat-ai-configuration.test.cjs",
+      "note": "响应截止与存活清理租约各自独立，25秒不能全局替换120秒。"
+    }
+  ]
+}

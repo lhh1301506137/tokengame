@@ -25,6 +25,9 @@ const { TableWebHost } = require("../src/host/table-web-host.cjs");
 const { MODEL_COMMAND_TOKEN_HEADER } = require("../src/host/table-web-host.cjs");
 const { CONTRACT_VERSION, requestEnvelope } = require("../src/contract/adapter-contract.cjs");
 const { stackedDeck } = require("../src/game/holdem.cjs");
+const { createSeatRunner } = require("../src/agent/seat-runner.cjs");
+const { INTENT_CLAIM_LEASE_MS } = require("../src/authority/seat-ai-store.cjs");
+const { TABLE_LIFECYCLE_V1 } = require("../src/authority/room-store.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const RULES = "table-rules-v1";
@@ -112,6 +115,254 @@ test("带对令牌的模型命令只落在浏览器明确绑定的本席上", as
   assert.equal(result.body.ok, true, JSON.stringify(result.body));
   assert.equal(result.body.result.seats_polled, 1,
     "远端模型客户端必须用同一托管，但只能领取绑定席位，不能扇出到另一真人席位");
+});
+
+test("Agent 连接检查只验证绑定，不领取模型意图或投影身份", async (t) => {
+  const { client, host } = await withHost(t, { modelBindingEnabled: true });
+  const seats = await seatTwo(client);
+  const tracked = host.modelSurface.trackedCount;
+  const binding = [...host.modelBindings.values()][0];
+  const checked = await client.post("/api/model/check", { contract_version: CONTRACT_VERSION },
+    { [MODEL_COMMAND_TOKEN_HEADER]: client.modelToken });
+  assert.equal(checked.status, 200);
+  assert.deepEqual(checked.body, { ok: true, binding: "active" });
+  assert.equal(host.modelSurface.trackedCount, tracked);
+  assert.equal(binding.last_seen_at, null, "鉴权检查不能冒充已运行模型通道");
+  const revoked = await client.post("/api/model/unbind", { session_token: seats.a });
+  assert.equal(revoked.status, 200);
+  const denied = await client.post("/api/model/check", { contract_version: CONTRACT_VERSION },
+    { [MODEL_COMMAND_TOKEN_HEADER]: client.modelToken });
+  assert.equal(denied.status, 403);
+  assert.deepEqual(denied.body, { ok: false, code: "model_command_token_rejected" });
+});
+
+test("真实协调器信封经 Agent runner 完成同手一次脚本公开终态，底牌与 token 不串席", async (t) => {
+  const { client, core, clock, origin } = await withHost(t, { modelBindingEnabled: true });
+  const seats = await seatTwo(client);
+  for (const token of [seats.a, seats.b]) {
+    assert.equal((await client.act(token, "seat.ready", { ready: true })).status, 200);
+  }
+  await core.dispatch("hand.evaluate_start");
+  clock.advance(3500);
+  assert.equal((await core.dispatch("hand.start_if_due")).started, true);
+  let evaluations = 0;
+  const runner = createSeatRunner({ connection: { origin, token: client.modelToken }, driver: {
+    async evaluate(input) {
+      evaluations++;
+      const handSeats = input.modelContext.hand.seats;
+      assert.equal(handSeats.length, 2);
+      assert.equal(handSeats.find((seat) => seat.id === "p1").hole_cards.length, 2);
+      assert.equal(handSeats.find((seat) => seat.id === "p2").hole_cards, null);
+      assert.equal(JSON.stringify(input).includes(client.modelToken), false);
+      return { output: { kind: "public_speech", text: "脚本接线测试，不是真实模型。" } };
+    },
+  } });
+  t.after(() => runner.stop());
+  assert.deepEqual(await runner.tick(), { claimed: 1, resolved: 1 });
+  assert.equal(evaluations, 1);
+  const view = await core.dispatch("view.projection");
+  assert.equal(view.public_timeline.length, 1);
+  assert.equal(view.public_timeline[0].type, "AI_PUBLIC_SPEECH");
+  assert.equal(view.public_timeline[0].payload.text, "脚本接线测试，不是真实模型。");
+  assert.equal(view.public_timeline[0].payload.hand_index, 1);
+  assert.deepEqual(await runner.stop(), { cleanup_ok: true });
+});
+
+async function startTwoSeatHand(t) {
+  const context = await withHost(t, { modelBindingEnabled: true });
+  const { client, core, clock } = context;
+  const seats = await seatTwo(client);
+  for (const token of [seats.a, seats.b]) {
+    assert.equal((await client.act(token, "seat.ready", { ready: true })).status, 200);
+  }
+  await core.dispatch("hand.evaluate_start");
+  clock.advance(TABLE_LIFECYCLE_V1.readyCountdownMs);
+  assert.equal((await core.dispatch("hand.start_if_due")).started, true);
+  return { ...context, seats };
+}
+
+function observedRunner(t, { origin, client }, beforeStart = async () => {}) {
+  const calls = [];
+  const refusals = [];
+  const contexts = [];
+  const fatals = [];
+  const runner = createSeatRunner({ connection: { origin, token: client.modelToken },
+    onFatal: (code) => fatals.push(code),
+    driver: { async evaluate({ modelContext }) {
+      contexts.push(modelContext);
+      return { output: { kind: "public_speech", text: "新授权工作的脚本回应。" } };
+    } },
+    fetchImpl: async (url, options) => {
+      const request = JSON.parse(options.body);
+      calls.push(request);
+      if (request.command === "ai.start") await beforeStart(request);
+      const reply = await fetch(url, options);
+      if (!reply.ok) {
+        const body = await reply.clone().json();
+        refusals.push({ command: request.command, status: reply.status, code: body.code });
+      }
+      return reply;
+    },
+  });
+  t.after(() => runner.stop());
+  return { runner, calls, refusals, contexts, fatals };
+}
+
+test("真实核心 OFF→ON 后同一个 runner 只为新公开事件评估，不补跑关闭期间事件", async (t) => {
+  const context = await startTwoSeatHand(t);
+  const { client, seats, core, surface } = context;
+  let switchedOff = false;
+  const f = observedRunner(t, context, async () => {
+    if (switchedOff) return;
+    switchedOff = true;
+    assert.equal((await client.act(seats.a, "ai.set_mode", { mode: "OFF" })).status, 200);
+  });
+  assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 0 });
+  assert.deepEqual(f.refusals, [{ command: "ai.start", status: 409, code: "seat_ai_off" }]);
+  assert.deepEqual(f.calls.map(({ command }) => command), ["ai.take_intents", "ai.start"]);
+  assert.equal(f.contexts.length, 0);
+  assert.equal(surface.orchestrator.ai.events.filter((event) => event.type === "SEAT_AI_EVALUATION_STARTED").length, 0);
+  assert.equal((await client.act(seats.b, "chat.say", {
+    text: "关闭期间的旧消息", idempotency_key: "runner-off-speech",
+  })).status, 200);
+  assert.deepEqual(await f.runner.tick(), { claimed: 0, resolved: 0 });
+  assert.equal((await client.act(seats.a, "ai.set_mode", { mode: "ON" })).status, 200);
+  assert.deepEqual(await f.runner.tick(), { claimed: 0, resolved: 0 });
+  assert.equal((await client.act(seats.b, "chat.say", {
+    text: "重新开启后的新消息", idempotency_key: "runner-on-speech",
+  })).status, 200);
+  assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 1 });
+  assert.deepEqual(f.fatals, []);
+  assert.equal(f.runner.status().state, "ready");
+  assert.equal(f.contexts.length, 1);
+  assert.equal(f.contexts[0].source_event.source_event_type, "PLAYER_PUBLIC_SPEECH");
+  assert.equal(f.contexts[0].source_event.payload.text, "重新开启后的新消息");
+  const view = await core.dispatch("view.projection");
+  assert.equal(view.public_timeline.length, 3);
+  assert.deepEqual(view.public_timeline.map(({ type }) => type),
+    ["PLAYER_PUBLIC_SPEECH", "PLAYER_PUBLIC_SPEECH", "AI_PUBLIC_SPEECH"]);
+  assert.equal(view.public_timeline[2].payload.source_event_id, f.contexts[0].source_event.source_event_id);
+  assert.equal(surface.orchestrator.ai.events.filter((event) => event.type === "SEAT_AI_EVALUATION_STARTED").length, 1);
+  assert.equal(f.calls.filter(({ command }) => command === "ai.start").length, 2);
+  assert.equal(f.calls.filter(({ command }) => command === "ai.resolve").length, 1);
+  assert.deepEqual(await f.runner.stop(), { cleanup_ok: true });
+});
+
+test("真实核心跨手丢弃已领取意图，runner 等新手领取后才评估", async (t) => {
+  const context = await startTwoSeatHand(t);
+  const { client, seats, core, clock } = context;
+  let advanced = false;
+  const f = observedRunner(t, context, async () => {
+    if (advanced) return;
+    advanced = true;
+    const first = await client.post("/api/view", { session_token: seats.a });
+    assert.equal(first.status, 200);
+    const actor = first.body.view.hand.actor_seat_id === seats.created.seat_id ? seats.a : seats.b;
+    const view = (await client.post("/api/view", { session_token: actor })).body.view;
+    assert.equal((await client.act(actor, "hand.act", { action: "fold",
+      hand_id: view.action_panel.hand_id, expected_revision: view.action_panel.expected_revision,
+      idempotency_key: "runner-race-fold",
+    })).status, 200);
+    assert.equal((await core.dispatch("view.projection")).hand.status, "complete");
+    clock.advance(TABLE_LIFECYCLE_V1.interHandDisplayMs);
+    const next = await core.dispatch("hand.start_if_due");
+    assert.equal(next.started, true);
+    assert.equal(next.hand_index, 2);
+  });
+  assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 0 });
+  assert.deepEqual(f.refusals, [{ command: "ai.start", status: 404, code: "intent_not_found" }]);
+  assert.equal(f.contexts.length, 0);
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 1 });
+  assert.deepEqual(f.fatals, []);
+  assert.equal(f.contexts.length, 1);
+  assert.equal(f.contexts[0].source_event.hand_index, 2);
+  const starts = f.calls.filter(({ command }) => command === "ai.start");
+  assert.equal(starts.length, 2);
+  assert.notEqual(starts[0].params.intent_id, starts[1].params.intent_id);
+  const view = await core.dispatch("view.projection");
+  assert.equal(view.public_timeline.length, 1);
+  assert.equal(view.public_timeline[0].type, "AI_PUBLIC_SPEECH");
+  assert.equal(view.public_timeline[0].payload.hand_index, 2);
+  assert.deepEqual(await f.runner.stop(), { cleanup_ok: true });
+});
+
+test("真实核心 claim 过期后拒绝旧授权，同 ID 必须重新领取才能恢复", async (t) => {
+  const context = await startTwoSeatHand(t);
+  const { clock, surface, core } = context;
+  let released = false;
+  const f = observedRunner(t, context, async () => {
+    if (released) return;
+    released = true;
+    clock.advance(INTENT_CLAIM_LEASE_MS);
+    // 执行 DueWork 使用的同一权威到期方法；不改写 claim 或伪造响应。
+    assert.equal(surface.orchestrator.releaseExpiredIntentClaims().length, 1);
+  });
+  assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 0 });
+  assert.deepEqual(f.refusals, [{ command: "ai.start", status: 409, code: "intent_claim_superseded" }]);
+  assert.equal(f.contexts.length, 0);
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 1 });
+  assert.deepEqual(f.calls.map(({ command }) => command),
+    ["ai.take_intents", "ai.start", "ai.take_intents", "ai.start", "ai.resolve"]);
+  assert.equal(f.calls[1].params.intent_id, f.calls[3].params.intent_id);
+  assert.deepEqual(f.fatals, []);
+  assert.equal(f.contexts.length, 1);
+  assert.equal(surface.orchestrator.ai.events.filter((event) => event.type === "SEAT_AI_EVALUATION_STARTED").length, 1);
+  assert.equal((await core.dispatch("view.projection")).public_timeline.length, 1);
+  assert.deepEqual(await f.runner.stop(), { cleanup_ok: true });
+});
+
+test("真实核心已启动后绑定撤销返回403，runner 保留未知回合且不调用模型或重发", async (t) => {
+  const context = await startTwoSeatHand(t);
+  const { host, client, seats, surface } = context;
+  const original = host.coreRequest.bind(host);
+  let revokeCount = 0;
+  host.coreRequest = async (command, params, operation) => {
+    const result = await original(command, params, operation);
+    if (command === "ai.start" && result.ok) {
+      revokeCount += 1;
+      assert.equal((await client.post("/api/model/unbind", { session_token: seats.a })).status, 200);
+    }
+    return result;
+  };
+  const f = observedRunner(t, context);
+  assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 0 });
+  assert.equal(revokeCount, 1);
+  assert.deepEqual(f.refusals, [{ command: "ai.start", status: 403, code: "model_binding_changed" }]);
+  assert.equal(surface.orchestrator.ai.events.filter((event) => event.type === "SEAT_AI_EVALUATION_STARTED").length, 1);
+  assert.equal(f.contexts.length, 0);
+  assert.equal(f.fatals.length, 1);
+  assert.equal(f.runner.status().state, "failed");
+  assert.deepEqual(await f.runner.stop(), { cleanup_ok: false });
+  await f.runner.tick();
+  await f.runner.start();
+  assert.deepEqual(f.calls.map(({ command }) => command), ["ai.take_intents", "ai.start"]);
+});
+
+test("Agent 检查沿用身份与版本门禁，拒绝额外字段", async (t) => {
+  const { client } = await withHost(t, { modelBindingEnabled: true });
+  const seats = await seatTwo(client);
+  for (const token of [null, "wrong", seats.a]) {
+    const result = await client.post("/api/model/check", { command: "ai.take_intents" },
+      token === null ? {} : { [MODEL_COMMAND_TOKEN_HEADER]: token });
+    assert.equal(result.status, 403);
+    assert.deepEqual(result.body, { ok: false, code: "model_command_token_rejected" });
+  }
+  for (const [body, code] of [
+    [{}, "contract_version_missing"],
+    [{ contract_version: CONTRACT_VERSION + 1 }, "contract_version_mismatch"],
+    [{ contract_version: CONTRACT_VERSION, command: "ai.take_intents" }, "invalid_field"],
+    [{ contract_version: CONTRACT_VERSION, seat_id: "other" }, "invalid_field"],
+  ]) {
+    const result = await client.post("/api/model/check", body, { [MODEL_COMMAND_TOKEN_HEADER]: client.modelToken });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.code, code);
+  }
+  const { client: off } = await withHost(t);
+  const disabled = await off.post("/api/model/check", { contract_version: CONTRACT_VERSION });
+  assert.equal(disabled.status, 503);
+  assert.equal(disabled.body.code, "model_command_route_disabled");
 });
 
 test("没带令牌、带错令牌都拒，且不透露命令是否存在", async (t) => {

@@ -1,0 +1,59 @@
+{
+  "name": "受管程序包与Agent工厂接合",
+  "test": "test/managed-codex-client.test.cjs",
+  "note": "仅文件夹具与假管道；不执行变异原生程序，不启动Codex。",
+  "mutations": [
+    {
+      "id": "package-ignores-image-bytes",
+      "file": "src/host/managed-host-package.cjs",
+      "test": "test/managed-host-package.test.cjs",
+      "find": "digest(readRegular(executable, 32 * 1024 * 1024)) !== value.binary_sha256",
+      "replace": "false",
+      "note": "包中程序被改或摘要错误，不能只相信清单。"
+    },
+    {
+      "id": "package-ignores-current-source",
+      "file": "src/host/managed-host-package.cjs",
+      "test": "test/managed-host-package.test.cjs",
+      "find": "digest(readRegular(SOURCE, 1024 * 1024)) !== value.source_sha256",
+      "replace": "false",
+      "note": "同时改快照及摘要也不能伪装为当前仓库源码。"
+    },
+    {
+      "id": "spawn-trusts-old-package-check",
+      "file": "src/host/managed-codex-client.cjs",
+      "find": "const current = checkedPackage(packageDirectory);",
+      "replace": "const current = installed;",
+      "note": "客户端构造后程序改变，必须在spawn前再次发现。"
+    },
+    {
+      "id": "host-inherits-agent-variables",
+      "file": "src/host/managed-codex-client.cjs",
+      "find": "filter(([k]) => !k.toUpperCase().startsWith(\"TOKENGAME_\"))",
+      "replace": "filter(() => true)",
+      "note": "本机Agent配置变量不能直接传给模型宿主。"
+    },
+    {
+      "id": "receipt-cap-ignored",
+      "file": "src/host/managed-codex-client.cjs",
+      "find": "fs.readdirSync(runRoot).length >= 128",
+      "replace": "false",
+      "note": "满额必须拒收，不能继续无限创建回执目录。"
+    },
+    {
+      "id": "receipt-directory-reused",
+      "file": "src/host/managed-codex-client.cjs",
+      "find": "`run-${randomUUID()}`",
+      "replace": "\"run-fixed\"",
+      "note": "重连必须分配独占新目录，不因碰撞阻塞原任务恢复。"
+    },
+    {
+      "id": "carrier-environment-not-snapshotted",
+      "file": "src/run-agent.cjs",
+      "find": "env: { ...environment },",
+      "replace": "env: environment,",
+      "note": "宿主环境对象原型不同不应误拒绝合法配置；进入工厂前取字符串快照。"
+    }
+  ],
+  "excluded": []
+}

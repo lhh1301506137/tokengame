@@ -1,0 +1,71 @@
+{
+  "name": "按授权隔离原始游戏任务历史",
+  "note": "仅供主线程在实现冻结后串行运行；真实临时磁盘及真实 driver 配假 App Server，无真实模型。",
+  "mutations": [
+    {
+      "id": "scope-ignores-model-capability",
+      "file": "src/agent/device-state.cjs",
+      "find": "        \"tokengold-seat-game-task-v1\", origin, token,",
+      "replace": "        \"tokengold-seat-game-task-v1\", origin,",
+      "test": "test/seat-game-task-isolation.test.cjs",
+      "note": "同 Origin 的两个本席授权不能恢复相同原始私密历史。"
+    },
+    {
+      "id": "scope-ignores-verified-origin",
+      "file": "src/agent/device-state.cjs",
+      "find": "        \"tokengold-seat-game-task-v1\", origin, token,",
+      "replace": "        \"tokengold-seat-game-task-v1\", token,",
+      "test": "test/seat-game-task-isolation.test.cjs",
+      "note": "相同能力值在不同 Origin 必须使用独立任务。"
+    },
+    {
+      "id": "other-scopes-ignore-unknown-outcomes",
+      "file": "src/agent/device-state.cjs",
+      "find": "entry.scope !== scope && entry.task.state !== \"owned\"",
+      "replace": "false",
+      "test": "test/seat-game-task-isolation.test.cjs",
+      "note": "未知创建或清理不能通过换授权、恢复已有其他任务或改走旧私测存储绕过。"
+    },
+    {
+      "id": "unresolved-legacy-task-ignored",
+      "file": "src/agent/device-state.cjs",
+      "find": "      if (legacy && legacy.state !== \"owned\") throw new Error(\"unresolved legacy task\");",
+      "replace": "      void legacy;",
+      "test": "test/seat-game-task-isolation.test.cjs",
+      "note": "旧存储中的 creating/cleanup_unconfirmed 仍阻断席位分配。"
+    },
+    {
+      "id": "agent-reuses-unscoped-store",
+      "file": "src/agent/server.cjs",
+      "find": "            taskStore: this.device.seatGameTaskStore(connection),",
+      "replace": "            taskStore: { load: () => this.device.readGameTask(), save: (value) => this.device.saveGameTask(value) },",
+      "test": "test/local-agent.test.cjs",
+      "note": "实际 Agent 激活必须使用已验证绑定的存储，不能只实现一个未调用的隔离 API。"
+    },
+    {
+      "id": "registry-validation-skipped",
+      "file": "src/agent/device-state.cjs",
+      "find": "    return validateSeatGameTasks(JSON.parse(raw));",
+      "replace": "    return JSON.parse(raw);",
+      "test": "test/seat-game-task-isolation.test.cjs",
+      "note": "未知 schema、额外字段、非法摘要、重复项和坏任务状态均不能当有效存储。"
+    },
+    {
+      "id": "registry-limit-weakens-other-private-files",
+      "file": "src/agent/device-state.cjs",
+      "find": "const PRIVATE_FILE_BYTES = 16 * 1024;",
+      "replace": "const PRIVATE_FILE_BYTES = 512 * 1024;",
+      "test": "test/seat-game-task-isolation.test.cjs",
+      "note": "扩容只能用于 registry，16 KiB 以上但 JSON 合法的旧任务和设备文件必须拒绝。"
+    },
+    {
+      "id": "cleanup-after-owned-write-loses-known-runtime",
+      "file": "src/agent/device-state.cjs",
+      "find": "            ? { ...value, runtime: entry.task.runtime } : value;",
+      "replace": "            ? value : value;",
+      "test": "test/seat-game-task-isolation.test.cjs",
+      "note": "owned 已持久但 driver 尚未安装 runtime 时截止，cleanup:false 仍须落下保留已知 ID 的围栏。"
+    }
+  ],
+  "excluded": []
+}

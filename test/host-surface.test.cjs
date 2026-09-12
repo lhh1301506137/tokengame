@@ -86,7 +86,7 @@ test("宿主面：一次完整游玩所需的命令一条都不缺", () => {
     "seat.connect", "seat.disconnect", "seat.ready", "seat.leave", "seat.sit_out_after_hand",
     "hand.act", "hand.reveal",
     "chat.say",
-    "ai.take_intents", "ai.start", "ai.resolve", "ai.set_mode", "ai.hide_local",
+    "ai.take_intents", "ai.start", "ai.resolve", "ai.configure", "ai.set_mode", "ai.hide_local",
     "view.projection", "view.timeline", "view.hand", "view.seat",
   ];
   for (const command of required) {

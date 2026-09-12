@@ -206,21 +206,21 @@ Plan Tree 里 `TG-EU-HOST-ADAPTER-CONTRACT` 的节点名本来就是单数。这
 任何 `if` / `switch` / 三元 / 等值比较以宿主名字为条件都不许出现，连「先把比较结果存进变量再
 分支」也不行。源码断言的射程比原来大：整个 `src/` 都查，不只查合同文件。
 
-## 本轮实现到哪一步
+## 当前实现边界（2026-09-07 校正）
+
+下列旧断言/变异数量属于各自历史批次，不是当前全库测试统计。
 
 | 部分 | 状态 |
 | --- | --- |
 | 共享底座 | 已实现，46 条单元断言，34 条变异全杀 |
 | 一致性套件 + 模拟器 | 已实现，40 条断言，14 项故意破坏逐个验证可被抓住 |
 | SeatModelAdapter（`seat_model` 剖面） | **参考实现**，`src/host/seat-model-adapter.cjs`，过一致性套件，14 条变异全杀。**没有接进任何运行路径**——见下一节 |
-| HostCommandAdapter（`host_command` 剖面） | **只有协议与一致性套件，没有独立实现** |
+| HostCommandAdapter（`host_command` 剖面） | **参考实现**，`src/host/host-command-adapter.cjs` 已存在，未迁入产品路径 |
 | 请求信封 | 已接进真实路径：`command-server` 校验 `contract_version`（缺失与不匹配都拒），四个客户端都经 `requestEnvelope` 发出 |
 
-`host_command` 剖面为什么没做：现有的 `src/host/table-web-host.cjs` 是浏览器宿主的协调器，
-它同时承担 UI 与 HTTP 服务。拆成一个独立的 HostCommandAdapter 会动到已闭合的单栈牌桌，
-而是否拆分仍待裁决。不在本轮擅自重构。
+现有 `TableWebHost` 仍直接持有 core、custody 和 ModelCommandSurface；没有因增加 Agent driver 而迁移到两份参考适配器上。
 
-`SeatModelAdapter` 是「这份协议可实现」的唯一证据，而不是「这份协议在跑」的证据。
+两个参考适配器是「这份协议可实现」的证据，而不是「产品已通过它们运行」的证据。
 模拟器过了只说明套件自洽——一份只有模拟器实现的协议，整个就是本轮反复撞到的那种东西。
 
 ## 模型命令网关 ≠ 模型推理运行时
@@ -232,22 +232,22 @@ Plan Tree 里 `TG-EU-HOST-ADAPTER-CONTRACT` 的节点名本来就是单数。这
 | --- | --- | --- |
 | 方法 | `call(command, params)` | `evaluate({seat_id, turn_id, context})` |
 | 方向 | **模型 → 权威**：模型发 `ai.take_intents` / `ai.start` / `ai.resolve` / `view.projection` | **权威 → 模型**：协调器问「你这一席现在说什么」 |
-| 实现 | `src/host/seat-model-adapter.cjs`（薄层）、`src/host/model-command-surface.cjs`（下层） | 唯一实现是 `test-support/scripted-model-adapter.cjs` |
-| 接入状态 | **参考实现，未接线。** `plugins/tokengame/mcp/server.cjs` 直接构造 `ModelCommandSurface`，一次都没有构造 `SeatModelAdapter` | **接口已接线，实现是模拟的。** `table-web-host.cjs` 的 `driveOnce` 真的调 `evaluate`；被调的那个自报 `simulated: true`（硬编码，不可覆盖） |
+| 实现 | `src/host/seat-model-adapter.cjs`（参考薄层）、`src/host/model-command-surface.cjs`（产品命令面） | 原脚本运行时 `test-support/scripted-model-adapter.cjs`；另有 `src/host/codex-game-driver.cjs` 候选，其 evaluate 接收 `modelContext/aiProfile/timeoutMs/signal` |
+| 接入状态 | **参考实现，未接线。** 协调器构造 `ModelCommandSurface`，MCP 经 HTTP 访问，不自持第二份托管 | 原 driveOnce 接口保留，脚本实现仍硬编码 simulated:true。新 driver 经本机 Agent 显式 opt-in，由 runner 驱动；默认不启用 |
 
 两侧都不构成实机能力的证据：
 
 - 网关侧：过一致性套件是真的，在产品里跑着是假的。
-- 运行时侧：接线是真的，接的那一端是模拟器。
+- 运行时侧：脚本牌桌仍是模拟器；真实 App Server 候选已有一次独立私有诊断终态，但不证明 Agent 真实牌局、公开气泡、工具隔离或双真人通过。
 
 这两条由 `test/adapter-integration-truth.test.cjs` 钉着，方向是双向的：
 `SeatModelAdapter` 真接进运行路径的那一天，那个文件会红，而那时该做的是把断言改成正向
 **并同时**把这里的「参考实现」改掉。接线与说法必须一起动——只改一样正是这份文档
 之前写着「已实现真实适配器」的由来。
 
-## 真实 Gate 5 实机清单（未执行）
+## 真实 Gate 5 原始实机清单（历史模板）
 
-**以下每一步都没有跑过。** 本环境是终端内的 Claude Code，没有桌面宿主界面，跑不了实机门禁。
+以下是早期 Claude Code 写作时尚未执行的清单，不是当前全部宿主能力状态。后续 Codex 原生证据与各自局限以 Plan Tree、宿主探针记录为准；App Server 私有诊断不自动关闭 Gate 5。
 清单本身是可执行的，逐步写明**是否需要用户点击**——因为「无需点击」正是被测的那个能力，
 清单里任何一步偷偷依赖点击都会让门禁失去意义。
 

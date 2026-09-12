@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="system" data-font-size="medium">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TokenGame · 临时私人牌桌</title>
+<title>TokenGold · 德州扑克私人牌桌</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/table.css">
 </head>
@@ -15,38 +15,51 @@
   核心席位凭据留在协调器。浏览器保存真人会话令牌；本人授权下载的 AI 令牌只临时交付文件。
 -->
 
-<a class="skip-link" href="#table-main">跳到牌桌主区</a>
+<a class="skip-link" href="#workspace-content">跳到当前工作区</a>
 
 <div class="app-shell" id="workspace-shell" data-workspace="setup">
-<aside class="workspace-nav" aria-label="TokenGame 工作区">
-  <div class="brand" aria-label="TokenGame">
+<aside class="workspace-nav" aria-label="TokenGold 平台导航">
+  <div class="brand" aria-label="TokenGold">
     <span class="brand-mark" aria-hidden="true">TG</span>
     <span class="brand-copy">
-      <small>AI TABLE TALK</small>
-      <strong>TokenGame</strong>
+      <small>AI GAME PLATFORM</small>
+      <strong>TokenGold</strong>
     </span>
   </div>
-  <nav class="workspace-links" aria-label="工作面导航">
-    <p class="nav-label">工作区</p>
-    <button type="button" class="workspace-link" id="nav-game" aria-controls="table-main" disabled>
-      <span aria-hidden="true">♧</span> 私人牌桌
-    </button>
-    <button type="button" class="workspace-link" id="nav-settings" aria-controls="entry-view config-main" aria-current="page">
-      <span aria-hidden="true">⚙</span> 配置中心
-    </button>
+  <nav class="workspace-links" aria-label="平台工作面导航">
+    <section class="nav-group" aria-labelledby="nav-games-label">
+      <p class="nav-label" id="nav-games-label">游戏</p>
+      <p class="nav-parent"><span aria-hidden="true">♧</span> 德州扑克</p>
+      <button type="button" class="workspace-link nav-child" id="nav-game"
+              aria-controls="entry-view table-main" aria-current="page">
+        <span aria-hidden="true">↳</span> 私人牌桌
+      </button>
+    </section>
+    <section class="nav-group" aria-labelledby="nav-ai-label">
+      <p class="nav-label" id="nav-ai-label">AI</p>
+      <button type="button" class="workspace-link" id="nav-studio" aria-controls="ai-studio-main">
+        <span aria-hidden="true">✦</span> AI 工作室
+      </button>
+    </section>
+    <section class="nav-group" aria-labelledby="nav-system-label">
+      <p class="nav-label" id="nav-system-label">系统</p>
+      <button type="button" class="workspace-link" id="nav-settings" aria-controls="config-main">
+        <span aria-hidden="true">⚙</span> 设置
+      </button>
+    </section>
   </nav>
   <p class="workspace-note">2–4 人私人房<br>测试筹码 · 没有真钱</p>
 </aside>
-<div class="workspace-content">
+<div class="workspace-content" id="workspace-content" tabindex="-1">
 <header class="topbar">
-  <p class="workspace-title" id="workspace-title">配置中心</p>
+  <p class="workspace-title" id="workspace-title">德州扑克 · 私人牌桌</p>
   <div class="topbar-context">
     <p class="topbar-note" id="stack-note">私人房 · 测试筹码 · 真人决策</p>
     <output class="conn" id="conn-state" aria-live="polite">未连接</output>
   </div>
 </header>
 
-<!-- 入口。建房与加入是同一屏的两条路，不做多步向导：MVP 的入口越短越好复核。 -->
+<!-- 私人牌桌入口。建房与加入属于游戏，不属于设置；未落座时同一导航项仍可进入。 -->
 <main class="entry" id="entry-view" data-surface="setup" aria-labelledby="setup-title">
   <header class="entry-intro">
     <p class="eyebrow">PRIVATE TABLE / 2–4 PLAYERS</p>
@@ -142,9 +155,9 @@
       <span class="label">房间</span>
       <span class="value" id="room-id">—</span>
     </div>
-    <div class="roombar-item" id="invite-wrap">
+    <div class="roombar-item" id="invite-wrap" hidden>
       <span class="label">邀请码</span>
-      <code class="value invite" id="invite-code">—</code>
+      <code class="value invite" id="invite-code"></code>
       <button type="button" class="ghost tiny" id="copy-invite">复制</button>
     </div>
     <div class="roombar-item">
@@ -226,32 +239,214 @@
   </div>
 </main>
 
-<!-- 配置仅切换工作面：此处拥有唯一一份现有连接控件，不克隆表单，不解除席位。 -->
-<main class="config-center" id="config-main" data-surface="settings" aria-labelledby="config-title" hidden>
-  <header class="config-heading">
-    <p class="eyebrow">YOUR WORKSPACE</p>
-    <h1 id="config-title">配置中心</h1>
-    <p>你的席位与连接保持不变。牌局仍在继续，配置完成后从左侧返回私人牌桌。</p>
+<!-- 私有档案仅在本页编辑，持久保存由已批准 Agent 负责；保存与本席采用是两种事实。 -->
+<main class="studio-center" id="ai-studio-main" data-surface="studio" aria-labelledby="studio-title" hidden>
+  <header class="surface-heading">
+    <p class="eyebrow">AI STUDIO</p>
+    <h1 id="studio-title">AI 工作室</h1>
+    <p>编辑全局身份与德扑偏好，由已批准的本机 Agent 保存。保存不改变当前本席快照；下次本人重新连接才采用。</p>
   </header>
-  <section class="config-card" aria-label="本人 AI 连接与诊断">
 
-  <details class="model-connection" id="model-connection-panel">
-    <summary><span>本人 AI 与通知设置</span><output id="model-connection-state" aria-live="polite">未绑定</output></summary>
+  <div class="studio-grid">
+    <section class="config-card" aria-labelledby="profile-title">
+      <div class="section-heading-row">
+        <div>
+          <p class="eyebrow">MY AI</p>
+          <h2 id="profile-title">基础档案</h2>
+        </div>
+        <span class="status-chip" data-state="local">本机私有档案</span>
+      </div>
+      <form id="ai-profile-form">
+        <div class="studio-profile-actions">
+          <button type="button" class="ghost" id="ai-profile-read">读取本机档案</button>
+          <button type="button" class="ghost" id="ai-profile-import">导入旧草稿</button>
+        </div>
+        <p class="hint">先读取以确认版本；读取成功会替换编辑区。导入只改编辑区，不自动保存或删除旧草稿。新档案不写入浏览器长期存储。</p>
+        <p id="ai-saved-version" class="local-status" aria-live="polite">尚未读取本机档案</p>
+        <p id="ai-adopted-version" class="local-status" aria-live="polite">本席采用版本：尚未确认</p>
+        <div class="settings-fields profile-fields">
+          <label for="ai-profile-name">全局昵称（1–40 字素）
+            <input id="ai-profile-name" type="text" autocomplete="off" value="我的 AI">
+          </label>
+          <label for="ai-profile-avatar">头像文字
+            <input id="ai-profile-avatar" type="text" autocomplete="off" value="AI"
+                   aria-describedby="ai-profile-avatar-help">
+          </label>
+          <p class="hint field-help" id="ai-profile-avatar-help">首版使用 1–4 个字素的文字头像，可使用组合表情，不上传图片。</p>
+          <label class="full-field" for="ai-profile-persona">简介 / 人格
+            <textarea id="ai-profile-persona" rows="4"
+                      placeholder="例如：冷静、直接，偶尔用一句短促的垃圾话回应对手。"></textarea>
+          </label>
+        </div>
+
+        <fieldset class="behavior-settings studio-inheritance">
+          <legend>德扑身份覆盖</legend>
+          <p class="hint">勾选表示继承全局身份；取消后使用独立值。人格留空表示清空，不是继承。</p>
+          <label><input type="checkbox" id="ai-inherit-name" checked> 昵称继承全局</label>
+          <label for="ai-holdem-name">德扑昵称<input id="ai-holdem-name" type="text" autocomplete="off" disabled></label>
+          <label><input type="checkbox" id="ai-inherit-avatar" checked> 头像继承全局</label>
+          <label for="ai-holdem-avatar">德扑头像<input id="ai-holdem-avatar" type="text" autocomplete="off" disabled></label>
+          <label><input type="checkbox" id="ai-inherit-persona" checked> 人格继承全局</label>
+          <label for="ai-holdem-persona">德扑人格<textarea id="ai-holdem-persona" rows="3" disabled></textarea></label>
+        </fieldset>
+
+        <fieldset class="behavior-settings">
+          <legend>德扑行为</legend>
+          <div class="segmented-control" role="radiogroup" aria-label="AI 行为模式">
+            <label><input type="radio" name="ai-behavior-mode" id="ai-behavior-default" value="default" checked> 默认</label>
+            <label><input type="radio" name="ai-behavior-mode" id="ai-behavior-custom" value="custom"> 自定义</label>
+          </div>
+          <p class="hint">默认档为每手最多 6 条成功公开发言、单次最多等待 25 秒；AI 仍可选择沉默。</p>
+          <div class="settings-fields behavior-fields" id="ai-custom-fields">
+            <label for="ai-max-speeches">每手最多公开发言
+              <input id="ai-max-speeches" type="number" min="1" max="12" step="1" value="6" disabled>
+            </label>
+            <label for="ai-max-wait">单次响应等待上限（秒）
+              <input id="ai-max-wait" type="number" min="1" max="25" step="0.001" value="25" disabled>
+            </label>
+          </div>
+        </fieldset>
+        <button type="submit" class="primary" id="ai-profile-save" disabled>保存本机档案</button>
+        <div class="studio-profile-actions">
+          <label for="ai-restore-revision">恢复旧版（复制为新版本）
+            <input id="ai-restore-revision" type="number" min="1" max="64" step="1" value="1">
+          </label>
+          <button type="button" class="ghost" id="ai-profile-restore" disabled>恢复所选旧版</button>
+        </div>
+        <p class="local-status" id="ai-studio-status" role="status" aria-live="polite">请先在设置中批准 Agent，再显式读取。没有自动保存或模型调用。</p>
+        <p class="hint">人格最多 500 字素，可换行。档案是个人数据，请勿填写凭据或秘密；德扑身份和限额会交给权威，人格只用于本机授权模型。</p>
+      </form>
+    </section>
+
+    <section class="config-card studio-roadmap" aria-labelledby="studio-roadmap-title">
+      <div class="section-heading-row">
+        <div>
+          <p class="eyebrow">ROADMAP</p>
+          <h2 id="studio-roadmap-title">能力与成长</h2>
+        </div>
+        <span class="status-chip">未开放</span>
+      </div>
+      <article class="unavailable-module" aria-disabled="true">
+        <strong>Skills 与概率工具</strong>
+        <p>未来支持全局或按游戏启用的能力模块。当前没有安装、市场或侧载入口。</p>
+        <span>未开放</span>
+      </article>
+      <article class="unavailable-module" aria-disabled="true">
+        <strong>记忆与复盘</strong>
+        <p>未来用于牌局复盘和用户主动保存的学习材料。当前不会创建记忆或训练模型。</p>
+        <span>未开放</span>
+      </article>
+    </section>
+  </div>
+</main>
+
+<!-- 设置仅切换工作面：此处拥有唯一一份现有连接控件，不克隆表单，不解除席位。 -->
+<main class="config-center" id="config-main" data-surface="settings" aria-labelledby="config-title" hidden>
+  <header class="surface-heading">
+    <p class="eyebrow">SYSTEM SETTINGS</p>
+    <h1 id="config-title">设置</h1>
+    <p>外观与连接工具集中在这里。切换页面不会离桌；牌局、AI 授权和轮询仍保持原状态。</p>
+  </header>
+
+  <div class="settings-grid">
+  <section class="config-card" aria-labelledby="appearance-title">
+    <div class="section-heading-row">
+      <div>
+        <p class="eyebrow">APPEARANCE</p>
+        <h2 id="appearance-title">外观</h2>
+      </div>
+      <span class="status-chip" data-state="ready">即时生效</span>
+    </div>
+    <div class="settings-fields">
+      <label for="appearance-theme">颜色模式
+        <select id="appearance-theme">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
+      <label for="appearance-font-size">字体大小
+        <select id="appearance-font-size">
+          <option value="small">较小</option>
+          <option value="medium" selected>标准</option>
+          <option value="large">较大</option>
+        </select>
+      </label>
+    </div>
+    <p class="local-status" id="appearance-status" role="status" aria-live="polite">跟随系统 · 标准字体。本机保存，不包含任何牌桌凭据。</p>
+  </section>
+
+  <section class="config-card connection-section" aria-labelledby="connection-title">
+    <div class="section-heading-row">
+      <div>
+        <p class="eyebrow">CONNECTIONS & DEVICES</p>
+        <h2 id="connection-title">连接与设备</h2>
+      </div>
+      <span class="status-chip" id="agent-status-chip">未检查</span>
+    </div>
+    <p class="hint connection-honesty">未建房也可连接我的 Codex 并测试 AI 响应。连接检查不调用模型；真实 AI 测试会消耗一次宿主额度，仅本人设置可见，不等于实战验收。</p>
+    <section class="agent-wizard" id="agent-wizard" aria-label="本机助手连接向导" aria-busy="false">
+      <div class="agent-progress-row">
+        <label for="agent-progress">设备连接准备 <span id="agent-progress-label">0 / 4</span></label>
+        <progress id="agent-progress" max="4" value="0">0 / 4</progress>
+      </div>
+      <ol class="agent-steps">
+        <li id="agent-step-local" data-state="pending"><span aria-hidden="true">1</span><div>本机助手<small>等待检查</small></div></li>
+        <li id="agent-step-origin" data-state="pending"><span aria-hidden="true">2</span><div>允许这个网页连接<small>首次需要本机确认</small></div></li>
+        <li id="agent-step-driver" data-state="pending"><span aria-hidden="true">3</span><div>连接设备 Codex<small>等待设备连接</small></div></li>
+        <li id="agent-step-ai" data-state="pending"><span aria-hidden="true">4</span><div>设备 AI 私测<small>等待测试</small></div></li>
+      </ol>
+      <p id="agent-seat-status" class="hint" role="status">本席状态（不计入设备进度）：尚未接入本席。</p>
+      <p id="agent-feedback" class="hint" role="status" aria-live="polite">点击检查连接，确认本机助手是否可达。此检查不会调用模型。</p>
+      <p id="agent-error" class="global-error" role="alert" hidden></p>
+      <div class="agent-actions">
+        <button type="button" class="primary" id="agent-connect">连接我的 Codex</button>
+        <button type="button" class="ghost" id="agent-check">检查连接</button>
+        <button type="button" class="ghost" id="agent-test-ai" disabled>测试 AI 响应</button>
+        <button type="button" class="ghost danger" id="agent-disconnect" disabled>断开本网页授权</button>
+        <button type="button" class="ghost" id="agent-cancel" hidden>停止等待</button>
+      </div>
+      <div id="agent-approval" class="agent-approval" hidden>
+        <p>请打开本机确认页，核对网页地址后选择允许。这里最多等待两分钟；停止等待不会撤销已经作出的批准。</p>
+        <a id="agent-approval-link" target="_blank" rel="noopener noreferrer">打开本机确认页</a>
+        <button type="button" class="ghost" id="agent-wait">检查授权结果</button>
+      </div>
+      <p class="hint" id="agent-checked-at"></p>
+      <p class="hint">本机连接检查不消耗模型额度。新版设备批准后，本页进入并确认私人牌桌会自动接入本席 AI，游戏回复会使用宿主额度；不会自动私测。关闭本席 AI 或撤销后不自动重试。断开本网页授权可停止设备接入。停止等待不等于撤销本席授权。</p>
+      <details class="agent-help">
+        <summary>找不到本机助手或需要撤销设备授权？</summary>
+        <p>请在已安装 TokenGold 的项目终端运行 <code>npm run agent</code>，然后重试。浏览器询问本地网络权限时，请核对来源后决定是否允许。</p>
+        <p>网页不能替你安装或启动本地程序。你也可以使用下方高级手动连接。</p>
+        <a href="http://127.0.0.1:7810/" target="_blank" rel="noopener noreferrer">打开本机设备管理，关闭所有网页授权</a>
+      </details>
+    </section>
+
+  <section class="model-seat-connection" id="model-seat-connection" aria-labelledby="model-seat-title">
+    <div class="model-seat-heading"><h3 id="model-seat-title">本席 AI 连接</h3><output id="model-connection-state" aria-live="polite">请先加入私人牌桌</output></div>
     <p class="hint" id="model-connection-help">使用你当前宿主会话的模型，不需要另填模型 API。此处只建立本席通道，不证明宿主能无点击主动唤醒。</p>
+    <p class="hint" id="model-profile-version">接入时读取本机已保存档案；没有档案则使用默认配置。高级文件下载不附人格。</p>
     <form id="model-bind-form">
       <label class="model-consent" for="model-consent">
-        <input type="checkbox" id="model-consent">
+        <input type="checkbox" id="model-consent" disabled>
         <span>我允许本席 AI 获取自己的底牌和公开牌局/聊天，并以本席 AI 身份公开发言。它不能替我下注、准备或亮牌。</span>
       </label>
       <div class="model-connection-actions">
-        <button type="submit" class="primary" id="model-bind-download" disabled>下载本席 AI 连接文件</button>
+        <button type="submit" class="primary" id="model-connect-seat" disabled>接入本席 AI</button>
+        <button type="button" class="ghost" id="model-recover-seat" hidden disabled aria-describedby="model-recovery-help">恢复本席 AI</button>
         <button type="button" class="ghost danger" id="model-unbind" disabled>撤销 AI 连接</button>
       </div>
     </form>
-    <p class="hint">项目首次接入按说明完成一次 MCP 配置与宿主重启。下载后由真人运行 <code>npm run connection:activate -- "&lt;绝对路径&gt;"</code>；以后换发不重启。勿分享、提交 Git 或把文件内容粘贴到对话中。</p>
-    <p class="hint">撤销阻止后续请求；再运行 <code>npm run connection:clear</code> 清本地活动槽位。已提交权威服务处理的请求可能仍完成，历史公开发言不会删除。</p>
+    <p class="hint">先在上方连接设备；新版批准后自动接入，无需逐桌再勾选。以下勾选和按钮用于明确手动接入或高级下载。失败不会自动下载文件或重试。</p>
+    <p class="hint">采用新档案前，请先撤销 AI 连接并等待本机清理确认，再本人重新勾选同意并连接。历史公开发言不会删除。</p>
+    <p class="hint" id="model-recovery-help" hidden>刷新后可把原本席 AI 的控制转交给这个窗口；旧窗口将失去本席控制。保留原任务和人格，不重启、不重新测试。此操作本身不调用模型，原 AI 仍按牌局事件使用宿主额度。</p>
     <p id="model-connection-feedback" class="hint" aria-live="polite"></p>
     <p class="global-error" id="model-connection-error" role="alert" hidden></p>
+  </section>
+  <details class="model-connection" id="model-connection-panel">
+    <summary><span>手动下载与诊断（高级）</span></summary>
+    <p class="hint">仅在你明确选择手动接入时下载连接文件；使用上方同一份本人同意，不启动本机 Agent，也不配置或传入工作室人格。首次手动接入按说明完成 MCP 配置与宿主重启，再由真人运行 <code>npm run connection:activate -- "&lt;绝对路径&gt;"</code>。勿分享、提交 Git 或把文件内容粘贴到对话中。</p>
+    <div class="model-connection-actions"><button type="submit" class="ghost" id="model-bind-download" form="model-bind-form" disabled>下载手动连接文件</button></div>
+    <p class="hint">撤销表端连接后，CLI 路径仍须由真人运行 <code>npm run connection:clear</code> 清本地活动槽位。下载请求发出不代表文件已保存或宿主已接入。</p>
     <form id="modelWakeForm">
       <fieldset class="model-wake-controls" id="modelWakeControls" data-state="unavailable" disabled>
         <legend>自动通知（本地实验）</legend>
@@ -292,14 +487,14 @@
         <p class="global-error" id="modelWakeError" role="alert" hidden></p>
       </fieldset>
     </form>
-  </details>
-
-  </section>
-  <section class="connection-diagnostics" aria-label="连接诊断">
+    <section class="connection-diagnostics" aria-label="牌桌连接诊断">
     <p class="hint">测试工具只影响本页连接，不会暂停权威牌局。</p>
-    <button type="button" class="ghost" id="simulate-disconnect">模拟掉线</button>
-    <button type="button" class="ghost" id="simulate-reconnect" hidden>重新连接</button>
+    <button type="button" class="ghost" id="simulate-disconnect" disabled>模拟掉线</button>
+    <button type="button" class="ghost" id="simulate-reconnect" hidden disabled>重新连接</button>
+    </section>
+  </details>
   </section>
+  </div>
 </main>
 
 <p class="global-error" id="global-error" role="alert" hidden></p>

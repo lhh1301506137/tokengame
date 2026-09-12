@@ -1,0 +1,16 @@
+{
+  "name": "建房者邀请码刷新恢复",
+  "note": "只验证原会话返回与页面清空，不修改房间规则、真实模型或公共投影。",
+  "mutations": [
+    { "id": "creator-invite-not-retained", "file": "src/host/table-web-host.cjs",
+      "find": "session.invite_code = created.invite_code;", "replace": "session.invite_code = undefined;",
+      "test": "test/table-web-host.test.cjs", "note": "恢复必须返回创建时同一码。" },
+    { "id": "resume-invite-not-returned", "file": "src/host/table-web-host.cjs",
+      "find": "...(typeof session.invite_code === \"string\" ? { invite_code: session.invite_code } : {}),", "replace": "...{},",
+      "test": "test/table-web-host.test.cjs", "note": "不能只保存却不在真实恢复响应返回。" },
+    { "id": "invite-stale-text-retained", "file": "web/table/table.js",
+      "find": "el(\"invite-code\").textContent = available ? code : \"\";",
+      "replace": "el(\"invite-code\").textContent = available ? code : el(\"invite-code\").textContent;",
+      "test": "test/table-ui-layout.test.cjs", "note": "离桌与新加入不能残留上一份邀请码。" }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "普通本席接入与明确手动下载",
+  "note": "冻结共享源码后串行；只验证实际页面脚本的行为门，不调用真实模型。",
+  "mutations": [
+    {
+      "id": "ordinary-entry-bypasses-device-readiness",
+      "file": "web/table/table.js",
+      "find": "const deviceReady = () => local !== null && local.snapshot().approved === true && local.snapshot().deviceDriverReady === true;",
+      "replace": "const deviceReady = () => true;",
+      "test": "test/table-wake-bootstrap.test.cjs",
+      "note": "没有已批准就绪设备时，普通提交不得申请远端授权；禁用按钮之外仍有行为防线。"
+    },
+    {
+      "id": "manual-download-adopts-profile",
+      "file": "web/table/table.js",
+      "find": "let profileBinding;\n    if (!manualDownload) {",
+      "replace": "let profileBinding;\n    if (true) {",
+      "test": "test/table-wake-bootstrap.test.cjs",
+      "note": "明确手动下载不得调用真人配置命令或采用工作室档案。"
+    },
+    {
+      "id": "ordinary-entry-downloads-credential",
+      "file": "web/table/table.js",
+      "find": "if (manualDownload) {",
+      "replace": "if (true) {",
+      "test": "test/table-wake-bootstrap.test.cjs",
+      "note": "普通成功只转交内存材料，不能自动产生凭据下载。"
+    },
+    {
+      "id": "unknown-binding-loses-revocation",
+      "file": "web/table/table.js",
+      "find": "modelBindingResidual = { session, seat };",
+      "replace": "modelBindingResidual = null;",
+      "test": "test/table-wake-bootstrap.test.cjs",
+      "note": "远端绑定可能存在但投影尚未确认时，本席仍有撤销入口并禁止重新接入。"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "正式宿主工具拒绝证据",
+  "test": "test/managed-tool-refusal.test.cjs",
+  "mutations": [
+    {"id":"accept-execution-error","file":"test-support/managed-tool-refusal.cjs","find":"rejectedTool(item.output)","replace":"true","note":"执行后的普通错误不能当工具调度拒绝。"},
+    {"id":"ignore-call-identity","file":"test-support/managed-tool-refusal.cjs","find":"item.call_id === \"call_synthetic\"","replace":"true","note":"其他工具反馈不能满足当前挑战。"},
+    {"id":"ignore-canary","file":"test-support/managed-tool-refusal.cjs","find":"result.canary_file_created === false","replace":"true","note":"真实文件副作用否定执行拒绝。"},
+    {"id":"ignore-cleanup","file":"test-support/managed-tool-refusal.cjs","find":"row.cleanup_ok === true && row.receipt_valid === true","replace":"true","note":"拒绝工具不代替退出证明。"},
+    {"id":"ignore-source","file":"test-support/managed-tool-refusal.cjs","find":"q.skill_body_visible === false","replace":"true","note":"每次工具反馈请求仍须检查来源隔离。"}
+  ],
+  "excluded": []
+}

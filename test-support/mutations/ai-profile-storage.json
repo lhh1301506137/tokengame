@@ -1,0 +1,54 @@
+{
+  "name": "本机AI档案身份、历史与配置隔离",
+  "note": "仅对自有临时存储进行确定性验证；由主线程源码冻结后串行执行，不与其他源码测试并发变异。",
+  "mutations": [
+    {
+      "id": "profile-id-changes-on-save",
+      "file": "src/agent/device-state.cjs",
+      "find": "profile_id: store?.profile_id ?? randomUUID(),",
+      "replace": "profile_id: randomUUID(),",
+      "test": "test/ai-profile-storage.test.cjs",
+      "note": "多次保存和恢复必须延续首次本机生成的稳定档案ID。"
+    },
+    {
+      "id": "stale-save-overwrites-profile",
+      "file": "src/agent/device-state.cjs",
+      "find": "const snapshot = validateAiProfileContent(content);\n    const current = this.#readAiProfileStore();\n    if ((current?.revisions.length ?? 0) !== expected) throw agentError(\"agent_profile_conflict\", 409);",
+      "replace": "const snapshot = validateAiProfileContent(content);\n    const current = this.#readAiProfileStore();",
+      "test": "test/ai-profile-storage.test.cjs",
+      "note": "过期乐观版本必须在任何写入前拒绝，不能用最后写入覆盖。"
+    },
+    {
+      "id": "restore-uses-current-instead-of-requested-revision",
+      "file": "src/agent/device-state.cjs",
+      "find": "const previous = current?.revisions[revision - 1];",
+      "replace": "const previous = current?.revisions.at(-1);",
+      "test": "test/ai-profile-storage.test.cjs",
+      "note": "恢复必须复制所选旧版为新修订，而不是再次保存当前内容。"
+    },
+    {
+      "id": "profile-store-lossy-utf8",
+      "file": "src/agent/device-state.cjs",
+      "find": "new TextDecoder(\"utf-8\", { fatal: true }).decode(raw)",
+      "replace": "new TextDecoder(\"utf-8\").decode(raw)",
+      "test": "test/ai-profile-storage.test.cjs",
+      "note": "非法UTF8不得经替换字符成为合法档案。"
+    },
+    {
+      "id": "empty-game-persona-inherits-global",
+      "file": "src/shared/ai-profile.cjs",
+      "find": "const inherited = game.identity[key] === null;",
+      "replace": "const inherited = !game.identity[key];",
+      "test": "test/ai-profile.test.cjs",
+      "note": "空人格是显式清空覆盖，只有null才继承。"
+    },
+    {
+      "id": "profile-single-grapheme-bypasses-code-unit-limit",
+      "file": "src/shared/ai-profile.cjs",
+      "find": "value.length > limits.maxCodeUnits || !value.isWellFormed()",
+      "replace": "!value.isWellFormed()",
+      "test": "test/ai-profile.test.cjs",
+      "note": "巨型组合字素不能绕过码元上限。"
+    }
+  ]
+}

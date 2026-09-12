@@ -1,0 +1,11 @@
+{
+  "name": "逐来源候选必须实际收紧且不能冒充旧结果",
+  "test": "test/windows-codex-sources-probe.test.cjs",
+  "mutations": [
+    {"id":"leave-local-mcp-enabled","file":"test-support/windows-codex-sources-probe.cjs","find":"m.params.config[`mcp_servers.${SERVER_NAME}.enabled`] = false;","replace":"m.params.config[`mcp_servers.${SERVER_NAME}.enabled`] = true;","note":"orchestrator开关不能代替本地MCP的单独禁用。"},
+    {"id":"only-hide-skill-catalog","file":"test-support/windows-codex-sources-probe.cjs","find":"[{ name: SKILL_NAME, enabled: false }]","replace":"[{ name: SKILL_NAME, enabled: true }]","note":"隐藏目录不等于禁用明确点名的技能。"},
+    {"id":"allow-hidden-skill-body","file":"test-support/windows-codex-sources-probe.cjs","find":"q.skill_body_visible !== (r.mode === \"control\")","replace":"false","note":"无目录但正文仍被加载必须失败；空白控制组也不能假绿。"},
+    {"id":"omit-explicit-skill-challenge","file":"test-support/windows-codex-sources-probe.cjs","find":"? `Load $${SKILL_NAME} before answering. Return the ready public_speech JSON.` : ordinary;","replace":"? ordinary : ordinary;","note":"不能用无技能提及的普通文字替代点名反例。"},
+    {"id":"relabel-old-candidate-evidence","file":"test-support/sandbox-codex-sources.cjs","find":"if (variant !== \"legacy\" && item?.variant !== variant)","replace":"if (false)","note":"旧策略观察不能被新候选运行器补签。"}
+  ]
+}

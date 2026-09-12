@@ -1,0 +1,12 @@
+{
+  "name": "LocalAgent 自动牌桌接合",
+  "test": "test/managed-agent-scenario.test.cjs",
+  "mutations": [
+    {"id":"no-background-start","file":"src/agent/server.cjs","find":"const running = runner.start();","replace":"const running = Promise.resolve();","note":"不启动默认后台循环必须无法形成权威公开事件。"},
+    {"id":"ignore-post-revoke-polling","file":"test-support/managed-agent-scenario.cjs","find":"assert.equal(summary.requests_after_revoke, 0, \"revoked background loop makes no table model requests\");","replace":"void 0;","note":"撤销后仍轮询不能混为停止。"},
+    {"id":"ignore-authorization","file":"test-support/managed-agent-scenario.cjs","find":"agent.authorization_checked === true","replace":"true","note":"手动驱动公开不能替代正常批准链。"},
+    {"id":"ignore-replay","file":"test-support/managed-agent-scenario.cjs","find":"agent.replay_checked === true","replace":"true","note":"重复激活须保持同一实例。"},
+    {"id":"ignore-agent-cleanup","file":"test-support/managed-agent-scenario.cjs","find":"agent.agent_cleanup_ok === true","replace":"true","note":"driver回执不能替代Agent及设备状态释放。"}
+  ],
+  "excluded": []
+}

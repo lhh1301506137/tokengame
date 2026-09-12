@@ -1,0 +1,38 @@
+{
+  "name": "本机 Agent 取消与清理边界",
+  "note": "只使用临时状态和 fake driver；逐条变异还原，不与共享源码测试并发运行。",
+  "mutations": [
+    {
+      "id": "cleanup-initial-promise-not-true",
+      "file": "src/agent/server.cjs",
+      "find": "this.driverCleanup = Promise.resolve(true);",
+      "replace": "this.driverCleanup = Promise.resolve();",
+      "test": "test/local-agent.test.cjs",
+      "note": "初始清理缺真值会让第一次清理后永久拒收，重复激活应当捕获。"
+    },
+    {
+      "id": "unknown-cleanup-unlocks-directory",
+      "file": "src/agent/server.cjs",
+      "find": "if (cleanupOk) this.device.close();",
+      "replace": "this.device.close();",
+      "test": "test/local-agent.test.cjs",
+      "note": "清理未知仍释放锁会让另一实例接管未确认状态。"
+    },
+    {
+      "id": "late-connect-starts-runner",
+      "file": "src/agent/server.cjs",
+      "find": "await driver.connect({ signal: seat.controller.signal });\n          if (!this.seatCurrent(seat)) throw agentError(\"agent_activation_cancelled\", 409);",
+      "replace": "await driver.connect({ signal: seat.controller.signal });",
+      "test": "test/local-agent.test.cjs",
+      "note": "撤销中的 connect 迟到 ready 不得启动新的 runner。"
+    },
+    {
+      "id": "origin-revocation-waits-for-cleanup",
+      "file": "src/agent/server.cjs",
+      "find": "try { this.device.disconnectOrigin(grant.origin); }",
+      "replace": "await cleaning;\n        try { this.device.disconnectOrigin(grant.origin); }",
+      "test": "test/local-agent.test.cjs",
+      "note": "慢清理前仍有效的来源批准不得免确认签发新 grant。"
+    }
+  ]
+}

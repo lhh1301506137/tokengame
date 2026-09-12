@@ -1,0 +1,55 @@
+{
+  "name": "扩展来源检查的元数据、身份、完整性与截止边界",
+  "test": "test/codex-extension-sources.test.cjs",
+  "mutations": [
+    {
+      "id": "export-private-source-fields",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "return Object.freeze({ name, enabled: item.enabled ?? null });",
+      "replace": "return Object.freeze({ ...item, name, enabled: item.enabled ?? null });",
+      "note": "不得把原始命令、环境、认证或插件配置当元数据回传。"
+    },
+    {
+      "id": "accept-wrong-game-cwd",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "normalized(entry.cwd) !== normalized(cwd)",
+      "replace": "false",
+      "note": "其他工作目录的技能不能冒充固定游戏目录的发现结果。"
+    },
+    {
+      "id": "accept-incomplete-skill-discovery",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "if (entry.errors.length !== 0) fail(\"app_server_sources_incomplete\");",
+      "replace": "if (false) fail(\"app_server_sources_incomplete\");",
+      "note": "宿主发现出错必须整体拒收，不能输出看似成功的部分清单。"
+    },
+    {
+      "id": "ignore-config-source-change",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "before.comparison !== after.comparison || epoch !== skillSourceEpoch",
+      "replace": "epoch !== skillSourceEpoch",
+      "note": "已投影配置及返回的来源版本变化不能混成一次稳定检查。"
+    },
+    {
+      "id": "ignore-skill-source-change",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "before.comparison !== after.comparison || epoch !== skillSourceEpoch",
+      "replace": "before.comparison !== after.comparison",
+      "note": "配置版本不变也不能忽略检查期间的技能变化通知。"
+    },
+    {
+      "id": "reuse-stale-skill-discovery",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "{ cwds: [config.cwd], forceReload: true }",
+      "replace": "{ cwds: [config.cwd], forceReload: false }",
+      "note": "显式新检查必须请求刷新，不能把旧发现缓存当新证据。"
+    },
+    {
+      "id": "omit-final-projection-deadline",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "function checkSourceDeadline(deadline) {\n  if (performance.now() >= deadline) fail(\"app_server_request_timeout\");\n}",
+      "replace": "function checkSourceDeadline(deadline) { /* deliberately omit delivery checks */ }",
+      "note": "最后RPC及时也不等于处理后的结果未超时。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "仅诊断的宿主清理事件证据",
+  "note": "不改清理判断，不证明实际Codex根因；串行变异后还原。",
+  "mutations": [
+    {"id":"clock-origin-missing", "file":"test-support/child-lifecycle-observer.cjs", "find":"origin_ms: validOrigin ? began : null", "replace":"origin_ms: null", "test":"test/child-lifecycle-observer.test.cjs", "note":"事件偏移须可与同一注入时钟关联，不能丢掉起点。"},
+    {"id":"clock-origin-coercion", "file":"test-support/child-lifecycle-observer.cjs", "find":"Number.isFinite(began) && began >= 0", "replace":"true", "test":"test/child-lifecycle-observer.test.cjs", "note":"未知或字符串起点不能经隐式数值转换形成有效事件。"},
+    {"id":"omit-exit-event", "file":"test-support/child-lifecycle-observer.cjs", "find":"bind(child, \"exit\", \"exit_ms\");", "replace":"void 0;", "test":"test/child-lifecycle-observer.test.cjs", "note":"必须能区分未观察到exit与exit已发生而close未到。"},
+    {"id":"omit-close-event", "file":"test-support/child-lifecycle-observer.cjs", "find":"bind(child, \"close\", \"close_ms\");", "replace":"void 0;", "test":"test/child-lifecycle-observer.test.cjs", "note":"不能丢掉完整关闭事件。"},
+    {"id":"mutable-old-snapshot", "file":"test-support/child-lifecycle-observer.cjs", "find":"processes: entries.map((entry) => ({ ...entry }))", "replace":"processes: entries", "test":"test/child-lifecycle-observer.test.cjs", "note":"迟到事件不能回写旧回执。"},
+    {"id":"omit-probe-observer", "file":"test-support/codex-game-driver-probe.cjs", "find":"lifecycle.observe(spawnHost(...args))", "replace":"spawnHost(...args)", "test":"test/codex-game-driver-probe.test.cjs", "note":"真实诊断入口的内部工厂必须接线，只有独立observer单测不够。"},
+    {"id":"couple-request-to-turn-deadline", "file":"src/host/codex-app-server-client.cjs", "find":"timeoutMs > config.requestTimeoutMs\n      || (signal", "replace":"timeoutMs > config.turnTimeoutMs\n      || (signal", "test":"test/codex-app-server-client.test.cjs", "note":"请求预算与模型回合预算是独立约束；不得在握手时误拒收。"}
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "设备私测页面证明与只读检查",
+  "note": "本地状态模块与假HTTP；由主线程冻结后串行变异，不运行真实模型。",
+  "mutations": [
+    {
+      "id": "test-status-accepts-another-test-id",
+      "file": "web/table/agent-connection.mjs",
+      "find": "(testId !== null && (host.test_id !== testId || host.ai_test !== true))",
+      "replace": "(testId !== null && host.ai_test !== true)",
+      "test": "test/agent-connection.test.cjs",
+      "note": "刚取得的私测回执必须对应随后的当前test_id，不能接受另一次测试留下的真值。"
+    },
+    {
+      "id": "read-only-status-invents-page-proof",
+      "file": "web/table/agent-connection.mjs",
+      "find": "const deviceAiReady = host.ai_test && this.#deviceProof?.connectionId === host.connection_id\n      && this.#deviceProof?.testId === host.test_id;",
+      "replace": "const deviceAiReady = host.ai_test;",
+      "test": "test/agent-connection.test.cjs",
+      "note": "取消、换连接或没有本页回执时，不得只凭服务端true恢复私测绿色。"
+    },
+    {
+      "id": "check-starts-device-host",
+      "file": "web/table/agent-connection.mjs",
+      "find": "if (this.#grant) await this.#status(epoch);",
+      "replace": "if (this.#grant) await this.#connectHost(epoch);",
+      "test": "test/agent-connection.test.cjs",
+      "note": "用户选择只读检查不能隐式创建或重连宿主。"
+    },
+    {
+      "id": "freshness-expiry-demands-another-paid-test",
+      "file": "web/table/agent-connection.mjs",
+      "find": "this.#emit({ state: \"stale\", reachable: false, approved: false, driverReady: false, aiReady: false,",
+      "replace": "this.#deviceProof = null; this.#privateTest = null;\n        this.#emit({ state: \"stale\", reachable: false, approved: false, driverReady: false, aiReady: false,",
+      "test": "test/agent-connection.test.cjs",
+      "note": "30秒新鲜度到期应隐藏状态，之后只读核对同一连接/测试即可恢复；不能丢证后要求再次调用模型。"
+    }
+  ]
+}

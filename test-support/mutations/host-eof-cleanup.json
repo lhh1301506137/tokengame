@@ -1,0 +1,54 @@
+{
+  "name": "空闲宿主有界EOF清理",
+  "note": "只修改自有客户端；保持两秒总上限、在途立即终止及肯定close标准。",
+  "mutations": [
+    {
+      "id": "ignore-fatal-during-eof-drain",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "if (closed) return;\n    closed = true;\n    rejectAll(code);",
+      "replace": "if (closed || closing) return;\n    closed = true;\n    rejectAll(code);",
+      "test": "test/codex-tool-isolation.test.cjs",
+      "note": "空闲EOF宽限中收到安全/协议异常也要立即终止，不能等宽限耗尽。"
+    },
+    {
+      "id": "remove-idle-eof-grace",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "let graceMs = canDrain ? Math.floor(config.cleanupTimeoutMs / 2) : 0;",
+      "replace": "let graceMs = 0;",
+      "test": "test/codex-app-server-client.test.cjs",
+      "note": "普通关闭不能在宿主处理EOF前立即杀进程。"
+    },
+    {
+      "id": "extend-total-cleanup-deadline",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "timer = setTimeout(() => resolve(false), config.cleanupTimeoutMs);",
+      "replace": "timer = setTimeout(() => resolve(false), config.cleanupTimeoutMs * 2);",
+      "test": "test/codex-app-server-client.test.cjs",
+      "note": "宽限和信号阶段共用一次上限，不累计新预算。"
+    },
+    {
+      "id": "grant-grace-to-pending-request",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "!closed && pending.size === 0 && activeTurnThreads.size === 0",
+      "replace": "!closed && activeTurnThreads.size === 0",
+      "test": "test/codex-app-server-client.test.cjs",
+      "note": "已发送未回执请求仍立即终止。"
+    },
+    {
+      "id": "grant-grace-to-active-turn",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "!closed && pending.size === 0 && activeTurnThreads.size === 0",
+      "replace": "!closed && pending.size === 0",
+      "test": "test/codex-app-server-client.test.cjs",
+      "note": "已收到start回执但未结清回合仍立即终止。"
+    },
+    {
+      "id": "wait-after-input-end-failure",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "catch { graceMs = 0; }",
+      "replace": "catch { /* mutation: incorrectly retain idle grace */ }",
+      "test": "test/codex-app-server-client.test.cjs",
+      "note": "无法关闭stdin时不能假装正常EOF已提交。"
+    }
+  ]
+}

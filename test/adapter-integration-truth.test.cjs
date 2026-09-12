@@ -14,9 +14,10 @@
 //
 // 两者的接入状态不一样，而这正是这个文件要钉的：
 //
-//   evaluate 这个接口**已经接进运行路径**（driveOnce 真的调它），但唯一的实现是
-//     test-support/scripted-model-adapter.cjs，自报 simulated:true。所以能说的是
-//     「接口已接入，实现是模拟的」，不能说「真实模型集成完成」。
+//   evaluate 这个接口已经接进两条路径：牌桌协调器仍可注入
+//     test-support/scripted-model-adapter.cjs（自报 simulated:true），
+//     本机 Agent 候选则通过 src/host/codex-game-driver.cjs 调用 Codex App Server。
+//     后者已经是产品候选接线，但真实牌局公开气泡仍需单独实机验证。
 //
 //   SeatModelAdapter **没有接进任何运行路径**。plugins/tokengame/mcp/server.cjs 直接
 //     构造 ModelCommandSurface，一次都没有构造 SeatModelAdapter。所以它是**参考实现**：
@@ -110,7 +111,7 @@ test("evaluate 这个接口已经接进运行路径", () => {
     "入口应当在装载时就检查 evaluate 存在，而不是等第一次调用");
 });
 
-test("唯一的 evaluate 实现自报模拟，且不可被环境变量翻成 false", () => {
+test("脚本牌桌 evaluate 实现自报模拟，且不可被环境变量翻成 false", () => {
   const scripted = read("test-support", "scripted-model-adapter.cjs");
   assert.match(scripted, /simulated:\s*true/,
     "脚本适配器必须自报 simulated:true");
@@ -125,9 +126,9 @@ test("唯一的 evaluate 实现自报模拟，且不可被环境变量翻成 fal
     "simulated 必须是硬编码的 true，不能从环境或参数读");
 });
 
-test("产品代码里没有第二个 evaluate 实现冒充真实模型", () => {
-  // 只有一个实现这件事本身要被盯住：将来真加了实机适配器，这条会红，
-  // 而那时该做的是把文档里的「实现是模拟的」一起改掉。
+test("真实 Codex driver 的 evaluate 实现与模拟牌桌实现边界明确", () => {
+  // 真实 driver 出现后不应再把它误报成“第二个适配器冒充真实模型”。
+  // 这里钉住允许的产品实现位置；若增加第三个实现，必须同时更新接线与状态文档。
   const candidates = [];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -144,9 +145,13 @@ test("产品代码里没有第二个 evaluate 实现冒充真实模型", () => {
       && !/evaluateStart|evaluateBest|evaluateFive/.test(source.match(
         /(?:^|\s)(?:async\s+)?evaluate\w*\s*\(/g)?.join(" ") ?? "");
   });
-  assert.deepEqual(withEvaluate.map((f) => path.relative(ROOT, f)), [],
-    "src/ 下不该有 evaluate 的实现——唯一实现在 test-support/scripted-model-adapter.cjs "
-    + "且自报模拟。这里出现文件说明加了真实模型接入，那时文档里「实现是模拟的」要一起改");
+  assert.deepEqual(withEvaluate.map((f) => path.relative(ROOT, f).replace(/\\/g, "/")).sort(),
+    ["src/host/codex-game-driver.cjs"],
+    "真实 evaluate 只能位于受限 Codex driver；协调器的旧模拟实现仍在 test-support，"
+    + "不得在权威核心或其他产品入口复制一份");
+  const driver = read("src", "host", "codex-game-driver.cjs");
+  assert.match(driver, /runStructuredTurn\(/,
+    "Codex driver 的 evaluate 必须通过 App Server 结构化回合，而不是固定文本");
 });
 
 test("文档把网关与推理运行时分开说，且不把参考实现写成已集成", () => {
@@ -163,7 +168,9 @@ test("文档把网关与推理运行时分开说，且不把参考实现写成�
   //
   // 状态表是声称真正发生的地方（读者扫表决定「这个能做了吗」），所以判据落在那里。
   // 这比全文禁串强：它查的是声称面，而不是「这几个字有没有出现过」。
-  const table = doc.slice(doc.indexOf("## 本轮实现到哪一步"), doc.indexOf("## 模型命令网关"));
+  const start = doc.indexOf("## 当前实现边界"), end = doc.indexOf("## 模型命令网关");
+  assert.ok(start >= 0 && end > start, "找不到当前状态表边界");
+  const table = doc.slice(start, end);
   assert.ok(table.length > 100, "找不到状态表");
   for (const forbidden of ["真实集成完成", "真实模型集成已完成", "已完成真实集成",
     "已实现真实适配器"]) {

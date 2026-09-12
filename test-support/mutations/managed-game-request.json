@@ -1,0 +1,15 @@
+{
+  "name": "合成请求拒收分项及安全计数",
+  "test": "test/managed-game-request.test.cjs",
+  "mutations": [
+    {"id":"rejects-authorized-profile-id","file":"test-support/managed-game-request.cjs","find":"credentialView = { ...value, ai_profile: fields };","replace":"credentialView = value;"},
+    {"id":"skips-profile-validation","file":"test-support/managed-game-request.cjs","find":"profile = copyResolvedAiProfile(value.ai_profile);","replace":"profile = value.ai_profile;"},
+    {"id":"ignores-other-profile-ids-and-credentials","file":"test-support/managed-game-request.cjs","find":"JSON.stringify(credentialView)","replace":"JSON.stringify({})"},
+    {"id":"failure-loses-stage","file":"test-support/managed-game-request.cjs","find":"diagnostic: Object.freeze({ stage, ...observed })","replace":"diagnostic: Object.freeze({ stage: 'unknown', ...observed })"},
+    {"id":"failure-copies-input","file":"test-support/managed-game-request.cjs","find":"requireCheck(observed.context_matches, \"frozen_input\");","replace":"observed.actual = value; observed.expected = expected.value; requireCheck(observed.context_matches, \"frozen_input\");"},
+    {"id":"fake-error-is-trusted","file":"test-support/managed-game-request.cjs","find":"failures.has(error)","replace":"error?.diagnostic != null"},
+    {"id":"failed-attempt-not-counted","file":"test-support/managed-browser-sandbox.cjs","find":"result.request_attempts = Math.min(3, result.request_attempts + 1);","replace":"result.request_attempts = result.requests.length;"},
+    {"id":"later-failure-overwrites-first","file":"test-support/managed-browser-sandbox.cjs","find":"result.request_failure ??= stage","replace":"result.request_failure = stage"},
+    {"id":"rejected-request-can-follow-with-success","file":"test-support/managed-browser-sandbox.cjs","find":"if (result.boundary_error !== null)","replace":"if (false)"}
+  ]
+}

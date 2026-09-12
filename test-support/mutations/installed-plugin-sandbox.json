@@ -1,0 +1,11 @@
+{
+  "name": "当前程序的单次合成插件私测证据",
+  "test": "test/managed-codex-sandbox.test.cjs",
+  "mutations": [
+    {"id":"use-old-plugin-binary","file":"test-support/managed-codex-sandbox.cjs","find":"return variant === \"installed_plugins\" ? PLUGIN_BINARY_SHA : BINARY_SHA;","replace":"return BINARY_SHA;","note":"当前安装版与旧程序的证据不得混用。"},
+    {"id":"accept-game-history-in-private-request","file":"test-support/managed-codex-sandbox.cjs","find":"return index === 0 && requestAllowed(q, 1);","replace":"return index === 0;","note":"私测不得继承合成牌局历史或接受有工具的请求。"},
+    {"id":"accept-second-private-request","file":"test-support/managed-codex-sandbox.cjs","find":"&& Array.isArray(result.requests) && result.requests.length === 1\n    && pluginRequestAllowed","replace":"&& Array.isArray(result.requests) && result.requests.length >= 1\n    && pluginRequestAllowed","note":"多请求不能用第一条成功掩盖。"},
+    {"id":"accept-missing-private-receipt","file":"test-support/managed-codex-sandbox.cjs","find":"&& row.cleanup_ok === true && row.receipt_valid === true\n    && Array.isArray(result.requests)","replace":"&& row.cleanup_ok === true\n    && Array.isArray(result.requests)","note":"driver布尔值不能代替原生退出原件。"},
+    {"id":"ignore-plugin-config-identity","file":"test-support/managed-codex-sandbox.cjs","find":"&& result.binary_sha256 === PLUGIN_BINARY_SHA && result.plugin_config_sha256 === hash(PLUGIN_CONFIG)","replace":"&& result.binary_sha256 === PLUGIN_BINARY_SHA","note":"没有实际写入合成插件元数据不能算本片通过。"}
+  ]
+}

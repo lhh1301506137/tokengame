@@ -1,0 +1,22 @@
+{
+  "name": "已批准页面的只读状态刷新与抢占",
+  "note": "冻结源码串行执行；假时钟与假协议，不调用宿主模型。",
+  "mutations": [
+    { "id": "status-refresh-reconnects-host", "file": "web/table/agent-connection.mjs",
+      "find": "// original freshness deadline until a validated current reply arrives.\n      await this.#status(epoch);",
+      "replace": "// original freshness deadline until a validated current reply arrives.\n      await this.#connectHost(epoch);",
+      "test": "test/agent-connection.test.cjs", "note": "自动检查不得变成宿主重连或取得操作挑战。" },
+    { "id": "status-refresh-blocks-preemption", "file": "web/table/agent-connection.mjs",
+      "find": "if (this.#statusRead) { this.#controller?.abort(); this.#statusRead = null; }",
+      "replace": "if (this.#statusRead) { this.#statusRead = null; }",
+      "test": "test/agent-connection.test.cjs", "note": "本人撤销要立即中止背景请求，不等待它的超时。" },
+    { "id": "status-refresh-retries-invalid-protocol", "file": "web/table/agent-connection.mjs",
+      "find": "if (failure?.code === \"agent_unreachable\") this.#armStatusTimer(epoch);",
+      "replace": "this.#armStatusTimer(epoch);",
+      "test": "test/agent-connection.test.cjs", "note": "只有传输失败可继续只读重试；协议失配或实例变化停止。" },
+    { "id": "status-refresh-extends-stale-before-reply", "file": "web/table/agent-connection.mjs",
+      "find": "const read = { epoch };",
+      "replace": "this.#view.checkedAt = this.#now();\n    const read = { epoch };",
+      "test": "test/agent-connection.test.cjs", "note": "发请求不是成功检查，不得预先续30秒绿色状态。" }
+  ]
+}

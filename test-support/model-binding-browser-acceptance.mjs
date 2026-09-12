@@ -161,6 +161,8 @@ async function checkFreshInvite(page, invite) {
 }
 async function downloadConnection(page, name) {
   await page.locator("#nav-settings").click();
+  const advanced = page.locator("#model-connection-panel");
+  if (!(await advanced.evaluate((element) => element.open))) await advanced.locator("summary").click();
   check(`${name} 未同意时不能下载`, await page.locator("#model-bind-download").isDisabled());
   await page.locator("#model-consent").check();
   const downloadReady = page.waitForEvent("download");

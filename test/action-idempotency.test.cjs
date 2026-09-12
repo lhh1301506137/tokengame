@@ -480,6 +480,9 @@ const CLASSIFICATION = {
   // 经幂等门，按房间记账，不绑 revision。理由见 submitPlayerText 注释。
   gated_room_scoped: ["chat.say"],
 
+  // 配置按当前席位修订提交；同一预期修订只生效一次，重放被冲突门拒绝。
+  revision_guarded_configuration: ["ai.configure"],
+
   // 权威自己的到期处置。没有客户端，也就没有「重试」这回事；判定是当前时钟的函数，
   // 同一时刻重复调用得到同一结论。给它们编幂等键等于让权威给自己发明客户端身份。
   authority_due_work: [

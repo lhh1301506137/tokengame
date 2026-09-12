@@ -1,0 +1,13 @@
+{
+  "name": "受管实机隔离运行器的判据与前置围栏",
+  "test": "test/windows-codex-isolation-probe.test.cjs",
+  "mutations": [
+    {"id":"ignore-client-cleanup","file":"test-support/windows-codex-isolation-probe.cjs","find":"r.cleanup_ok === true","replace":"true","note":"物理晚到证明不能覆盖原客户端清理失败。"},
+    {"id":"ignore-physical-proof","file":"test-support/windows-codex-isolation-probe.cjs","find":"mayAcknowledgeSupervisedClose(r.transport, r.transport.receipt?.run_id, \"isolation\")","replace":"true","note":"只写ack标签不够。"},
+    {"id":"accept-no-feedback","file":"test-support/windows-codex-isolation-probe.cjs","find":"r.tool_feedback.length === 1 && r.tool_feedback[0]?.call_id === \"call_synthetic\" && rejectedTool(r.tool_feedback[0].output)","replace":"true","note":"没有执行拒绝回执不能通过。"},
+    {"id":"ignore-source-identity","file":"test-support/windows-codex-isolation-probe.cjs","find":"sameIdentity(control.hashes, hashes)","replace":"true","note":"旧正文成功不自动继承给新代码。"},
+    {"id":"accept-advertised-tools","file":"test-support/windows-codex-isolation-probe.cjs","find":"q.tool_count === 0","replace":"true","note":"工具目录必须确实为空。"},
+    {"id":"inherit-host-auth","file":"test-support/windows-codex-isolation-probe.cjs","find":"const env = {};","replace":"const env = { ...source };","note":"不能带入真实认证、代理和当前任务。"},
+    {"id":"miss-custom-dispatch-rejection","file":"test-support/windows-codex-isolation-probe.cjs","find":"custom tool call|tool|call","replace":"tool|call","note":"已安装宿主的自定义工具拒绝文案不能漏识别。"}
+  ]
+}

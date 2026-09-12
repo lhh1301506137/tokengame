@@ -159,6 +159,14 @@ test("令牌不进 stdout，也不进 stderr", async (t) => {
   assert.equal(run.stdout().includes(token), false,
     "模型令牌被打到了 stdout。`npm run beta > log.txt` 之后它就在文件里了");
   assert.equal(run.stderr().includes(token), false, "模型令牌被打到了 stderr");
+  const instructions = run.stdout();
+  assert.match(instructions, /设置 → 连接与设备/);
+  assert.match(instructions, /agent:prepare \/ agent:check/);
+  assert.match(instructions, /agent --config/);
+  assert.match(instructions, /普通 Agent 路径不需要下载文件、Connector、queue、MCP 或开启旧通知窗口/);
+  assert.match(instructions, /本启动命令不启动各人的 Agent 或模型/);
+  assert.ok(instructions.indexOf("设置 → 连接与设备") < instructions.indexOf("高级手动兼容路径"));
+  assert.ok(instructions.indexOf("高级手动兼容路径") < instructions.indexOf("下载本席 AI 连接文件"));
   // 反面：真实下载已返回令牌，说明也必须指向本人授权入口，不能只是不提供任何权限。
   assert.match(run.stdout(), /下载本席 AI 连接文件/);
   assert.match(run.stdout(), /插件 README/);
@@ -283,6 +291,8 @@ test("显式 public origin 只改变分享地址和连接文件，实际服务�
   assert.equal(run.banner.public_origin_configured, true);
   const text = await waitForText(run, /可以发给好友/);
   assert.match(text, /可以发给好友/);
+  assert.match(text, /房主和朋友都须打开此精确地址/);
+  assert.match(text, /不能用 localhost 网页搭配 HTTPS 连接材料/);
   assert.doesNotMatch(text, /远程联机尚未开放|不能直接发给异地朋友/);
 
   const local = await startBetaInProcess({ env: {

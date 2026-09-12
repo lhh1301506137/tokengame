@@ -38,6 +38,7 @@ const SEAT_AUTHORIZED = Object.freeze([
   "seat.connect",
   "seat.disconnect",
   "chat.say",
+  "ai.configure",
   "ai.set_mode",
   "ai.hide_local",
   // AI 回填三件套。双宿主部署里两个适配器都持有传输令牌才能通信，所以传输令牌区分不了
@@ -97,7 +98,7 @@ class CommandSurface {
     if (SEAT_AUTHORIZED.includes(name)) {
       // 私有读取/模型回路不能在到期 tick 之前偷用已经过期的席位。规则仍由 RoomStore
       // 结算，本层只在这几条认证边界主动问一次，不复制保留窗的时间判断。
-      if (["ai.take_intents", "ai.start", "ai.resolve", "view.hand"].includes(name)) {
+      if (["ai.configure", "ai.take_intents", "ai.start", "ai.resolve", "view.hand"].includes(name)) {
         this.orchestrator.rooms.releaseExpiredSeats();
       }
       // 凭据授权。内核在进程内可信，命令面才是信任边界：不验证就等于任何调用者
@@ -273,6 +274,13 @@ class CommandSurface {
       },
 
       // ---------------------------------------------------------------- AI
+      // 真人配置只透传本席和内核合同；人格、档案身份与限额判定不进入命令适配层。
+      "ai.configure": (p) => o.ai.configureSeatAi({
+        seatId: p.seat_id,
+        expectedRevision: p.expected_revision,
+        configuration: p.configuration,
+      }),
+
       // 适配器取走意图 -> 自己调模型 -> ai.start + ai.resolve 回填。
       // 命令面不调模型：它跑在权威侧，不该有出网能力。
       // 只取走本席的意图。适配器只该看见自己负责那些席的待办。

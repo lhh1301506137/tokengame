@@ -44,10 +44,25 @@ const SOURCES = [
   ...walk(path.join(ROOT, "src")),
   ...walk(path.join(ROOT, "plugins")),
   path.join(ROOT, "test-support/summarize-ai-receipts.cjs"),
+  path.join(ROOT, "test-support/codex-game-driver-probe.cjs"),
 ];
 
 // 已知出码形状。新增工厂也必须进入扫描，不能因为不叫 CoreError 就躲过集中分类。
 const SHAPES = Object.freeze([
+  {
+    name: "私有宿主探针兜底",
+    files: ["test-support/codex-game-driver-probe.cjs"],
+    pattern: /\bcode:\s*error\?\.[^\r\n]+:\s*"(probe_[a-z_]+)"/g,
+  },
+  {
+    name: "本机游戏驱动错误工厂",
+    pattern: /\b(?:driverError|operation|phase)\(([^\r\n]*)/g,
+    codes: (match) => [...new Set([...match[1].matchAll(/"(driver_[a-z_]+)"/g)].map((item) => item[1]))],
+  },
+  {
+    name: "本地 Agent 错误工厂",
+    pattern: /\b(?:agentError|runnerError|clientError)\(\s*"([a-z_]+)"/g,
+  },
   {
     name: "构造器",
     pattern: /(?:CoreError|ProbeError|ModelSurfaceError|CustodyError|ContractError|ConnectorError)\(\s*"([a-z_]+)"/g,
@@ -74,6 +89,15 @@ const SHAPES = Object.freeze([
     name: "队列传输错误工厂",
     files: ["src/host/codex-queue-transport.cjs", "src/host/codex-queue-sender.cjs"],
     pattern: /\b(?:ProbeFailure|fail|cancel)\(\s*"([a-z_]+)"/g,
+  },
+  {
+    name: "App Server 错误工厂",
+    files: ["src/host/codex-app-server-client.cjs", "src/host/windows-managed-transport.cjs", "src/host/managed-host-package.cjs", "src/host/managed-codex-client.cjs"],
+    // 只从真实 fail/fatal/settle/rejectAll/AppServerFailure 调用取码；不扫描测试断言、
+    // 注释或注册表。一个调用可用三元式产生两个稳定码，因此提取该调用行里的全部分支。
+    pattern: /\b(?:fail|fatal|settle|rejectAll|AppServerFailure)\(([^\r\n]*)/g,
+    codes: (match) => [...new Set([...match[1].matchAll(/"(app_server_[a-z_]+)"/g)]
+      .map((item) => item[1]))],
   },
   {
     name: "有界通知动态拒绝与超时",
@@ -138,7 +162,9 @@ test("扫描本身没瞎", () => {
   // 已在源码使用的形状各要真的命中过。少了任何一种，那一类的盲区就回来了而没人知道。
   const shapesSeen = new Set();
   for (const sites of found.values()) for (const site of sites) shapesSeen.add(site.shape);
-  for (const shape of ["构造器", "响应体字面量", "受限连接错误工厂", "本地回执错误工厂"]) {
+  for (const shape of [
+    "构造器", "响应体字面量", "受限连接错误工厂", "本地回执错误工厂", "App Server 错误工厂",
+  ]) {
     assert.ok(shapesSeen.has(shape), `没有扫到任何「${shape}」形状的错误码`);
   }
   // 插件目录必须在视野里。它是模型和用户真正看到的那一层。
@@ -151,6 +177,107 @@ test("扫描本身没瞎", () => {
   for (const code of ["model_connection_invalid", "model_connection_unavailable", "model_connection_origin_conflict"]) {
     assert.ok(found.get(code)?.some((site) => site.shape === "受限连接错误工厂"),
       `${code} 必须从真实抛错调用收集，不能把新增构造方式留在盲区`);
+  }
+});
+
+test("App Server 的真实出码点全部进入扫描并按副作用边界分类", () => {
+  const found = collect();
+  const expected = {
+    configuration: [
+      "app_server_invalid_configuration", "app_server_start_failed",
+      "app_server_managed_package_unavailable", "app_server_managed_capacity",
+      "app_server_source_policy_unsupported",
+    ],
+    invalid_request: [
+      "app_server_invalid_request", "app_server_request_too_large",
+    ],
+    state: [
+      "app_server_cancelled", "app_server_closed", "app_server_turn_interrupted",
+      "app_server_sources_incomplete", "app_server_sources_changed",
+      "app_server_source_policy_busy", "app_server_source_policy_required",
+    ],
+    execution_uncertain: [
+      "app_server_io_error", "app_server_process_closed", "app_server_process_error",
+      "app_server_request_timeout", "app_server_turn_interrupt_unconfirmed",
+      "app_server_turn_start_outcome_unknown", "app_server_turn_timeout", "app_server_unavailable",
+    ],
+    security_fail_closed: [
+      "app_server_line_limit", "app_server_output_limit", "app_server_tool_activity_detected",
+      "app_server_unexpected_server_request",
+    ],
+    contract: [
+      "app_server_initialize_invalid", "app_server_mcp_list_invalid", "app_server_model_list_invalid",
+      "app_server_source_snapshot_invalid",
+      "app_server_protocol_invalid", "app_server_thread_identity_mismatch",
+      "app_server_thread_response_invalid", "app_server_turn_identity_mismatch",
+      "app_server_turn_response_invalid", "app_server_unknown_response_id",
+    ],
+    internal: [
+      "app_server_output_invalid", "app_server_request_rejected", "app_server_turn_failed",
+    ],
+  };
+  const expectedCodes = Object.values(expected).flat().sort();
+  const actualCodes = [...found.keys()].filter((code) => code.startsWith("app_server_")).sort();
+  assert.deepEqual(actualCodes, expectedCodes,
+    "新增 App Server 出码不能藏在未覆盖的 fail/AppServerFailure 工厂后面");
+  for (const [category, codes] of Object.entries(expected)) {
+    for (const code of codes) {
+      const owner = code.startsWith("app_server_managed_") ? "src/host/managed-codex-client.cjs" : "src/host/codex-app-server-client.cjs";
+      assert.ok(found.get(code)?.some((site) => site.file === owner
+        && site.shape === "App Server 错误工厂"), `${code} 必须来自真实 App Server 出码调用`);
+      assert.equal(contract.classifyError(code), category, `${code} 归类错误`);
+      assert.equal(contract.dispositionFor(code).retryable, false,
+        `${code} 不得在可能已有宿主副作用时原样自动重试`);
+    }
+  }
+});
+
+test("本地 Agent 错误从实际调用进入扫描，授权与不确定清理不得自动重试", () => {
+  const found = collect();
+  const expected = {
+    invalid_request: ["agent_invalid_request", "agent_profile_invalid"],
+    identity: ["agent_driver_not_ready", "agent_activation_rejected", "agent_challenge_rejected", "agent_grant_rejected",
+      "agent_host_rejected", "agent_local_rejected", "agent_origin_rejected", "agent_pairing_rejected"],
+    state: ["agent_activation_cancelled", "agent_already_running", "agent_pairing_pending", "agent_seat_in_use", "agent_driver_in_use"],
+    quota: ["agent_capacity", "agent_profile_capacity"],
+    conflict: ["agent_operation_conflict", "agent_profile_conflict", "agent_profile_binding_mismatch"],
+    execution_uncertain: ["agent_cleanup_failed", "agent_table_command_failed"],
+    configuration: ["agent_driver_failed", "agent_driver_invalid", "agent_invalid_configuration", "agent_listen_failed", "agent_state_unavailable",
+      "agent_managed_package_unavailable", "agent_managed_capacity", "agent_task_binding_mismatch", "agent_maintenance_failed",
+      "agent_table_check_failed", "agent_unavailable"],
+    http_request: ["agent_body_rejected", "agent_route_rejected"],
+    internal: ["agent_ai_test_failed", "agent_internal_error"],
+  };
+  assert.deepEqual([...found.keys()].filter((code) => code.startsWith("agent_")).sort(),
+    Object.values(expected).flat().sort());
+  for (const [category, codes] of Object.entries(expected)) {
+    for (const code of codes) {
+      assert.ok(found.get(code).some((site) => site.shape === "本地 Agent 错误工厂" || site.shape === "响应体字面量"));
+      assert.equal(contract.classifyError(code), category, code);
+      assert.equal(contract.dispositionFor(code).retryable, false, code);
+    }
+  }
+});
+
+test("游戏驱动的动态时限与直接错误均归类，宿主副作用不自动重试", () => {
+  const found = collect();
+  assert.ok(found.get("probe_failed")?.some((site) => site.shape === "私有宿主探针兜底"));
+  assert.equal(contract.classifyError("probe_failed"), "internal");
+  assert.equal(contract.dispositionFor("probe_failed").retryable, false);
+  const expected = {
+    invalid_request: ["driver_input_invalid"],
+    state: ["driver_busy", "driver_cancelled", "driver_closed", "driver_not_connected"],
+    execution_uncertain: ["driver_cleanup_unconfirmed", "driver_host_failed", "driver_response_timeout",
+      "driver_setup_timeout", "driver_task_outcome_unknown"],
+    configuration: ["driver_configuration_invalid", "driver_state_unavailable", "driver_task_binding_mismatch"],
+    contract: ["driver_response_invalid", "driver_runtime_invalid", "driver_runtime_mismatch"],
+  };
+  assert.deepEqual([...found.keys()].filter((code) => code.startsWith("driver_")).sort(),
+    Object.values(expected).flat().sort());
+  for (const [category, codes] of Object.entries(expected)) for (const code of codes) {
+    assert.ok(found.get(code).some((site) => site.shape === "本机游戏驱动错误工厂"));
+    assert.equal(contract.classifyError(code), category, code);
+    assert.equal(contract.dispositionFor(code).retryable, false, code);
   }
 });
 
