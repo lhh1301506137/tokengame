@@ -1,9 +1,8 @@
 "use strict";
 
-const crypto = require("node:crypto");
-
-const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];
-const SUITS = ["c", "d", "h", "s"];
+const nodeHoldem = typeof module === "object" && !!module.exports;
+const cards = nodeHoldem ? require("./playing-cards.cjs") : globalThis.TokenGoldPracticeCards;
+const { RANKS, standardDeck, shuffledDeck } = cards;
 const CATEGORY_NAMES = [
   "high_card",
   "one_pair",
@@ -16,65 +15,15 @@ const CATEGORY_NAMES = [
   "straight_flush",
 ];
 
-class HoldemRuleError extends Error {
-  constructor(code, status = 409, details = undefined) {
-    super(code);
-    this.name = "HoldemRuleError";
-    this.code = code;
-    this.status = status;
-    this.details = details;
-  }
-}
+class HoldemRuleError extends cards.CardRuleError {}
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function standardDeck() {
-  const cards = [];
-  for (const suit of SUITS) {
-    for (const rank of RANKS) cards.push(`${rank}${suit}`);
-  }
-  return cards;
-}
-
-function validateCard(card) {
-  if (typeof card !== "string" || card.length !== 2) {
-    throw new HoldemRuleError("invalid_card", 500, { card });
-  }
-  if (!RANKS.includes(card[0]) || !SUITS.includes(card[1])) {
-    throw new HoldemRuleError("invalid_card", 500, { card });
-  }
-  return card;
-}
-
-function validateDeck(deck) {
-  if (!Array.isArray(deck) || deck.length !== 52) {
-    throw new HoldemRuleError("invalid_deck_size", 500, { expected: 52, actual: deck?.length });
-  }
-  const checked = deck.map(validateCard);
-  if (new Set(checked).size !== checked.length) {
-    throw new HoldemRuleError("duplicate_card_in_deck", 500);
-  }
-  return [...checked];
-}
-
-function shuffledDeck(randomInt = (maximum) => crypto.randomInt(maximum)) {
-  const deck = standardDeck();
-  for (let index = deck.length - 1; index > 0; index -= 1) {
-    const swapIndex = randomInt(index + 1);
-    [deck[index], deck[swapIndex]] = [deck[swapIndex], deck[index]];
-  }
-  return deck;
-}
-
-function stackedDeck(topCards) {
-  if (!Array.isArray(topCards)) throw new HoldemRuleError("invalid_stacked_deck", 500);
-  const top = topCards.map(validateCard);
-  if (new Set(top).size !== top.length) throw new HoldemRuleError("duplicate_card_in_deck", 500);
-  const used = new Set(top);
-  return [...top, ...standardDeck().filter((card) => !used.has(card))];
-}
+function validateCard(card) { return cards.validateCard(card, HoldemRuleError); }
+function validateDeck(deck) { return cards.validateDeck(deck, HoldemRuleError); }
+function stackedDeck(topCards) { return cards.stackedDeck(topCards, HoldemRuleError); }
 
 function combinations(items, choose) {
   const result = [];
@@ -187,6 +136,43 @@ function positiveInteger(value, field) {
     throw new HoldemRuleError(`invalid_${field}`, 400);
   }
   return number;
+}
+
+// 同一张桌按实体座号顺时针轮庄。新人取得新的 seat_id，原玩家交过的大盲只记在原席。
+class HoldemButtonRotation {
+  constructor() {
+    this.buttonSeatIndex = null;
+    this.recentBigBlinds = [];
+  }
+
+  dealerIndexFor(seats) {
+    if (this.buttonSeatIndex === null) return 0;
+    const headsUp = seats.length === 2;
+    if (headsUp) {
+      for (const blind of this.recentBigBlinds) {
+        const payerIndex = seats.findIndex(seat => seat.seat_id === blind.seat_id);
+        if (payerIndex !== -1) return payerIndex;
+      }
+    }
+    // 两席都未贴过大盲时，从上次的大盲位置顺时针找新大盲，对面拿按钮。
+    const anchor = headsUp ? this.recentBigBlinds[0].seat_index : this.buttonSeatIndex;
+    const next = seats.findIndex(seat => seat.seat_index > anchor);
+    const clockwise = next === -1 ? 0 : next;
+    return headsUp ? 1 - clockwise : clockwise;
+  }
+
+  recordHand(seats, hand) {
+    this.record(seats[hand.dealerIndex], seats[hand.bigBlindIndex]);
+  }
+
+  record(button, bigBlind) {
+    this.buttonSeatIndex = button.seat_index;
+    // 每个实体座号只保留最近一次，由新到旧搜索，暂离不会抹掉仍在座玩家的历史。
+    this.recentBigBlinds = [
+      { seat_id: bigBlind.seat_id, seat_index: bigBlind.seat_index },
+      ...this.recentBigBlinds.filter(seat => seat.seat_index !== bigBlind.seat_index),
+    ];
+  }
 }
 
 class HoldemHand {
@@ -642,17 +628,26 @@ class HoldemHand {
     for (const level of levels) {
       const contributors = this.seats.filter((seat) => seat.total_commitment >= level);
       const amount = (level - previous) * contributors.length;
+      previous = level;
       if (contributors.length === 1) {
         refunds.push({ player_id: contributors[0].id, amount });
-      } else {
-        pots.push({
-          amount,
-          cap: level,
-          contributor_ids: contributors.map((seat) => seat.id),
-          eligible_player_ids: contributors.filter((seat) => !seat.folded).map((seat) => seat.id),
-        });
+        continue;
       }
-      previous = level;
+      const eligibleIds = contributors.filter(seat => !seat.folded).map(seat => seat.id);
+      const last = pots.at(-1);
+      // 投入门槛只升不降，资格集合只会缩小。相邻两层人数相等即为同一批玩家。
+      // 最低层的贡献者已包含所有死钱，cap 则记到这一个池的最高匹配额。
+      if (last && last.eligible_player_ids.length === eligibleIds.length) {
+        last.amount += amount;
+        last.cap = level;
+        continue;
+      }
+      pots.push({
+        amount,
+        cap: level,
+        contributor_ids: contributors.map(seat => seat.id),
+        eligible_player_ids: eligibleIds,
+      });
     }
     return { pots, refunds };
   }
@@ -849,6 +844,7 @@ class HoldemHand {
         round_commitment: seat.round_commitment,
         total_commitment: seat.total_commitment,
         status: seat.folded ? "folded" : seat.all_in ? "all_in" : "active",
+        ...(this.voluntaryReveals.has(seat.id) && { voluntarily_revealed: true }),
         hole_cards: this.visibleHoleCards(seat, viewerId),
       })),
       legal_actions: viewerId ? this.legalActions(viewerId) : [],
@@ -868,8 +864,9 @@ class HoldemHand {
   }
 }
 
-module.exports = {
+const holdem = {
   CATEGORY_NAMES,
+  HoldemButtonRotation,
   HoldemHand,
   HoldemRuleError,
   compareEvaluations,
@@ -879,3 +876,5 @@ module.exports = {
   stackedDeck,
   standardDeck,
 };
+if (nodeHoldem) module.exports = holdem;
+else globalThis.TokenGoldPracticeHoldem = Object.freeze({ HoldemHand });

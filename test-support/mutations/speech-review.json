@@ -1,0 +1,190 @@
+{
+  "name": "speech-review",
+  "note": "评估与发言的复盘位置、公开范围、行动归属与视图清理",
+  "mutations": [
+    {
+      "id": "speech-review-cursor",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "review.omitted + review.actions.length",
+      "replace": "0",
+      "test": "test/late-speech-projection.test.cjs",
+      "note": "取错启动步数"
+    },
+    {
+      "id": "speech-review-model",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "delete event.payload.review_steps;",
+      "replace": "",
+      "test": "test/late-speech-projection.test.cjs",
+      "note": "向模型附加临时复盘位置"
+    },
+    {
+      "id": "speech-review-start",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "start: before.step, published: after.step",
+      "replace": "start: after.step, published: after.step",
+      "test": "test/late-speech-projection.test.cjs",
+      "note": "把公开当作评估开始"
+    },
+    {
+      "id": "speech-review-publish",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "published: after.step",
+      "replace": "published: before.step",
+      "test": "test/late-speech-projection.test.cjs",
+      "note": "忽略期间行动"
+    },
+    {
+      "id": "speech-review-host",
+      "file": "src/host/table-view-model.cjs",
+      "find": "message.review_steps = { hand_id: steps.hand_id, start: steps.start, published: steps.published };",
+      "replace": "",
+      "test": "test/late-speech-projection.test.cjs",
+      "note": "丢失发言依据"
+    },
+    {
+      "id": "speech-review-hole",
+      "file": "web/table/replay-theater.mjs",
+      "find": "const hand = publicHand(source, game);\n  if (!hand?.opening || hand.omitted) return [];",
+      "replace": "const hand = publicHand({...source,omitted:0}, game);\n  if (!hand?.opening || hand.omitted) return [];",
+      "test": "test/speech-review.test.cjs",
+      "note": "忽略缺失前缀"
+    },
+    {
+      "id": "speech-review-street",
+      "file": "web/table/replay-theater.mjs",
+      "find": "entry.street !== expected || ",
+      "replace": "",
+      "test": "test/speech-review.test.cjs",
+      "note": "不检查发牌顺序"
+    },
+    {
+      "id": "speech-review-board",
+      "file": "web/table/replay-theater.mjs",
+      "find": "frame.board.some((card, n) => card !== board[n])",
+      "replace": "false",
+      "test": "test/speech-review.test.cjs",
+      "note": "只按最终牌面倒推"
+    },
+    {
+      "id": "speech-review-length",
+      "file": "web/table/replay-theater.mjs",
+      "find": "board.length !== frame.board.length ||",
+      "replace": "false ||",
+      "test": "test/speech-review.test.cjs",
+      "note": "允许发街时夹带未来牌"
+    },
+    {
+      "id": "speech-review-actor",
+      "file": "web/table/table-experience.js",
+      "find": "seats.length !== 1 || !Number.isInteger(m.seat_index)",
+      "replace": "!seats.length || !Number.isInteger(m.seat_index)",
+      "test": "test/speech-review.test.cjs",
+      "note": "信任两个相同席位"
+    },
+    {
+      "id": "speech-review-seat",
+      "file": "web/table/table-experience.js",
+      "find": "seats[0].seat !== m.seat_index + 1",
+      "replace": "false",
+      "test": "test/speech-review.test.cjs",
+      "note": "错位解说"
+    },
+    {
+      "id": "speech-review-hidden",
+      "file": "web/table/table-experience.js",
+      "find": "m.hidden !== false || m.channel !== \"TABLE_PUBLIC\"",
+      "replace": "m.hidden === true || m.channel !== \"TABLE_PUBLIC\"",
+      "test": "test/speech-review.test.cjs",
+      "note": "默认未声明可见即显示"
+    },
+    {
+      "id": "speech-review-channel",
+      "file": "web/table/table-experience.js",
+      "find": "m.channel !== \"TABLE_PUBLIC\" || !m.text ||",
+      "replace": "!m.text ||",
+      "test": "test/speech-review.test.cjs",
+      "note": "允许非公开发言"
+    },
+    {
+      "id": "speech-review-wrong-hand",
+      "file": "web/table/table-experience.js",
+      "find": "steps?.hand_id !== hand.hand_id",
+      "replace": "!steps",
+      "test": "test/speech-review.test.cjs",
+      "note": "跨手发言"
+    },
+    {
+      "id": "speech-review-basis",
+      "file": "web/table/table-experience.js",
+      "find": "m.based_on_street !== frames[start].street",
+      "replace": "false",
+      "test": "test/speech-review.test.cjs",
+      "note": "标注与实际街道冲突"
+    },
+    {
+      "id": "speech-review-late",
+      "file": "web/table/table-experience.js",
+      "find": "m.late !== (frames[start].street !== frames[published].street)",
+      "replace": "false",
+      "test": "test/speech-review.test.cjs",
+      "note": "跨街未标迟到"
+    },
+    {
+      "id": "speech-review-repeated",
+      "file": "web/table/table-experience.js",
+      "find": "entries.has(m.sequence) ? null : m",
+      "replace": "m",
+      "test": "test/speech-review.test.cjs",
+      "note": "重复序号被覆盖"
+    },
+    {
+      "id": "speech-review-prefix",
+      "file": "web/table/table-experience.js",
+      "find": "published > index ||",
+      "replace": "published >= frames.length ||",
+      "test": "test/speech-review.test.cjs",
+      "note": "提前展示未来发言"
+    },
+    {
+      "id": "speech-review-after",
+      "file": "web/table/table-experience.js",
+      "find": "i > published && i <= index && f.actor === seat",
+      "replace": "i > published && f.actor === seat",
+      "test": "test/speech-review.test.cjs",
+      "note": "提前展示后来行动"
+    },
+    {
+      "id": "speech-review-speaker",
+      "file": "web/table/table-experience.js",
+      "find": "i <= index && f.actor === seat",
+      "replace": "i <= index",
+      "test": "test/speech-review.test.cjs",
+      "note": "错把对手的下一步记给当前席"
+    },
+    {
+      "id": "speech-review-range",
+      "file": "web/table/table-experience.js",
+      "find": "frames.slice(start + 1, published + 1)",
+      "replace": "frames.slice(start + 1)",
+      "test": "test/speech-review.test.cjs",
+      "note": "用结算后见解展示未来动作"
+    },
+    {
+      "id": "speech-review-clear",
+      "file": "web/table/table-experience.js",
+      "find": "context.hidden = !scene;",
+      "replace": "context.hidden = false;",
+      "test": "test/review-note-continuity.test.cjs",
+      "note": "空组仍显示"
+    },
+    {
+      "id": "speech-review-erase",
+      "file": "web/table/table-experience.js",
+      "find": "if (!scene) context.open = false;",
+      "replace": "if (!scene) return;",
+      "test": "test/review-note-continuity.test.cjs",
+      "note": "清空后仍残留引用"
+    }
+  ]
+}

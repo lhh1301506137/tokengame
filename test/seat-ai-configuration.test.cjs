@@ -72,7 +72,7 @@ for (const [label, mutate] of [
   ["昵称换行", (v) => { v.configuration.name = "a\nb"; }],
   ["昵称NUL", (v) => { v.configuration.name = "a\0b"; }],
   ["昵称非文本", (v) => { v.configuration.name = 123; }],
-  ["昵称41字素", (v) => { v.configuration.name = "😀".repeat(41); }],
+  ["昵称11字素", (v) => { v.configuration.name = "😀".repeat(11); }],
   ["昵称码元超限", (v) => { v.configuration.name = "a" + "\u0301".repeat(256); }],
   ["昵称非法Unicode", (v) => { v.configuration.name = "\ud800"; }],
   ["空头像", (v) => { v.configuration.avatar = ""; }],
@@ -115,7 +115,7 @@ test("配置拒绝访问器且不执行getter，合法Unicode字素边界可提�
   Object.defineProperty(input, "configuration", { enumerable: true, get() { reads++; return DEFAULT; } });
   assert.throws(() => f.store.configureSeatAi(input), error("seat_ai_configuration_invalid", 400));
   assert.equal(reads, 0);
-  assert.equal(f.configure({ ...DEFAULT, name: "😀".repeat(40), avatar: FAMILY.repeat(4) }).configuration.revision, 1);
+  assert.equal(f.configure({ ...DEFAULT, name: "😀".repeat(10), avatar: FAMILY.repeat(4) }).configuration.revision, 1);
 });
 
 test("姓名和头像统一拒绝全部换行字符，但保留合法文本原有空格", () => {

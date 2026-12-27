@@ -84,8 +84,8 @@
     {
       "id": "F3-12-AI路径不注入房间事实",
       "file": "src/authority/table-orchestrator.cjs",
-      "find": "    return this.ai.resolveEvaluation({\n      ...input,\n      roomBindingId: room.room_binding_id,\n      tableRulesVersion: room.table_rules_version,\n    });",
-      "replace": "    return this.ai.resolveEvaluation({\n      roomBindingId: room.room_binding_id,\n      tableRulesVersion: room.table_rules_version,\n      ...input,\n    });",
+      "find": "    return this.ai.resolveEvaluation({\n      ...input,\n      handBasis: this.speechBasis(),\n      roomBindingId: room.room_binding_id,\n      tableRulesVersion: room.table_rules_version,\n    });",
+      "replace": "    return this.ai.resolveEvaluation({\n      handBasis: this.speechBasis(),\n      roomBindingId: room.room_binding_id,\n      tableRulesVersion: room.table_rules_version,\n      ...input,\n    });",
       "why": "让宿主传的房间事实覆盖权威的：宿主可以指定一个自己确认过的房间去过门。"
     },
     {

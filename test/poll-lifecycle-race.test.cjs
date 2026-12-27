@@ -109,32 +109,29 @@ function handlerBody(code, anchor) {
   throw new Error(`${anchor} 的函数体没有闭合`);
 }
 
-test("客户端：post 把中止句柄真的交给了 fetch", () => {
-  // 这一条补的是最危险的一种缺陷：post 收下 signal 却不往 fetch 传。
-  //
-  // 危险在于所有中止代码看上去都还在——stopPolling 里的 abort() 调得到、不报错、
-  // 也确实把 AbortController 置成了已中止，只是那个句柄跟在飞的请求毫无关系，请求
-  // 照样到达服务端。上面几条断言（stopPolling 里有 abort、顺序对）全都照样通过。
-  // handlerBody 在这里用不了：它取锚点之后的第一个 {，而 post 的第一个 { 是参数上的
-  // { signal } 解构，不是函数体。顶层函数直接切到行首那个 } 为止。
-  const code = clientCode();
-  const start = code.indexOf("async function post(");
-  assert.notEqual(start, -1, "找不到 post");
-  const end = code.indexOf("\n}", start);
-  assert.notEqual(end, -1, "post 没有闭合");
-  const body = code.slice(start, end);
-  // 1. 参数上解构出 signal。
-  assert.ok(/async function post\([^)]*\{\s*signal\s*\}/.test(code),
-    "post 应当在参数上解构出 signal");
-  // 2. fetch 的选项对象里出现 signal。
-  const fetchCall = body.slice(body.indexOf("fetch("), body.indexOf("});"));
-  assert.ok(/\bsignal\b/.test(fetchCall),
-    "fetch 的选项里必须带上 signal，否则中止句柄只是装饰——"
-    + "abort() 调得到也不报错，但请求照样到达服务端");
-  // 3. 函数体里不能再声明一个同名变量把参数遮掉。少了这一条，
-  //    「签名还接着、值被丢掉」那种写法仍然满足前两条。
-  assert.ok(/(const|let|var)\s+signal\b/.test(body) === false,
-    "post 里不该重新声明 signal——那会把参数上解构出来的那个遮掉");
+test("客户端：post 把中止句柄真的交给了 fetch", async () => {
+  const source = clientCode().match(/^async function post\([\s\S]*?^}/m)?.[0];
+  assert.ok(source, "找不到客户端 post");
+  const requests = [];
+  const ctx = vm.createContext({
+    fetch: async (route, options) => {
+      requests.push({ route, options });
+      return { ok: true, async json() { return { ok: true }; } };
+    },
+  });
+  vm.runInContext(source, ctx);
+  for (const [route, inviteSite] of [["/api/view"], ["/api/room/preview", "ab12345678ef"]]) {
+    const control = new AbortController();
+    await ctx.post(route, {}, { signal: control.signal, inviteSite });
+    const request = requests.at(-1);
+    assert.equal(request.route, route);
+    assert.equal(request.options.signal, control.signal);
+    assert.equal(request.options.headers["x-tokengold-invitation-site"], inviteSite);
+    control.abort();
+    assert.equal(request.options.signal.aborted, true);
+  }
+  await ctx.post("/api/view", {});
+  assert.equal(Object.hasOwn(requests.at(-1).options, "signal"), false);
 });
 
 test("协调器：掉线之后一次带 connection_id 的轮询会把连接重新建起来", async (t) => {
@@ -284,16 +281,24 @@ test("客户端：轮询周期没有被顺手改掉", () => {
 // 只替换网络、计时器和渲染边界。每次 tick 是原 setInterval 的一拍。
 function pollPage(t) {
   const source = clientSource();
-  const stateStart = source.indexOf("const state = {");
+  const stateStart = source.indexOf("const VIEW_TIMEOUT_MIN_MS =");
   const stateEnd = source.indexOf("\n};", stateStart) + 3;
   const pollStart = source.indexOf("function startPolling()");
   const pollEnd = source.indexOf("\nconst TERMINAL_SESSION_CODES", pollStart);
   assert.ok(stateStart >= 0 && stateEnd > stateStart && pollStart >= 0 && pollEnd > pollStart);
   const requests = [], rendered = [], accepted = [], errors = [], intervals = new Map();
-  let nextTimer = 0;
+  const connectionStates = [];
+  let nextTimer = 0, now = 0;
   const context = vm.createContext({
-    DEFAULT_APPEARANCE: {}, DEFAULT_AI_STUDIO: {}, AbortController,
+    DEFAULT_APPEARANCE: {}, initialProfile: require("../src/shared/ai-profile.cjs").defaultProfileContent(), AbortController,
     seatDeparture: null,
+    Date: { now: () => now },
+    document: { hidden: false },
+    setConnState: (kind) => connectionStates.push(kind),
+    handSubmission: null,
+    actionPrompt: { close() { context.closed = true; } },
+    renderActions() { context.locked = run("state.checkingTurn"); },
+    showChatTurn() {},
     wakeControls: { viewTicket: () => ({}), acceptView: (_ticket, view) => accepted.push(view) },
     post(route, body, { signal }) {
       assert.equal(route, "/api/view");
@@ -309,16 +314,21 @@ function pollPage(t) {
       return id;
     },
     clearInterval: (id) => intervals.delete(id),
-    el: (id) => id,
+    el: (id) => id === "conn-state" ? { dataset:{ state:connectionStates.at(-1) } } : id,
     clearError() {},
     showError: (_node, error) => errors.push(error.code),
     render: (view) => rendered.push(view),
     maybeAutoConnectSeat() {},
-    TERMINAL_SESSION_CODES: ["web_session_unknown", "seat_credential_revoked", "seat_not_found"],
     explain: (error) => error.code,
     returnToEntry() { run("stopPolling(); state.sessionToken = null; state.view = null"); },
   });
-  new vm.Script(`${source.slice(stateStart, stateEnd)}\n${source.slice(pollStart, pollEnd)}`, { filename: CLIENT }).runInContext(context);
+  const codesEnd = source.indexOf("];", pollEnd) + 2;
+  assert.ok(codesEnd > pollEnd);
+  const visibilityStart = source.indexOf("const pendingVisibility =");
+  const visibilityEnd = source.indexOf("function hideButton(", visibilityStart);
+  assert.ok(visibilityStart >= 0 && visibilityEnd > visibilityStart);
+  new vm.Script([source.slice(stateStart, stateEnd), source.slice(visibilityStart, visibilityEnd),
+    source.slice(pollStart, codesEnd)].join("\n"), { filename: CLIENT }).runInContext(context);
   const run = (code) => vm.runInContext(code, context);
   run("state.sessionToken = 'synthetic-session'; state.connectionId = 'synthetic-connection'");
   const flush = () => new Promise(setImmediate);
@@ -328,15 +338,69 @@ function pollPage(t) {
     for (const request of requests) request.reject(Object.assign(new Error("cancelled"), { name: "AbortError" }));
     await flush();
   });
-  return { run, requests, rendered, accepted, errors, intervals, flush,
+  return { run, requests, rendered, accepted, errors, intervals, flush, connectionStates,
+    advance(ms) { now += ms; },
     tick() { for (const callback of [...intervals.values()]) void callback(); },
     async respond(index, tag) {
       assert.ok(requests[index], `请求 ${index} 确实已发出`);
-      requests[index].resolve({ view: { tag, model_connection: { state: tag } } });
+      requests[index].resolve({ view: { tag, seats:[{is_viewer:true}], hand:null,
+        action_panel:{is_actor:false,legal_actions:[]}, model_connection: { state: tag } } });
       await flush();
     },
   };
 }
+
+test("只有提问成功之后发起并被采用的视图能开放下一次快捷提问", async t => {
+  const page = pollPage(t);
+  page.run("startPolling()");
+  page.run("state.questionSync = {hand:'h'}");
+  await page.respond(0,"before");
+  assert.ok(page.run("state.questionSync"));
+  page.run("void refresh()");
+  page.run("state.questionSync = {hand:'h'}");
+  await page.respond(1,"before-second");
+  assert.ok(page.run("state.questionSync"));
+  page.run("void refresh();void refresh()");
+  await page.respond(2,"superseded");
+  assert.ok(page.run("state.questionSync"));
+  page.requests[3].resolve({view:{seats:[],hand:null}});
+  await page.flush();
+  assert.ok(page.run("state.questionSync"));
+  page.run("void refresh()");
+  await page.respond(4,"accepted");
+  assert.equal(page.run("state.questionSync"),null);
+});
+
+test("损坏的席位或手牌不写进当前视图，也不交给助手，下一次正常轮询恢复", async t => {
+  const page = pollPage(t);
+  page.run("startPolling()");
+  await page.respond(0, "original");
+  const valid = page.run("state.view");
+  const bad = [null, {seats: "nope", hand:null}, {seats:[], hand:null},
+    {seats:[null], hand:null}, {seats:[{}]}, {seats:[{}], hand:[]},
+    {seats:[{}], room:{hand_active:true}, hand:null}].map(frame=>frame&&({...valid,...frame,
+      hand:frame.hand}));
+  const active={...valid,hand:{status:"active",hand_id:"h",revision:4}};
+  const actor={is_actor:true,hand_id:"h",expected_revision:4,legal_actions:[{type:"call",amount:4}]};
+  for (const action_panel of [null,{...actor,legal_actions:null},{...actor,legal_actions:[null]},
+    {...actor,hand_id:"old"},{...actor,expected_revision:3}]) bad.push({...active,action_panel});
+  for (const view of bad) {
+    page.tick();
+    page.requests.at(-1).resolve({view});
+    await page.flush();
+    assert.equal(page.connectionStates.at(-1), "syncing");
+    assert.equal(page.run("state.view"), valid);
+    assert.equal(page.errors.at(-1), "invalid_table_view");
+  }
+  assert.equal(page.errors.length,bad.length);
+  assert.equal(page.rendered.length,1);
+  assert.equal(page.accepted.length,1);
+  page.tick();
+  await page.respond(bad.length + 1, "updated");
+  assert.equal(page.run("state.view.tag"), "updated");
+  assert.equal(page.connectionStates.at(-1), "connected");
+  assert.equal(page.accepted.length,2);
+});
 
 test("慢于三拍的自动轮询不被下一拍替换，持续有新视图应用", { timeout: 2_000 }, async (t) => {
   const page = pollPage(t);
@@ -353,6 +417,124 @@ test("慢于三拍的自动轮询不被下一拍替换，持续有新视图应�
   await page.respond(1, "unbound");
   assert.equal(page.rendered.length, 2);
   assert.equal(page.run("state.view.model_connection.state"), "unbound");
+});
+
+test("切回牌桌时丢弃卡住的请求，立即显示新席位，迟到的旧响应无法回滚", async (t) => {
+  const page = pollPage(t);
+  page.run("startPolling()");
+  page.advance(5_999);
+  page.run("syncVisibleTable()");
+  assert.equal(page.requests.length, 1);
+  page.run("document.hidden = true");
+  page.advance(1);
+  page.run("syncVisibleTable()");
+  assert.equal(page.requests[0].signal.aborted, false);
+  page.run("document.hidden = false; syncVisibleTable(); syncVisibleTable()");
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.requests[0].signal.aborted, true);
+  assert.equal(page.requests[1].signal.aborted, false);
+  assert.deepEqual(page.connectionStates, ["syncing"]);
+  await page.respond(1, "two-seats");
+  await page.respond(0, "one-seat");
+  assert.equal(page.run("state.view.tag"), "two-seats");
+  assert.deepEqual(page.connectionStates, ["syncing", "connected"]);
+  page.run("stopPolling(); syncVisibleTable()");
+  assert.equal(page.requests.length, 2, "离桌之后的窗口事件不能复活旧席位");
+});
+
+test("后台确认失效，切回立即取新帧，旧请求即使在六秒内先完成也不能解锁", async t => {
+  const page = pollPage(t);
+  page.run("startPolling()");
+  await page.respond(0, "active");
+  page.run('state.view.hand={status:"active"}; document.hidden=true; syncVisibleTable({type:"visibilitychange"})');
+  assert.equal(page.run("closed"),true);
+  page.tick();
+  page.advance(740);
+  page.run('document.hidden=false; syncVisibleTable({type:"visibilitychange"}); syncVisibleTable()');
+  assert.equal(page.requests.length,3);
+  assert.equal(page.run("locked && state.checkingTurn"),true);
+  await page.respond(1,"hidden");
+  assert.equal(page.run("state.view.tag"),"active");
+  assert.equal(page.run("state.checkingTurn"),true);
+  await page.respond(2,"fresh");
+  assert.equal(page.run("state.checkingTurn"),false);
+  assert.deepEqual(page.accepted.map(v=>v.tag),["active","fresh"]);
+  page.run('state.view.hand={status:"active"}; syncVisibleTable({type:"pageshow",persisted:true})');
+  assert.equal(page.run("state.checkingTurn"),true);
+  page.run("stopPolling()");
+  assert.equal(page.run("state.checkingTurn"),false);
+});
+
+test("双窗口重新聚焦超过一拍才强制核对，连续聚焦不能把新请求一直挤掉",async t=>{
+  const page=pollPage(t);
+  page.run("startPolling()");
+  await page.respond(0,"visible");
+  page.run('state.view.hand={status:"active"}; state.lastSyncAt=Date.now()');
+  page.tick();
+  page.advance(699);
+  page.run('syncVisibleTable({type:"focus"})');
+  assert.equal(page.requests.length,2);
+  page.advance(1);
+  page.run('syncVisibleTable({type:"focus"});syncVisibleTable({type:"focus"})');
+  assert.equal(page.requests.length,3);
+  assert.equal(page.run("state.checkingTurn"),true);
+  await page.respond(2,"focused");
+  await page.respond(1,"background");
+  assert.equal(page.run("state.view.tag"),"focused");
+  assert.equal(page.run("state.checkingTurn"),false);
+});
+
+test("页面冻结后响应先于计时器恢复，过期帧不能冒充新行动", async t => {
+  const page = pollPage(t);
+  page.run("startPolling()");
+  await page.respond(0,"original");
+  page.tick();
+  page.advance(6000);
+  await page.respond(1,"expired");
+  assert.equal(page.run("state.view.tag"),"original");
+  assert.deepEqual(page.connectionStates,["connected","syncing"]);
+  assert.equal(page.run("state.viewTimeoutMs"),12000);
+  page.tick();
+  page.advance(8999);
+  await page.respond(2,"fresh");
+  assert.deepEqual(page.rendered.map(v=>v.tag),["original","fresh"]);
+});
+
+test("旧请求超时不影响仍在时限内的显式刷新", async (t) => {
+  const page = pollPage(t);
+  page.run("startPolling()");
+  page.advance(4_000);
+  const explicit = page.run("refresh()");
+  page.advance(2_100);
+  page.tick();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.requests[0].signal.aborted, true);
+  assert.equal(page.requests[1].signal.aborted, false);
+  assert.deepEqual(page.connectionStates, []);
+  await page.respond(0, "old");
+  await page.respond(1, "new");
+  await explicit;
+  assert.deepEqual(page.rendered.map(view => view.tag), ["new"]);
+});
+
+test("持续慢于初始超时的网络仍能交付名单，恢复快速响应后缩回等待", async (t) => {
+  const page = pollPage(t);
+  page.run("startPolling()");
+  page.advance(6_001);
+  page.tick();
+  page.advance(9_000);
+  page.tick();
+  assert.equal(page.requests.length, 2);
+  await page.respond(1, "slow-but-online");
+  assert.equal(page.run("state.view.tag"), "slow-but-online");
+  page.tick();
+  page.advance(9_000);
+  page.tick();
+  assert.equal(page.requests.length, 3);
+  await page.respond(2, "still-online");
+  page.tick();
+  await page.respond(3, "fast-again");
+  assert.equal(page.run("state.viewTimeoutMs"), 6_000);
 });
 
 test("操作后显式 refresh 发新请求且等待应用，不复用操作前旧轮询", { timeout: 2_000 }, async (t) => {
@@ -444,6 +626,7 @@ test("当前非终态网络失败后下一拍仍刷新，当前终态失败停�
   page.requests[0].reject(Object.assign(new Error("network"), { code: "network" }));
   await page.flush();
   assert.deepEqual(page.errors, ["network"]);
+  assert.deepEqual(page.connectionStates, ["syncing"]);
   page.tick();
   assert.equal(page.requests.length, 2);
   page.requests[1].reject(Object.assign(new Error("gone"), { code: "seat_credential_revoked" }));
@@ -452,6 +635,17 @@ test("当前非终态网络失败后下一拍仍刷新，当前终态失败停�
   assert.equal(page.intervals.size, 0);
   page.tick();
   assert.equal(page.requests.length, 2);
+});
+
+test("空房已回收，旧页面收到 room_not_found 即释放会话且不再发送心跳", async t => {
+  const page = pollPage(t);
+  page.run("startPolling()");
+  page.requests[0].reject(Object.assign(new Error("retired"), {code:"room_not_found"}));
+  await page.flush();
+  assert.equal(page.run("state.sessionToken"),null);
+  assert.equal(page.intervals.size,0);
+  page.run("syncVisibleTable()");
+  assert.equal(page.requests.length,1);
 });
 
 test("启动 interval 前显式刷新仍可用，启动时不取代它且完成后继续自动拍", { timeout: 2_000 }, async (t) => {

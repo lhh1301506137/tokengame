@@ -13,7 +13,7 @@
     {
       "id": "read-only-status-invents-page-proof",
       "file": "web/table/agent-connection.mjs",
-      "find": "const deviceAiReady = host.ai_test && this.#deviceProof?.connectionId === host.connection_id\n      && this.#deviceProof?.testId === host.test_id;",
+      "find": "const deviceAiReady = host.ai_test && this.#deviceProof?.connectionId === host.connection_id\n      && this.#deviceProof?.testId === host.test_id\n      && this.#deviceProof.sessionId === (session?.session_id ?? null)\n      && this.#deviceProof.host === (session?.host ?? null);",
       "replace": "const deviceAiReady = host.ai_test;",
       "test": "test/agent-connection.test.cjs",
       "note": "取消、换连接或没有本页回执时，不得只凭服务端true恢复私测绿色。"

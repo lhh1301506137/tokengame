@@ -7,6 +7,7 @@ const { InProcessCoreClient } = require("../src/host/core-client.cjs");
 const { TableWebHost } = require("../src/host/table-web-host.cjs");
 const { LocalAgent } = require("../src/agent/server.cjs");
 const { createSeatRunner } = require("../src/agent/seat-runner.cjs");
+const { USAGE_SCOPE_HEADER } = require("../src/shared/model-connection-file.cjs");
 const deferred = () => Promise.withResolvers();
 async function observed(promise) {
   let timer;
@@ -118,6 +119,7 @@ async function fixture(t, options = {}) {
     profileBinding = { profile_id: profile.profile_id, revision: 1, configuration_revision: config.body.result.configuration.revision };
   }
   const activation = await request(old, "seat.activate", { connection: bound.connection,
+    ...(options.limits && { usage_policy: options.limits }),
     ...(profileBinding ? { profile_binding: profileBinding } : {}) });
   const active = await send(routes["seat.activate"], activation, old);
   assert.equal(active.status, 200);
@@ -125,6 +127,66 @@ async function fixture(t, options = {}) {
   return { agent, host, core, counts, a, b, bound, old, fresh, activation, act, table, bind, send, op, request, status, recover,
     authorize, runner: () => runner, advance: (ms) => { at += ms; } };
 }
+
+for (const legacy of [false, true]) test(`同席换令牌重绑，${legacy ? "旧桌等首次权威事件核对" : "新桌首次事件前恢复已耗尽额度"}`, async t => {
+  const limits = { mode: "standard", per_hand: 1, per_session: 1 };
+  const routes = [], commands = [];
+  let malformed = false;
+  const f = await fixture(t, { legacySeat: true, limits, async fetchWrapper(url, init, send) {
+    routes.push(new URL(url).pathname);
+    if (url.endsWith("/api/model/command")) {
+      const { command, params } = JSON.parse(init.body);
+      commands.push([command, params.skip_work]);
+    }
+    if (!url.endsWith("/api/model/check")) return send(url, init);
+    assert.equal(init.headers[USAGE_SCOPE_HEADER], "v1");
+    if (legacy) delete init.headers[USAGE_SCOPE_HEADER];
+    const response = await send(url, init);
+    if (!malformed) return response;
+    return new Response(response.body, { headers: { [USAGE_SCOPE_HEADER]: "v1.bad" } });
+  } });
+  const speak = text => f.act(f.b.session_token, "chat.say", { text, idempotency_key: randomUUID() });
+  assert.equal(f.agent.usageSessions.size, 0);
+  assert.equal((await speak("第一次提问")).status, 200);
+  assert.deepEqual(await f.runner().tick(), { claimed: 1, resolved: 1 });
+  const usage = f.runner().usage(true), hand = f.runner().handUsage(true);
+  assert.equal(usage.calls, 1);
+  assert.equal(f.counts.evaluations, 1);
+  assert.equal((await f.op(f.old, "seat.revoke", { activation_id: f.agent.active.id })).status, 200);
+  const { connection } = await f.bind(f.a.session_token);
+  assert.notEqual(connection.model_token, f.bound.connection.model_token);
+  const activate = () => f.op(f.fresh, "seat.activate", { connection, usage_policy: limits });
+  if (!legacy) {
+    malformed = true;
+    assert.equal((await activate()).body.code, "agent_table_check_failed");
+    assert.equal(f.counts.connects, 1);
+    malformed = false;
+  }
+  routes.length = 0;
+  assert.equal((await activate()).status, 200);
+  assert.deepEqual(routes, ["/api/model/check"]);
+  assert.equal(f.agent.usageSessions.size, 1);
+  if (legacy) {
+    assert.equal(f.runner().usage().hand_index, null);
+    assert.equal(f.runner().handUsage(), null);
+  } else {
+    assert.deepEqual(f.runner().usage(true), usage);
+    assert.deepEqual(f.runner().handUsage(true), hand);
+  }
+  f.advance(5001);
+  assert.equal((await speak("下一条公开消息")).status, 200);
+  commands.length = 0;
+  // 新桌在认证检查后就知道整场额度已尽。旧桌直到启动一次权威回合
+  // 才能认出原席并静默清理。两条路径都不能再调模型。
+  assert.deepEqual(await f.runner().tick(), legacy ? { claimed: 1, resolved: 1 } : { claimed: 0, resolved: 0 });
+  assert.deepEqual(commands, legacy
+    ? [["ai.take_intents", undefined], ["ai.start", undefined], ["ai.resolve", undefined]]
+    : [["ai.take_intents", "session"]]);
+  assert.deepEqual(await f.runner().tick(), { claimed: 0, resolved: 0 });
+  assert.deepEqual(commands.at(-1), ["ai.take_intents", "session"]);
+  assert.equal(f.counts.evaluations, 1);
+  assert.deepEqual(f.runner().usage(true), { ...usage, skipped_budget: 1 });
+});
 
 test("刷新协议：真人取回原绑定后只转移控制，不换token/driver/runner/人格快照", async (t) => {
   const f = await fixture(t, { profile: true });

@@ -13,14 +13,14 @@
     {
       "id": "post-signal-always-undefined",
       "file": "web/table/table.js",
-      "find": "async function post(route, body, { signal } = {}) {",
-      "replace": "async function post(route, body, { signal: _ignored } = {}) {\n  const signal = undefined;",
+      "find": "async function post(route, body, { signal, inviteSite } = {}) {",
+      "replace": "async function post(route, body, { signal: _ignored, inviteSite } = {}) {\n  const signal = undefined;",
       "note": "同上的另一种写法：签名里还接着，值被丢掉。"
     },
     {
       "id": "stop-polling-only-clears-interval",
       "file": "web/table/table.js",
-      "find": "  for (const controller of state.pollRequests) controller.abort();",
+      "find": "  for (const controller of state.pollRequests.keys()) controller.abort();",
       "replace": "",
       "note": "仅丢引用和定时器，不取消旧请求。VM 检查全部在飞 signal 已中止；显式重叠时只取消最新一个也不足够。"
     },
@@ -55,15 +55,15 @@
     {
       "id": "leave-skips-polling-stop",
       "file": "web/table/table.js",
-      "find": "  stopPolling();\n  let localFailure = false;",
-      "replace": "  let localFailure = false;",
+      "find": "  stopPolling();\n  let localFailure = false, localRevoked = false;",
+      "replace": "  let localFailure = false, localRevoked = false;",
       "note": "离桌共用函数不先停轮询，已发心跳可能碰到待作废令牌；同时有真实页面VM的离桌检查。"
     },
     {
       "id": "disconnect-stops-polling-after-request",
       "file": "web/table/table.js",
-      "find": "  stopPolling();\n  try {\n    await post(\"/api/session/disconnect\", {",
-      "replace": "  try {\n    await post(\"/api/session/disconnect\", {",
+      "find": "  stopPolling();\n  setConnState(\"syncing\", \"正在断开牌桌\");\n  try {\n    await post(\"/api/session/disconnect\", {\n      session_token: ticket.session,\n      connection_id: ticket.connection,\n    }, { signal: AbortSignal.timeout(12_000) });",
+      "replace": "  setConnState(\"syncing\", \"正在断开牌桌\");\n  try {\n    await post(\"/api/session/disconnect\", {\n      session_token: ticket.session,\n      connection_id: ticket.connection,\n    }, { signal: AbortSignal.timeout(12_000) });\n    stopPolling();",
       "note": "掉线：先发请求再停轮询。这一半比离桌那一半更坏：轮询带着 connection_id，而 touchConnection 对一个已被摘掉的连接 id 会重新建连（拔网线场景要的行为），于是飞出去的那次 refresh 会把刚刚的掉线撤销——同桌看到掉线标记闪一下就没了，保留窗根本没开始走。这条竞态用响应围栏挡不住：请求已经到了服务端。只有顺序能修。"
     },
     {

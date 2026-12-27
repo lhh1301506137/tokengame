@@ -3,6 +3,10 @@
   "test": "test/managed-maintenance.test.cjs",
   "mutations": [
     {"id":"archive-unverified-receipt","file":"src/agent/managed-maintenance.cjs","find":"!verifyManagedReceipt(receipt, receipt.run_id)","replace":"false","note":"失败回执不能归档为已确认退出。"},
+    {"id":"friend-claude-wrong-container","file":"src/agent/launch-config.cjs","find":"if (host === DRIVER_HOSTS.CLAUDE_CODE) return SECOND_DIRS;","replace":"if (host === DRIVER_HOSTS.CLAUDE_CODE) return MAIN_DIRS;","note":"Claude 配置不得归档同目录中的 Codex 记录。"},
+    {"id":"friend-ignore-changed-batch","file":"src/agent/managed-maintenance.cjs","find":"if (expected !== undefined && sha(JSON.stringify(found)) !== expected) throw failure();","replace":"void expected;","note":"预览后替换同名回执需要重新核对。"},
+    {"id":"friend-ignore-confirmation","file":"scripts/friend-maintenance.cjs","find":"if (reply.trim() !== \"ARCHIVE\") return cancel();","replace":"void reply;","note":"仅在本机用户确认归档后移动。"},
+    {"id":"friend-ignore-config-change","file":"scripts/friend-maintenance.cjs","find":"if (current.host !== target.host || current.port !== target.port || current.stateDirectory !== target.stateDirectory) throw Error();","replace":"void current;","note":"用户确认期间更换目标助手应停止。"},
     {"id":"ignore-device-task-fence","file":"src/agent/managed-maintenance.cjs","find":"if (task && task.state !== \"owned\") throw failure();","replace":"void task;","note":"未知设备任务不能通过维护绕开。"},
     {"id":"skip-per-move-revalidation","file":"src/agent/managed-maintenance.cjs","find":"if (candidate(found.root, item.name)?.sha256 !== item.sha256) throw failure();","replace":"void item.sha256;","note":"开始时的扫描不能替代每次移动前的实际字节检查。"},
     {"id":"partial-failure-is-success","file":"src/agent/managed-maintenance.cjs","find":"status: \"partial_unknown\"","replace":"status: \"completed\"","note":"移动后抛错不能声称完整归档。"},

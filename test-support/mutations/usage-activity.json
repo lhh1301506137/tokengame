@@ -1,0 +1,97 @@
+{
+  "name": "usage-activity",
+  "note": "前台本席用量的状态核对、去重和展示。",
+  "mutations": [
+    {
+      "id": "ignore-public-activity",
+      "file": "web/table/agent-connection.mjs",
+      "find": "this.#armStatusTimer(this.#epoch, true);",
+      "replace": "this.#armStatusTimer(this.#epoch);",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "forgot-inflight-signal",
+      "file": "web/table/agent-connection.mjs",
+      "find": "this.#statusRead.activity = true;",
+      "replace": "this.#statusRead.activity = false;",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "allow-hidden-fast-reads",
+      "file": "web/table/agent-connection.mjs",
+      "find": "if (!this.#autoRefresh || this.#closed || globalThis.document?.hidden ||",
+      "replace": "if (!this.#autoRefresh || this.#closed ||",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "ignore-read-minimum",
+      "file": "web/table/agent-connection.mjs",
+      "find": "SEAT_EVENT_MIN_MS = 800",
+      "replace": "SEAT_EVENT_MIN_MS = 0",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "postpone-scheduled-read",
+      "file": "web/table/agent-connection.mjs",
+      "find": "Math.min(SEAT_USAGE_REFRESH_MS - age,",
+      "replace": "Math.min(SEAT_USAGE_REFRESH_MS,",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "report-old-meter-during-refresh",
+      "file": "web/table/agent-connection.mjs",
+      "find": "this.#usagePending ? { ...this.#seatUsage, refreshing: true }",
+      "replace": "false ? { ...this.#seatUsage, refreshing: true }",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "ignore-binding-change",
+      "file": "web/table/room-tools.js",
+      "find": "before.model_connection?.binding_id !== binding.binding_id || ",
+      "replace": "",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "skip-fast-answer",
+      "file": "web/table/room-tools.js",
+      "find": "b.hand_quota_remaining < a.hand_quota_remaining",
+      "replace": "false",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "ignore-hidden-other-speech",
+      "file": "web/table/room-tools.js",
+      "find": "m.hidden === false && m.speaker_type === \"SEAT_AI\"",
+      "replace": "m.speaker_type === \"SEAT_AI\"",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "report-earlier-hand-speech",
+      "file": "web/table/room-tools.js",
+      "find": "m.seat_id === seat.seat_id && m.hand_index === hand",
+      "replace": "m.seat_id === seat.seat_id",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "display-old-balance",
+      "file": "web/table/ai-usage.mjs",
+      "find": "if (u.refreshing && !cause)",
+      "replace": "if (false)",
+      "test": "test/ai-usage-hand.test.cjs"
+    },
+    {
+      "id": "ignore-known-cap",
+      "file": "web/table/ai-usage.mjs",
+      "find": "if (u.refreshing && !cause)",
+      "replace": "if (u.refreshing)",
+      "test": "test/ai-usage-hand.test.cjs"
+    },
+    {
+      "id": "suggest-pending-prompt",
+      "file": "web/table/table-experience.js",
+      "find": "if (allowance?.refreshing) return note",
+      "replace": "if (false) return note",
+      "test": "test/chat-guide.test.cjs"
+    }
+  ]
+}

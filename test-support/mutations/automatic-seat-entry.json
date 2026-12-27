@@ -11,8 +11,8 @@
     {
       "id": "automatic-entry-ignores-on-mode",
       "file": "web/table/table.js",
-      "find": "me.public_scope_reconfirm_reason == null && me.ai?.mode === \"ON\" && !state.disconnected",
-      "replace": "me.public_scope_reconfirm_reason == null && !state.disconnected",
+      "find": "me.public_scope_reconfirm_reason == null && me.ai?.mode === \"ON\"",
+      "replace": "me.public_scope_reconfirm_reason == null",
       "test": "test/table-wake-bootstrap.test.cjs"
     },
     {

@@ -102,7 +102,8 @@ function wired(store = memoryStore(), configuredPlugins = {}) {
   const dependencies = { clientFactory(opts) {
     state.clients++;
     assert.equal(opts.sourcePolicy, POLICY);
-    return f.client({ ...opts, turnTimeoutMs: 25000 });
+    // This fixture exercises plugin policy. Allow for event-loop contention in the full suite.
+    return f.client({ ...opts, requestTimeoutMs: 1_000, turnTimeoutMs: 25000 });
   } };
   const factory = configuredDriverFactory(environment, ROOT, dependencies);
   return { driver: factory({ taskStore: store }), factory, environment, dependencies, state, f, store };

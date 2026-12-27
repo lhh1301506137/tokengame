@@ -1,0 +1,83 @@
+{
+  "name": "turn-awareness",
+  "note": "只在隔离副本检查跨手消息、断线提示及行动时钟。",
+  "mutations": [
+    {
+      "id": "cross-hand-bubbles",
+      "file": "src/host/table-view-model.cjs",
+      "test": "test/seat-speech-projection.test.cjs",
+      "needle": "&& message.hand_index !== handIndex) continue;",
+      "replacement": "&& false) continue;"
+    },
+    {
+      "id": "treat-pre-game-as-unknown",
+      "file": "src/host/table-view-model.cjs",
+      "test": "test/seat-speech-projection.test.cjs",
+      "needle": "Number.isSafeInteger(message.hand_index) && message.hand_index >= 0",
+      "replacement": "Number.isSafeInteger(message.hand_index) && message.hand_index > 0"
+    },
+    {
+      "id": "other-seat-result",
+      "file": "web/table/table-experience.js",
+      "test": "test/table-recovery-summary.test.cjs",
+      "needle": "review.seats.find(s => s?.seat_id === before.viewer_seat_id)",
+      "replacement": "review.seats[0]"
+    },
+    {
+      "id": "trust-truncated-replay",
+      "file": "web/table/table-experience.js",
+      "test": "test/table-recovery-summary.test.cjs",
+      "needle": "review.omitted === 0 && Array.isArray(review.actions)",
+      "replacement": "Array.isArray(review.actions)"
+    },
+    {
+      "id": "replay-old-auto",
+      "file": "web/table/table-experience.js",
+      "test": "test/table-recovery-summary.test.cjs",
+      "needle": "step?.action === \"string\").slice(revision - 1)",
+      "replacement": "step?.action === \"string\").slice(0)"
+    },
+    {
+      "id": "confuse-rooms",
+      "file": "web/table/table-experience.js",
+      "test": "test/table-recovery-summary.test.cjs",
+      "needle": "room.room_id !== next?.room_id",
+      "replacement": "false"
+    },
+    {
+      "id": "false-turn",
+      "file": "web/table/table-experience.js",
+      "test": "test/table-recovery-summary.test.cjs",
+      "needle": "before.action_panel?.is_actor === false)) changes.push(\"轮到你\")",
+      "replacement": "true)) changes.push(\"轮到你\")"
+    },
+    {
+      "id": "stale-countdown",
+      "file": "web/table/table.js",
+      "test": "test/table-ui-layout.test.cjs",
+      "needle": "if (view && (kind !== \"connected\" || state.checkingTurn)) {",
+      "replacement": "if (false) {"
+    },
+    {
+      "id": "hide-on-every-poll",
+      "file": "web/table/table.js",
+      "test": "test/table-ui-layout.test.cjs",
+      "needle": "if (!recovering && before && after &&",
+      "replacement": "if (false && before && after &&"
+    },
+    {
+      "id": "keep-after-action",
+      "file": "web/table/table.js",
+      "test": "test/table-ui-layout.test.cjs",
+      "needle": "before.hand?.revision === after.hand?.revision && before.hand?.status === after.hand?.status",
+      "replacement": "before.hand?.status === after.hand?.status"
+    },
+    {
+      "id": "late-urgency",
+      "file": "web/table/table.js",
+      "test": "test/table-ui-layout.test.cjs",
+      "needle": "ms !== null && ms <= 5000 ? \"urgent\" : \"mine\"",
+      "replacement": "ms !== null && ms < 5000 ? \"urgent\" : \"mine\""
+    }
+  ]
+}

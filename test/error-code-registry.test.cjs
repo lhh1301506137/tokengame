@@ -55,6 +55,17 @@ const SHAPES = Object.freeze([
     pattern: /\bcode:\s*error\?\.[^\r\n]+:\s*"(probe_[a-z_]+)"/g,
   },
   {
+    name: "API 本机输入与启动",
+    files: ["src/run-api-agent.cjs"],
+    pattern: /\b(?:cliError|formatStartupError)\(\s*"(api_[a-z_]+)"/g,
+  },
+  {
+    name: "API 服务诊断",
+    files: ["src/host/api-game-driver.cjs"],
+    pattern: /\berror\.host_code\s*=\s*([^;]+);/g,
+    codes: match => [...match[1].matchAll(/"(api_[a-z_]+)"/g)].map(value => value[1]),
+  },
+  {
     name: "本机游戏驱动错误工厂",
     pattern: /\b(?:driverError|operation|phase)\(([^\r\n]*)/g,
     codes: (match) => [...new Set([...match[1].matchAll(/"(driver_[a-z_]+)"/g)].map((item) => item[1]))],
@@ -180,11 +191,17 @@ test("扫描本身没瞎", () => {
   }
 });
 
+test("入座结果未知和连接被替换都不可原样重发", () => {
+  assert.equal(contract.classifyError("connection_unconfirmed"), "execution_uncertain");
+  assert.equal(contract.classifyError("connection_superseded"), "conflict");
+});
+
 test("App Server 的真实出码点全部进入扫描并按副作用边界分类", () => {
   const found = collect();
   const expected = {
     configuration: [
       "app_server_invalid_configuration", "app_server_start_failed",
+      "app_server_session_model_unavailable", "app_server_session_model_mismatch", "app_server_default_effort_unconfirmed",
       "app_server_managed_package_unavailable", "app_server_managed_capacity",
       "app_server_source_policy_unsupported",
     ],
@@ -194,7 +211,7 @@ test("App Server 的真实出码点全部进入扫描并按副作用边界分类
     state: [
       "app_server_cancelled", "app_server_closed", "app_server_turn_interrupted",
       "app_server_sources_incomplete", "app_server_sources_changed",
-      "app_server_source_policy_busy", "app_server_source_policy_required",
+      "app_server_source_policy_busy", "app_server_source_policy_required", "app_server_thread_writer_busy",
     ],
     execution_uncertain: [
       "app_server_io_error", "app_server_process_closed", "app_server_process_error",
@@ -236,14 +253,17 @@ test("本地 Agent 错误从实际调用进入扫描，授权与不确定清理�
   const found = collect();
   const expected = {
     invalid_request: ["agent_invalid_request", "agent_profile_invalid"],
-    identity: ["agent_driver_not_ready", "agent_activation_rejected", "agent_challenge_rejected", "agent_grant_rejected",
+    identity: ["agent_session_link_invalid", "agent_driver_not_ready", "agent_activation_rejected", "agent_challenge_rejected", "agent_grant_rejected",
       "agent_host_rejected", "agent_local_rejected", "agent_origin_rejected", "agent_pairing_rejected"],
-    state: ["agent_activation_cancelled", "agent_already_running", "agent_pairing_pending", "agent_seat_in_use", "agent_driver_in_use"],
+    state: ["agent_activation_cancelled", "agent_already_running", "agent_pairing_pending", "agent_seat_in_use",
+      "agent_driver_in_use", "agent_game_session_writer_busy"],
     quota: ["agent_capacity", "agent_profile_capacity"],
     conflict: ["agent_operation_conflict", "agent_profile_conflict", "agent_profile_binding_mismatch"],
-    execution_uncertain: ["agent_cleanup_failed", "agent_table_command_failed"],
-    configuration: ["agent_driver_failed", "agent_driver_invalid", "agent_invalid_configuration", "agent_listen_failed", "agent_state_unavailable",
+    execution_uncertain: ["agent_cleanup_failed", "agent_table_command_failed", "agent_game_session_test_timeout"],
+    configuration: ["agent_session_binding_unavailable", "agent_session_model_unavailable", "agent_runtime_settings_unconfirmed", "agent_driver_failed", "agent_driver_invalid", "agent_invalid_configuration", "agent_listen_failed", "agent_state_unavailable",
       "agent_managed_package_unavailable", "agent_managed_capacity", "agent_task_binding_mismatch", "agent_maintenance_failed",
+      "agent_game_sessions_unavailable", "agent_game_session_required", "agent_game_session_game_unsupported",
+      "agent_game_session_not_found", "agent_game_session_already_managed",
       "agent_table_check_failed", "agent_unavailable"],
     http_request: ["agent_body_rejected", "agent_route_rejected"],
     internal: ["agent_ai_test_failed", "agent_internal_error"],
@@ -259,6 +279,38 @@ test("本地 Agent 错误从实际调用进入扫描，授权与不确定清理�
   }
 });
 
+test("API 启动与模型请求的错误必须实际出码，且任何结果均不授权补发", () => {
+  const found = collect();
+  const expected = {
+    "state": [
+      "api_input_cancelled"
+    ],
+    "configuration": [
+      "api_cli_args_forbidden",
+      "api_missing_config",
+      "api_tty_required",
+      "api_input_failed",
+      "api_access_denied",
+      "api_request_invalid"
+    ],
+    "quota": [
+      "api_rate_limited"
+    ],
+    "execution_uncertain": [
+      "api_timeout",
+      "api_unreachable"
+    ],
+    "contract": [
+      "api_response_invalid"
+    ]
+  };
+  for (const [category, codes] of Object.entries(expected)) for (const code of codes) {
+    assert.ok(found.get(code)?.some(site => site.shape.startsWith("API ")), code);
+    assert.equal(contract.classifyError(code), category, code);
+    assert.equal(contract.dispositionFor(code).retryable, false, code);
+  }
+});
+
 test("游戏驱动的动态时限与直接错误均归类，宿主副作用不自动重试", () => {
   const found = collect();
   assert.ok(found.get("probe_failed")?.some((site) => site.shape === "私有宿主探针兜底"));
@@ -270,7 +322,7 @@ test("游戏驱动的动态时限与直接错误均归类，宿主副作用不�
     execution_uncertain: ["driver_cleanup_unconfirmed", "driver_host_failed", "driver_response_timeout",
       "driver_setup_timeout", "driver_task_outcome_unknown"],
     configuration: ["driver_configuration_invalid", "driver_state_unavailable", "driver_task_binding_mismatch"],
-    contract: ["driver_response_invalid", "driver_runtime_invalid", "driver_runtime_mismatch"],
+    contract: ["driver_invalid_output", "driver_response_too_large", "driver_response_invalid", "driver_runtime_invalid", "driver_runtime_mismatch"],
   };
   assert.deepEqual([...found.keys()].filter((code) => code.startsWith("driver_")).sort(),
     Object.values(expected).flat().sort());
@@ -304,6 +356,7 @@ test("回执配置和本地文件故障不重试，权威契约与接线异常�
     invalid_request: ["ai_receipt_invalid_limits"],
     internal: [
       "ai_receipt_invalid_source", "ai_receipt_invalid_event", "ai_receipt_subscription_failed", "ai_receipt_startup_failed",
+      "invalid_question_receipt",
     ],
   };
   for (const [category, codes] of Object.entries(expected)) {
@@ -316,7 +369,15 @@ test("回执配置和本地文件故障不重试，权威契约与接线异常�
   }
 });
 
+test("已过期的入桌请求、服务变化和跨手补筹均需重新核对，不允许按传输异常重发", () => {
+  for (const code of ["entry_key_expired", "invite_site_changed", "test_chip_refill_stale"]) {
+    assert.equal(contract.classifyError(code), "conflict");
+    assert.equal(contract.dispositionFor(code).retryable, false);
+  }
+});
+
 test("每一个出码都已归类，HTTP 与插件响应也算", () => {
+  assert.equal(contract.classifyError("table_projection_changed"), "conflict");
   const found = collect();
   const unclassified = [...found.keys()]
     .filter((code) => contract.classifyError(code) === "unknown")

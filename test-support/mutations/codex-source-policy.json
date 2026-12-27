@@ -26,9 +26,16 @@
     {
       "id": "ignore-prepared-source-fingerprint",
       "file": "src/host/codex-app-server-client.cjs",
-      "find": "source.fingerprint !== expectedSources.fingerprint || source.epoch !== expectedSources.epoch",
-      "replace": "source.epoch !== expectedSources.epoch",
+      "find": "source.fingerprint !== expectedSources.fingerprint || skillSourceEpoch !== expectedSources.epoch",
+      "replace": "skillSourceEpoch !== expectedSources.epoch",
       "note": "两次稳定读取之间的来源变化也要拒收，不能只查同次稳定性。"
+    },
+    {
+      "id": "dispatch-after-late-signal",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "source.fingerprint !== expectedSources.fingerprint || skillSourceEpoch !== expectedSources.epoch",
+      "replace": "source.fingerprint !== expectedSources.fingerprint || source.epoch !== expectedSources.epoch",
+      "note": "快照完成到请求派发之间若收到通知，不能继续发送模型请求。"
     },
     {
       "id": "omit-configured-plugin-disables",

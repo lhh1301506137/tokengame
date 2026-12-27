@@ -1,0 +1,70 @@
+{
+  "name": "hand-guide",
+  "note": "解释已公开结果与个人可见牌型",
+  "mutations": [
+    {
+      "id": "guide-closed",
+      "file": "web/table/hand-guide.js",
+      "find": "hand.status !== \"complete\"",
+      "replace": "false",
+      "test": "test/hand-guide.test.cjs",
+      "note": "未结算就解释胜负"
+    },
+    {
+      "id": "guide-board",
+      "file": "web/table/hand-guide.js",
+      "find": "hand.board.length !== (game === \"holdem\" ? 5 : 0)",
+      "replace": "false",
+      "test": "test/hand-guide.test.cjs",
+      "note": "未发完公共牌就解释德扑赢家"
+    },
+    {
+      "id": "guide-end",
+      "file": "web/table/hand-guide.js",
+      "find": "hand.finish_reason !== \"showdown\"",
+      "replace": "false",
+      "test": "test/hand-guide.test.cjs",
+      "note": "比牌时披露结果细节"
+    },
+    {
+      "id": "guide-projection",
+      "file": "web/table/hand-guide.js",
+      "find": "others[0].score >= winner.score",
+      "replace": "others[0].score > winner.score",
+      "test": "test/hand-guide.test.cjs",
+      "note": "忽略漏算的平分"
+    },
+    {
+      "id": "guide-visible",
+      "file": "web/table/hand-guide.js",
+      "find": "seat.hole_cards.some(card => visible.has(card))",
+      "replace": "false",
+      "test": "test/hand-guide.test.cjs",
+      "note": "跨座重复牌仍解释"
+    },
+    {
+      "id": "guide-shared",
+      "file": "web/table/hand-guide.js",
+      "find": "split && !common ? [] : winner.best",
+      "replace": "winner.best",
+      "test": "test/hand-guide.test.cjs",
+      "note": "将平局中一手牌标成唯一组合"
+    },
+    {
+      "id": "guide-side",
+      "file": "web/table/hand-guide.js",
+      "find": "lines.length === 1 || single",
+      "replace": "true",
+      "test": "test/hand-guide.test.cjs",
+      "note": "不同边池获胜者错误共用主池标记"
+    },
+    {
+      "id": "guide-best",
+      "file": "web/table/hand-guide.js",
+      "find": "ranks.score(short) === target",
+      "replace": "true",
+      "test": "test/hand-guide.test.cjs",
+      "note": "选择没有构成最佳组合的牌"
+    }
+  ]
+}

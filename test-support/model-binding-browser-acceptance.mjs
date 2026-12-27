@@ -1,6 +1,7 @@
 // B8：真实浏览器控件 + 各自连接文件 + 两个真实 MCP stdio 客户端；发言内容是固定测试文本。
 // 不调用模型、不改宿主配置，不把 host_seen 当成真实宿主/无点击唤醒证据。
 import fs from "node:fs";
+import { openConnectionDiagnostics } from "./open-connection-diagnostics.mjs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -160,9 +161,7 @@ async function checkFreshInvite(page, invite) {
   }
 }
 async function downloadConnection(page, name) {
-  await page.locator("#nav-settings").click();
-  const advanced = page.locator("#model-connection-panel");
-  if (!(await advanced.evaluate((element) => element.open))) await advanced.locator("summary").click();
+  await openConnectionDiagnostics(page, { seatConsent: true });
   check(`${name} 未同意时不能下载`, await page.locator("#model-bind-download").isDisabled());
   await page.locator("#model-consent").check();
   const downloadReady = page.waitForEvent("download");
@@ -204,6 +203,7 @@ try {
   check("正常建房并取得邀请码", typeof invite === "string" && invite.length > 4);
   // 刷新恢复不会重新下发邀请码；必须在首次建房、reload 之前覆盖长码布局。
   await checkFreshInvite(a, invite);
+  await b.click("#route-join");
   await b.locator("#join-player").fill("browser-b");
   await b.locator("#join-code").fill(invite);
   await b.locator("#join-form button").click();

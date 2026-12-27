@@ -1,0 +1,104 @@
+{
+  "name": "question-wait-time",
+  "note": "提问等待分段。只在本人复盘和本席回答给出两段耗时，缺少锚点时只显示总时长。",
+  "mutations": [
+    {
+      "id": "use-publish",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "origin.startedAt = turn.started_at",
+      "replace": "origin.startedAt = this.now()",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "forget-start",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "p.question_started_at = origin.startedAt",
+      "replace": "void origin.startedAt",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "falsey-zero-step",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (Number.isSafeInteger(origin.startedAt)) p.question_started_at",
+      "replace": "if (origin.step) p.question_started_at",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "ignore-start-before",
+      "file": "src/host/table-view-model.cjs",
+      "find": "origin.at <= started && started <= message.at",
+      "replace": "started <= message.at",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "ignore-start-after",
+      "file": "src/host/table-view-model.cjs",
+      "find": "origin.at <= started && started <= message.at",
+      "replace": "origin.at <= started",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "publication-gap",
+      "file": "src/host/table-view-model.cjs",
+      "find": "message.question_queue_ms = started - origin.at",
+      "replace": "message.question_queue_ms = message.at - started",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "zero-as-missing",
+      "file": "src/host/table-view-model.cjs",
+      "find": "origin.at <= started && started <= message.at",
+      "replace": "origin.at < started && started <= message.at",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "forward-absolute",
+      "file": "src/host/table-view-model.cjs",
+      "find": "message.question_queue_ms = started - origin.at;",
+      "replace": "message.question_queue_ms = started - origin.at; message.question_started_at = started;",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "queue-not-bounded",
+      "file": "web/table/table-experience.js",
+      "find": "queue >= 0 && queue <= link.waitMs",
+      "replace": "queue >= 0",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "negative-queue",
+      "file": "web/table/table-experience.js",
+      "find": "queue >= 0 && queue <= link.waitMs",
+      "replace": "queue <= link.waitMs",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "queue-type",
+      "file": "web/table/table-experience.js",
+      "find": "Number.isSafeInteger(queue)",
+      "replace": "true",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "assistant-total",
+      "file": "web/table/table-experience.js",
+      "find": "format(link.waitMs - queue)",
+      "replace": "format(link.waitMs)",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "timing-no-step",
+      "file": "web/table/table-experience.js",
+      "find": "Number.isSafeInteger(steps?.asked) && steps.asked >= 0 && Number.isSafeInteger(steps.start) &&\n          steps.asked <= steps.start &&",
+      "replace": "",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "lost-segments",
+      "file": "web/table/table-experience.js",
+      "find": "if (item.waitDetail) timing.details.unshift(item.waitDetail);",
+      "replace": "void item.waitDetail;",
+      "test": "test/question-recap.test.cjs"
+    }
+  ]
+}

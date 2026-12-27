@@ -1,0 +1,111 @@
+{
+  "name": "companion-practice",
+  "note": "两种牌桌的结构化搭档、预算、计算与可撤回练习。每条独立注入，使用临时副本。",
+  "mutations": [
+    {
+      "id": "wrong-hand-chat",
+      "file": "src/host/desktop-table-prompt.cjs",
+      "needle": "p.hand_index !== handNumber || ",
+      "replacement": "",
+      "test": "test/codex-desktop-session.test.cjs"
+    },
+    {
+      "id": "accept-stale-seat",
+      "file": "src/host/desktop-table-prompt.cjs",
+      "needle": " && s.seat_id === p.seat_id",
+      "replacement": "",
+      "test": "test/codex-desktop-session.test.cjs"
+    },
+    {
+      "id": "drop-live-seat-filter",
+      "file": "src/host/desktop-table-prompt.cjs",
+      "needle": "hand.status !== \"active\" || ",
+      "replacement": "",
+      "test": "test/codex-desktop-session.test.cjs"
+    },
+    {
+      "id": "skip-provider-eligibility",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "eligible !== true || ",
+      "replacement": "",
+      "test": "test/seat-budget.test.cjs"
+    },
+    {
+      "id": "miss-session-cap",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "Math.min(session, u.policy.per_hand - (same ? u.hand_calls : 0))",
+      "replacement": "u.policy.per_hand - (same ? u.hand_calls : 0)",
+      "test": "test/seat-budget.test.cjs"
+    },
+    {
+      "id": "reuse-hand-count",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "u.hand_index !== null && u.hand_index === hand",
+      "replacement": "u.hand_index !== null",
+      "test": "test/seat-budget.test.cjs"
+    },
+    {
+      "id": "inherit-all-v3-styles",
+      "file": "web/table/ai-profile-rules.js",
+      "needle": "settings[key] = inherited ? content.companion[key] : game.companion[key];",
+      "replacement": "settings[key] = content.companion[key];",
+      "test": "test/ai-profile.test.cjs"
+    },
+    {
+      "id": "count-all-ties-as-wins",
+      "file": "src/shared/card-insight.js",
+      "needle": "share_pct: pct(split)",
+      "replacement": "share_pct: pct(wins + ties)",
+      "test": "test/card-insight.test.cjs"
+    },
+    {
+      "id": "allow-blind-estimate",
+      "file": "src/shared/card-insight.js",
+      "needle": "(three && looked !== true) || ",
+      "replacement": "",
+      "test": "test/card-insight.test.cjs"
+    },
+    {
+      "id": "count-replayed-hand-twice",
+      "file": "web/table/practice-core.mjs",
+      "needle": "deal(config, handNo, true, session);",
+      "replacement": "deal(config, handNo, true, tally());",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "allow-expired-practice-action",
+      "file": "web/table/practice-core.mjs",
+      "needle": "message.version !== version",
+      "replacement": "false",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "undo-does-not-restore-hero",
+      "file": "web/table/practice-core.mjs",
+      "needle": "history.slice(0, last)",
+      "replacement": "history.slice(0, last + 1)",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "choose-first-compare-opponent",
+      "file": "web/table/practice-core.mjs",
+      "needle": " && a.target_player_id === command.targetPlayerId",
+      "replacement": "",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "next-practice-keeps-deck",
+      "file": "web/table/practice-core.mjs",
+      "needle": "deal(config, handNo + 1, false, tally());",
+      "replacement": "deal(config, handNo + 1, true, tally());",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "record-invisible-hole-cards",
+      "file": "web/table/practice-core.mjs",
+      "needle": "delete projection.action_deadline_at;",
+      "replacement": "delete projection.action_deadline_at; projection.deck = deck;",
+      "test": "test/practice.test.cjs"
+    }
+  ]
+}

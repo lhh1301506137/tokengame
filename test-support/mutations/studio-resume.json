@@ -1,0 +1,153 @@
+{
+  "name": "studio-resume",
+  "notes": "本席编辑中断后的主动返回、选区、隐私和代次。仅用临时副本。",
+  "mutations": [
+    {
+      "id": "resume-no-seat",
+      "file": "web/table/studio-companion.js",
+      "needle": "if (!seat || !dirty) return;",
+      "replacement": "if (!dirty) return;",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-dirty",
+      "file": "web/table/studio-companion.js",
+      "needle": "return now.dirty && now.seat",
+      "replacement": "return now.seat",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-other-seat",
+      "file": "web/table/studio-companion.js",
+      "needle": "now.seat === last.seat",
+      "replacement": "true",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-generation",
+      "file": "web/table/studio-companion.js",
+      "needle": "now.epoch === last.epoch",
+      "replacement": "true",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-edit",
+      "file": "web/table/studio-companion.js",
+      "needle": "now.edit === last.edit",
+      "replacement": "true",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-removed",
+      "file": "web/table/studio-companion.js",
+      "needle": "form.contains(last.control)",
+      "replacement": "true",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-disabled",
+      "file": "web/table/studio-companion.js",
+      "needle": "!last.control.disabled",
+      "replacement": "true",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-unrelated",
+      "file": "web/table/studio-companion.js",
+      "needle": "const field = resumeField(target, scope);",
+      "replacement": "const field = \"人格提示词\";",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-module",
+      "file": "web/table/studio-companion.js",
+      "needle": "control.closest(\"#ai-module-list\") && Object.hasOwn(names, key)",
+      "replacement": "Object.hasOwn(names, key)",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-leak",
+      "file": "web/table/studio-companion.js",
+      "needle": "scope + \" · \" + last.field",
+      "replacement": "scope + \" · \" + last.control.value",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-early",
+      "file": "web/table/studio-companion.js",
+      "needle": "if (!active || !pending || !last) return hide();",
+      "replacement": "if (!active || !last) return hide();",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-focus",
+      "file": "web/table/studio-companion.js",
+      "needle": "panel.hidden = false;",
+      "replacement": "panel.hidden = false; focus(last.control);",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-origin",
+      "file": "web/table/studio-companion.js",
+      "needle": "selectTab(scope);",
+      "replacement": "selectTab(\"holdem\");",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-scroll",
+      "file": "web/table/studio-companion.js",
+      "needle": "control.scrollTop = caret.scrollTop;",
+      "replacement": "control.scrollTop = 0;",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-direction",
+      "file": "web/table/studio-companion.js",
+      "needle": "caret.start, caret.end, caret.direction",
+      "replacement": "caret.start, caret.end, \"forward\"",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-zero",
+      "file": "web/table/studio-companion.js",
+      "needle": "Number.isInteger(start) && Number.isInteger(end)",
+      "replacement": "!!start && !!end",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-omit-position",
+      "file": "web/table/studio-companion.js",
+      "needle": "        rememberCaret();",
+      "replacement": "        last.caret = null;",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-ignore",
+      "file": "web/table/studio-companion.js",
+      "needle": "clear();\n      focus(el(\"studio-title\"));",
+      "replacement": "hide();\n      focus(el(\"studio-title\"));",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-change-event",
+      "file": "web/table/studio-companion.js",
+      "needle": "form.addEventListener(\"change\", edited);",
+      "replacement": "void 0;",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-once",
+      "file": "web/table/studio-companion.js",
+      "needle": "if (!active || !pending || panel.hidden) return;",
+      "replacement": "if (!active) return;",
+      "test": "test/studio-resume.test.cjs"
+    },
+    {
+      "id": "resume-during-switch",
+      "file": "web/table/studio-companion.js",
+      "needle": "if (!valid() || control.closest(\"[hidden]\")) return clear();",
+      "replacement": "if (!valid()) return clear();",
+      "test": "test/studio-resume.test.cjs"
+    }
+  ]
+}

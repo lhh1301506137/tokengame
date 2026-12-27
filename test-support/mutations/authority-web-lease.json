@@ -1,0 +1,202 @@
+{
+  "name": "authority-web-lease",
+  "notes": "独立核心确认断线和释放、刷新竞态、手内结算、钱包核对及入座按钮。只在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "preview-last",
+      "file": "src/authority/room-store.cjs",
+      "needle": "expires = last + this.limits.recoveryRetentionMs;",
+      "replacement": "expires = last;",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "preview-mixed",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (seat.webLeases.size && seat.webLeases.size === seat.connections.size) {",
+      "replacement": "if (seat.webLeases.size) {",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "exact-expiry",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (lease.deadline <= now)",
+      "replacement": "if (lease.deadline < now)",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "late-scan",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.#disconnect(seat, id, at);",
+      "replacement": "this.#disconnect(seat, id, now);",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "connection-order",
+      "file": "src/authority/room-store.cjs",
+      "needle": "due.sort((a, b) => a[1] - b[1])",
+      "replacement": "due",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "no-stale-ready",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.releaseSeatIfExpired(seat);\n    const ready = input.ready",
+      "replacement": "const ready = input.ready",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "guest-recover",
+      "file": "src/authority/room-store.cjs",
+      "needle": "(!seat.player_identity && !seat.requiresConnection)",
+      "replacement": "!seat.player_identity",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "view-probe",
+      "file": "src/authority/command-surface.cjs",
+      "needle": "if (name === \"view.seat\") this.orchestrator.rooms.releaseExpiredSeats();",
+      "replacement": "// 读取过期的席位状态。",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "wrong-clock",
+      "file": "src/authority/room-store.cjs",
+      "needle": "deadline: this.now() + WEB_CONNECTION_TTL_MS",
+      "replacement": "deadline: WEB_CONNECTION_TTL_MS",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "generation-close",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (lease && input.webLease !== lease.generation)",
+      "replacement": "if (false)",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "generation-open",
+      "file": "src/authority/room-store.cjs",
+      "needle": "generation < lease.generation",
+      "replacement": "false",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "renew-only",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (input.renewOnly && !lease) throw new ProbeError(\"seat_not_connected\", 409);",
+      "replacement": "// 丢失连接时仍然接受续约。",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "renew-not-open",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (input.renewOnly) {",
+      "replacement": "if (false) {",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "first-connection",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (this.core.transport === \"http\") {",
+      "replacement": "if (false) {",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "renew-interval",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "now - lease.since >= WEB_RENEW_INTERVAL_MS",
+      "replacement": "now - lease.since > WEB_RENEW_INTERVAL_MS",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "one-at-a-time",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (lease?.pending) return lease.pending;",
+      "replacement": "// 重叠轮询重复续约。",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "ack-liveness",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (!current()) throw new CoreError(\"connection_superseded\", 503);",
+      "replacement": "// 旧请求成功时不复核。",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "ack-seat",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "checkLeaseReply(result?.connected, session, connectionId, 1);\n    } catch",
+      "replacement": "void result;\n    } catch",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "late-missing",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "error?.code !== \"seat_not_connected\" || !current()",
+      "replacement": "error?.code !== \"seat_not_connected\"",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "close-generation",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (lease) request.web_lease = lease.generation;",
+      "replacement": "// 丢失协调器持有的代次。",
+      "test": "test/authority-web-lease.test.cjs"
+    },
+    {
+      "id": "cancel-work",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "this.#awaitingConnection.add(event.payload.seat_id);\n      this.ai.cancelSeatWork(event.payload.seat_id);",
+      "replacement": "this.#awaitingConnection.add(event.payload.seat_id);",
+      "test": "test/authority-lease-in-hand.test.cjs"
+    },
+    {
+      "id": "wait-showdown",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (this.inCurrentHand(seat)) {\n      seat.expiredDuringHand",
+      "replacement": "if (false) {\n      seat.expiredDuringHand",
+      "test": "test/authority-lease-in-hand.test.cjs"
+    },
+    {
+      "id": "lost-studio-resume",
+      "file": "web/table/table.js",
+      "needle": "function returnToEntry(message, code) {\n  studioResume?.clear();",
+      "replacement": "function returnToEntry(message, code) {",
+      "test": "test/lost-session-feedback.test.cjs"
+    },
+    {
+      "id": "wallet-only",
+      "file": "web/table/table.js",
+      "needle": "displayCashOut(code === \"web_session_unknown\" ? {",
+      "replacement": "displayCashOut(false ? {",
+      "test": "test/lost-session-feedback.test.cjs"
+    },
+    {
+      "id": "wallet-change",
+      "file": "web/table/table.js",
+      "needle": "receipt.lastBalance = player.balance;",
+      "replacement": "// 不留核对前余额。",
+      "test": "test/lost-session-feedback.test.cjs"
+    },
+    {
+      "id": "wallet-owner",
+      "file": "web/table/table.js",
+      "needle": "if (player && receipt.owner && receipt.owner !== player.id) {",
+      "replacement": "if (false) {",
+      "test": "test/lost-session-feedback.test.cjs"
+    },
+    {
+      "id": "entry-lock",
+      "file": "web/table/table.js",
+      "needle": "button.disabled = locked;",
+      "replacement": "button.disabled = false;",
+      "test": "test/lost-session-feedback.test.cjs"
+    },
+    {
+      "id": "old-error",
+      "file": "web/table/table.js",
+      "needle": "if (receipt.sessionNotice && warning.textContent === receipt.sessionNotice) clearError(warning);",
+      "replacement": "// 错误提示残留。",
+      "test": "test/lost-session-feedback.test.cjs"
+    }
+  ]
+}

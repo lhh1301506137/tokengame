@@ -37,8 +37,8 @@
     {
       "id": "device-anchor-load-treated-as-empty",
       "file": "src/agent/server.cjs",
-      "find": "load: () => this.device.readGameTask(), save: (value) => this.device.saveGameTask(value),",
-      "replace": "load: () => null, save: (value) => this.device.saveGameTask(value),",
+      "find": "load: () => this.device.readGameTask()",
+      "replace": "load: () => null",
       "test": "test/device-host-connection.test.cjs",
       "note": "真实driver和临时持久存储必须在重连时恢复设备锚点，不能把已有归属当空槽。"
     }

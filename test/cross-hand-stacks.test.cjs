@@ -116,6 +116,67 @@ function actorPlayerId(ctx) {
   return hand.seats[hand.actorIndex].id;
 }
 
+function foldToEnd(ctx) {
+  while (ctx.o.hand.status === "active") ctx.act({ playerId: actorPlayerId(ctx), type: "fold" });
+}
+
+test("三人变单挑时，两个留下的人中最近交大盲者拿按钮，之后交替", () => {
+  for (let lastHand = 1; lastHand <= 6; lastHand++) {
+    for (const departing of [0, 1, 2]) {
+      const ctx = harness({ playerCount: 3 });
+      begin(ctx);
+      const blinds = [];
+      for (let n = 1; n <= lastHand; n++) {
+        blinds.push(ctx.o.hand.publicProjection().big_blind_player_id);
+        if (n === lastHand) ctx.o.rooms.requestSitOutAfterHand({ seatId: ctx.seatId(departing) });
+        foldToEnd(ctx);
+        assert.equal(nextHand(ctx).started, true);
+      }
+      const view = ctx.o.hand.publicProjection();
+      const remaining = view.seats.map(s => s.id);
+      // 只有首手原大盲 p3 暂离时，两名留下的人都未交过大盲。顺时针轮到 p1 交。
+      const expectedButton = blinds.findLast(id => remaining.includes(id)) ?? "p2";
+      const expectedBlind = remaining.find(id => id !== expectedButton);
+      assert.deepEqual([view.dealer_player_id, view.small_blind_player_id, view.big_blind_player_id,
+        view.actor_player_id], [expectedButton, expectedButton, expectedBlind, expectedButton],
+      `第 ${lastHand} 手后第 ${departing + 1} 席暂离`);
+      foldToEnd(ctx);
+      assert.equal(nextHand(ctx).started, true);
+      assert.equal(ctx.o.hand.publicProjection().big_blind_player_id, expectedButton);
+    }
+  }
+});
+
+test("四人转三人后，按钮从上一手实际位置移到下一在局座位", () => {
+  const ctx = harness({ playerCount: 4 });
+  begin(ctx);
+  ctx.o.rooms.requestSitOutAfterHand({ seatId: ctx.seatId(0) });
+  foldToEnd(ctx);
+  assert.equal(nextHand(ctx).started, true);
+  const { dealer_player_id, small_blind_player_id, big_blind_player_id } = ctx.o.hand.publicProjection();
+  assert.deepEqual([dealer_player_id, small_blind_player_id, big_blind_player_id], ["p2", "p3", "p4"]);
+});
+
+test("新玩家坐回原大盲的实体位置，盲注历史仍属于实际交过盲注的人", () => {
+  const ctx = harness({ playerCount: 3 });
+  begin(ctx);
+  assert.equal(ctx.o.hand.publicProjection().big_blind_player_id, "p3");
+  foldToEnd(ctx);
+  assert.equal(nextHand(ctx).started, true);
+  assert.equal(ctx.o.hand.publicProjection().big_blind_player_id, "p1");
+  foldToEnd(ctx);
+  ctx.o.rooms.leaveTable({ seatId: ctx.seatId(0) });
+  ctx.o.rooms.requestSitOutAfterHand({ seatId: ctx.seatId(1) });
+  const { seat } = ctx.o.joinRoom({ playerId: "replacement", inviteCode: ctx.invite.invite_code });
+  assert.equal(seat.seat_index, 0);
+  confirmAllSeats(ctx.o, [seat.seat_id]);
+  ctx.o.rooms.markConnected({ seatId: seat.seat_id, connectionId: "replacement-connection" });
+  ctx.o.setReady({ seatId: seat.seat_id, ready: true });
+  assert.equal(nextHand(ctx).started, true);
+  const hand = ctx.o.hand.publicProjection();
+  assert.deepEqual([hand.dealer_player_id, hand.big_blind_player_id], ["p3", "replacement"]);
+});
+
 // 引擎侧当前 stack，按 seatId 问。牌局进行中它已经扣掉了下注。
 function engineStack(ctx, seatIndex) {
   const playerId = ctx.o.requirePlayerId(ctx.seatId(seatIndex));

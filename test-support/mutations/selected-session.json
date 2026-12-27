@@ -1,0 +1,69 @@
+{
+  "name": "selected-session",
+  "note": "在隔离的助手与脚本宿主中核验指定会话、回执及权限说明。",
+  "mutations": [
+    {
+      "id": "ignore-explicit-disabled-desktop",
+      "file": "src/host/codex-desktop-session.cjs",
+      "find": "configured?.enabled === false",
+      "replace": "false",
+      "test": "test/codex-desktop-session.test.cjs"
+    },
+    {
+      "id": "hide-disabled-desktop-reason",
+      "file": "src/host/codex-desktop-session.cjs",
+      "find": "onRestricted?.(\"disabled\");",
+      "replace": "",
+      "test": "test/codex-desktop-session.test.cjs"
+    },
+    {
+      "id": "hide-turn-identity-failure",
+      "file": "src/agent/driver-failure.cjs",
+      "find": ", \"app_server_turn_identity_mismatch\"",
+      "replace": "",
+      "test": "test/agent-connection.test.cjs"
+    },
+    {
+      "id": "use-parent-restricted-desktop",
+      "file": "src/host/codex-desktop-session.cjs",
+      "find": "Object.hasOwn(configured?.env ?? {}, \"CODEX_MCP_PARENT_BINDING_ID\")",
+      "replace": "false",
+      "test": "test/codex-desktop-session.test.cjs"
+    },
+    {
+      "id": "other-chat-on-missing-preference",
+      "file": "web/table/agent-connection.mjs",
+      "find": "const preferred = resumable.find(session => session.key === preferredKey);",
+      "replace": "const preferred = resumable.find(session => session.key === preferredKey) ?? resumable[0];",
+      "test": "test/session-model-binding.test.cjs"
+    },
+    {
+      "id": "ignore-restored-session-identity",
+      "file": "web/table/agent-connection.mjs",
+      "find": "&& this.#deviceProof.sessionId === (session?.session_id ?? null)",
+      "replace": "&& true",
+      "test": "test/session-model-binding.test.cjs"
+    },
+    {
+      "id": "display-another-question",
+      "file": "web/table/agent-connection.mjs",
+      "find": "expectedTestId: testId, requestText: message,",
+      "replace": "expectedTestId: testId, requestText: '上一次提问',",
+      "test": "test/session-model-binding.test.cjs"
+    },
+    {
+      "id": "request-unknown-instead-of-custom",
+      "file": "web/table/agent-connection.mjs",
+      "find": "...(message !== undefined && { message }),",
+      "replace": "...(message !== undefined && { message: '默认内容' }),",
+      "test": "test/session-model-binding.test.cjs"
+    },
+    {
+      "id": "label-adopted-as-new",
+      "file": "web/table/table-experience.js",
+      "find": "const channel = agent.companion?.settings?.source === \"game_session\"",
+      "replace": "const channel = false",
+      "test": "test/table-experience.test.cjs"
+    }
+  ]
+}

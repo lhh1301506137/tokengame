@@ -116,10 +116,13 @@ test("租约：开会话就起扫描表，停服务就真的停下来", async ()
   await createSession(ctx);
   assert.notEqual(ctx.web.sweepTimer, null,
     "开了会话却没起扫描表：所有掉线判定都只会在有人显式调用时发生");
-  await new Promise((resolve) => setTimeout(resolve, 90));
-  const whileRunning = sweeps;
-  assert.ok(whileRunning >= 2,
-    `扫描表起了却没在跑：90ms 内只扫了 ${whileRunning} 次`);
+  // 忙碌主机可能暂停整个事件循环。一次等 90ms 时，Node 合并错过的 interval，
+  // 只分派一次就唤醒断言。分两轮各等三个周期，每轮都要观测到新的真实扫描。
+  for (let round = 1; round <= 2; round++) {
+    const before = sweeps;
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    assert.ok(sweeps > before, `扫描表启动后第 ${round} 个观察窗口没有扫描`);
+  }
 
   await ctx.web.stop();
   assert.equal(ctx.web.sweepTimer, null, "停服务没有把字段清掉");

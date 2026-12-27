@@ -2,6 +2,18 @@
   "name": "已批准页面的只读状态刷新与抢占",
   "note": "冻结源码串行执行；假时钟与假协议，不调用宿主模型。",
   "mutations": [
+    { "id": "missed-first-seat-poll", "file": "web/table/agent-connection.mjs",
+      "find": "if (failure?.code === \"agent_unreachable\") this.#armStatusTimer(epoch);",
+      "replace": "this.#view.state = \"error\"; if (failure?.code === \"agent_unreachable\") this.#armStatusTimer(epoch);",
+      "test": "test/agent-activation-continuity.test.cjs", "note": "一次短暂失联就等待二十秒" },
+    { "id": "continued-fast-poll", "file": "web/table/agent-connection.mjs",
+      "find": "}, active ? SEAT_USAGE_REFRESH_MS : STATUS_REFRESH_MS);",
+      "replace": "}, (active || this.#view.state === \"error\") ? SEAT_USAGE_REFRESH_MS : STATUS_REFRESH_MS);",
+      "test": "test/agent-activation-continuity.test.cjs", "note": "连续断线仍高频轮询" },
+    { "id": "hidden-seat-retry", "file": "web/table/agent-connection.mjs",
+      "find": "if (active && this.#view.state === \"error\" && globalThis.document?.hidden) {",
+      "replace": "if (false) {",
+      "test": "test/agent-activation-continuity.test.cjs", "note": "转入后台后仍补查" },
     { "id": "status-refresh-reconnects-host", "file": "web/table/agent-connection.mjs",
       "find": "// original freshness deadline until a validated current reply arrives.\n      await this.#status(epoch);",
       "replace": "// original freshness deadline until a validated current reply arrives.\n      await this.#connectHost(epoch);",
@@ -15,8 +27,8 @@
       "replace": "this.#armStatusTimer(epoch);",
       "test": "test/agent-connection.test.cjs", "note": "只有传输失败可继续只读重试；协议失配或实例变化停止。" },
     { "id": "status-refresh-extends-stale-before-reply", "file": "web/table/agent-connection.mjs",
-      "find": "const read = { epoch };",
-      "replace": "this.#view.checkedAt = this.#now();\n    const read = { epoch };",
+      "find": "const read = { epoch, scheduled, restored: false };",
+      "replace": "this.#view.checkedAt = this.#now();\n    const read = { epoch, scheduled, restored: false };",
       "test": "test/agent-connection.test.cjs", "note": "发请求不是成功检查，不得预先续30秒绿色状态。" }
   ]
 }

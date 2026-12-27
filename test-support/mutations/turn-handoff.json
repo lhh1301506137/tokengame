@@ -1,0 +1,153 @@
+{
+  "name": "turn-handoff",
+  "notes": "聊天与行动区采用同一手、同一版合法价格。只在隔离副本运行。",
+  "mutations": [
+    {
+      "id": "pay-now",
+      "file": "web/table/table-experience.js",
+      "needle": "Number.isSafeInteger(call?.amount) && call.amount > 0",
+      "replacement": "Number.isSafeInteger(call?.to) && call.to > 0",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "all-in",
+      "file": "web/table/table-experience.js",
+      "needle": "call.all_in === true ? \"（全下）\" : \"\"",
+      "replacement": "false ? \"（全下）\" : \"\"",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "stage",
+      "file": "web/table/table-experience.js",
+      "needle": "\"第 \" + hand.round + \" 轮\"",
+      "replacement": "\"下一轮\"",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "revision",
+      "file": "web/table/table-experience.js",
+      "needle": "hand.revision !== panel.expected_revision) return null;",
+      "replacement": "false) return null;",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "expired",
+      "file": "web/table/table-experience.js",
+      "needle": "(ms != null && !(ms > 0))",
+      "replacement": "false",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "clock",
+      "file": "web/table/table.js",
+      "needle": "Math.min(prior, estimate)",
+      "replacement": "estimate",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "new-version",
+      "file": "web/table/table.js",
+      "needle": "panel.expected_revision === previous.expected_revision &&",
+      "replacement": "true &&",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "new-deadline",
+      "file": "web/table/table.js",
+      "needle": "panel.action_deadline_at === previous.action_deadline_at;",
+      "replacement": "true;",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "old-clock",
+      "file": "web/table/table.js",
+      "needle": "state.view !== view || state.sessionToken !== session || state.pollingStopped",
+      "replacement": "state.sessionToken !== session || state.pollingStopped",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "urgent",
+      "file": "web/table/table.js",
+      "needle": "ms !== null && ms <= 5000 ? \"urgent\"",
+      "replacement": "ms !== null && ms < 5000 ? \"urgent\"",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "new-price",
+      "file": "web/table/table.js",
+      "needle": "panel.expected_revision !== handSubmission.revision || !panel.is_actor",
+      "replacement": "!panel.is_actor",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "old-response",
+      "file": "web/table/table.js",
+      "needle": "if (state.sessionToken !== session || handSubmission !== request) return;",
+      "replacement": "if (state.sessionToken !== session) return;",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "confirmed",
+      "file": "web/table/table.js",
+      "needle": "handSubmission === request && !request.accepted",
+      "replacement": "handSubmission === request",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "approval",
+      "file": "web/table/table.js",
+      "needle": "if (!current() || handSubmission !== request) return;",
+      "replacement": "if (handSubmission !== request) return;",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "unknown",
+      "file": "web/table/table.js",
+      "needle": "request.sent && (!error?.status || error.status >= 500 || error.status === 408)",
+      "replacement": "false",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "no-refresh",
+      "file": "web/table/table.js",
+      "needle": "if (request.sent) await refresh();",
+      "replacement": "if (false) await refresh();",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "own-companion",
+      "file": "web/table/table.js",
+      "needle": "const mine = message.speaker_type === \"PLAYER\" && message.seat_id === seatId;",
+      "replacement": "const mine = message.seat_id === seatId;",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "off-screen",
+      "file": "web/table/table.js",
+      "needle": "box.bottom > bottom + 1 || box.bottom <= top",
+      "replacement": "box.bottom <= top",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "delayed-tail",
+      "file": "web/table/table.js",
+      "needle": "list.scrollTop >= chat.followTop",
+      "replacement": "list.scrollTop === chat.followTop",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "resume-tail",
+      "file": "web/table/table.js",
+      "needle": "followingLatest = timelineAtEnd(list);",
+      "replacement": "followingLatest = false;",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "seat-changed",
+      "file": "web/table/table.js",
+      "needle": "if (!reset && view.messages === previousView?.messages) return syncQuestionProgress(prior, view);",
+      "replacement": "if (view.messages === previousView?.messages) return syncQuestionProgress(prior, view);",
+      "test": "test/table-speech-navigation.test.cjs"
+    }
+  ]
+}

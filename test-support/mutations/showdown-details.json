@@ -1,0 +1,134 @@
+{
+  "name": "showdown-details",
+  "note": "摊牌详情按公开同手与牌池资格呈现，不臆测决胜点",
+  "mutations": [
+    {
+      "id": "compare-wheel",
+      "file": "web/table/hand-guide.js",
+      "find": "rank === 1 ? \"A\" : face(rank)",
+      "replace": "face(rank)",
+      "test": "test/showdown-details.test.cjs",
+      "note": "低顺的 A 被显示为无效点数"
+    },
+    {
+      "id": "compare-live",
+      "file": "web/table/hand-guide.js",
+      "find": "source.room.hand_active !== false ||",
+      "replace": "false ||",
+      "test": "test/showdown-details.test.cjs",
+      "note": "未结算的房间显示逐席详情"
+    },
+    {
+      "id": "compare-old",
+      "file": "web/table/hand-guide.js",
+      "find": "review.hand_index !== source.room.hand_index",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "补回的旧手被当成当前手"
+    },
+    {
+      "id": "compare-hand",
+      "file": "web/table/hand-guide.js",
+      "find": "review.hand_id !== hand.hand_id",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "接受相同手数的另一手"
+    },
+    {
+      "id": "compare-board",
+      "file": "web/table/hand-guide.js",
+      "find": "review.board.some((card,i) => card !== hand.board[i])",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "用错公共牌"
+    },
+    {
+      "id": "compare-conflict",
+      "file": "web/table/hand-guide.js",
+      "find": "matches.length !== 1",
+      "replace": "!matches.length",
+      "test": "test/showdown-details.test.cjs",
+      "note": "接受重复的复盘席位"
+    },
+    {
+      "id": "compare-seat",
+      "file": "web/table/hand-guide.js",
+      "find": "matches[0].seat_id !== s.seat_id",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "同号换人沿用之前的点数"
+    },
+    {
+      "id": "compare-chair",
+      "file": "web/table/hand-guide.js",
+      "find": "matches[0].seat !== number",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "复盘席号不一致"
+    },
+    {
+      "id": "compare-eligible",
+      "file": "web/table/hand-guide.js",
+      "find": "!same(row.eligible, pot.eligible_player_ids)",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "当前池资格与复盘不符"
+    },
+    {
+      "id": "compare-winner",
+      "file": "web/table/hand-guide.js",
+      "find": "!same(row.awards.map(a => a?.seat), pot.winner_ids)",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "派奖给了不同的席位"
+    },
+    {
+      "id": "compare-amount",
+      "file": "web/table/hand-guide.js",
+      "find": "row.amount !== pot.amount",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "错池金额也显示对比"
+    },
+    {
+      "id": "compare-actor",
+      "file": "web/table/hand-guide.js",
+      "find": "candidates.length !== 1",
+      "replace": "!candidates.length",
+      "test": "test/showdown-details.test.cjs",
+      "note": "重复玩家仍进入对比"
+    },
+    {
+      "id": "compare-fold",
+      "file": "web/table/hand-guide.js",
+      "find": "seat.folded === true",
+      "replace": "false",
+      "test": "test/showdown-details.test.cjs",
+      "note": "列出已弃牌的参与者"
+    },
+    {
+      "id": "compare-focus",
+      "file": "web/table/hand-guide.js",
+      "find": "value.score >= second.score",
+      "replace": "true",
+      "test": "test/showdown-details.test.cjs",
+      "note": "第三档也标了决胜点"
+    },
+    {
+      "id": "compare-order",
+      "file": "web/table/hand-guide.js",
+      "find": "order.indexOf(a) - order.indexOf(b)",
+      "replace": "order.indexOf(b) - order.indexOf(a)",
+      "test": "test/showdown-details.test.cjs",
+      "note": "成牌顺序颠倒"
+    },
+    {
+      "id": "compare-tie",
+      "file": "web/table/hand-guide.js",
+      "find": "const verdict = split ?",
+      "replace": "const verdict = false ?",
+      "test": "test/showdown-details.test.cjs",
+      "note": "把并列赢家当成有胜负"
+    }
+  ]
+}

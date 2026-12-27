@@ -73,6 +73,18 @@ const DRIVER_STEPS = Object.freeze([
 const CLOCK_COMPARISONS = Object.freeze([
   {
     file: "authority/seat-ai-store.cjs",
+    code: "const active = turn && (turn.response_deadline_at === undefined || this.now() < turn.response_deadline_at)",
+    kind: "on_demand",
+    reason: "只在读取本席提问状态时判断能否继续等待公开回答。到期只改变这次投影，工作回收仍由评估租约驱动，迟到输出由发布入口拒收。",
+  },
+  {
+    file: "authority/seat-ai-store.cjs",
+    code: '&& this.handIndex > 0 && !crossedStreet && typeof steps?.hand_id === "string" && steps.start === steps.published;',
+    kind: "on_demand",
+    reason: "发言时核对已开手且起评和发布的公开复盘步数相同。这里只比较手号、牌局阶段和步数，没有时限或到期动作。",
+  },
+  {
+    file: "authority/seat-ai-store.cjs",
     code: "if (turn.response_deadline_at !== undefined && this.now() >= turn.response_deadline_at) {",
     kind: "on_demand",
     reason: "配置响应截止只决定到达的输出是否可公开，到期不代发消息、不推进真人时钟。" +
@@ -87,6 +99,12 @@ const CLOCK_COMPARISONS = Object.freeze([
     "|| configuration.responseTimeoutMs < 1_000 || configuration.responseTimeoutMs > 25_000) {",
   ].map((code) => ({ file: "authority/seat-ai-store.cjs", code, kind: "on_demand",
     reason: "配置输入范围验证，不比较当前时间；合法时限与条数只能由显式配置写入，时间流逝本身不修改配置。" })),
+  // 时间线构造同时处理响应时限和复盘位置。后两次比较只检查同手动作先后。
+  ...[
+    "Number.isSafeInteger(steps.start) && origin.step <= steps.start &&",
+    "Number.isSafeInteger(steps.published) && steps.start <= steps.published) {",
+  ].map((code) => ({ file: "authority/seat-ai-store.cjs", code, kind: "on_demand",
+    reason: "查看本人发言时，校验提问、起评、公开的牌局步骤顺序。步骤只随出牌和发街推进，时间流逝不会触发处理。" })),
   ...[
     "if (seat.player_published_this_hand >= this.limits.playerMaxPerHand) {",
     "seat.player_recent_timestamps.length >= this.limits.playerMaxPerRollingWindow",
@@ -147,6 +165,20 @@ const CLOCK_COMPARISONS = Object.freeze([
   },
   {
     file: "authority/room-store.cjs",
+    code: "for (const [id, lease] of seat.webLeases) if (lease.deadline <= now) due.push([id, lease.deadline]);",
+    kind: "driver",
+    owner: "releaseExpiredSeats",
+    // 独立 Web 退出后没有下一次请求。每次扫席先按连接到期顺序判掉线，
+    // 从最后一条连接的实际截止时刻起算保留期，再在同一次扫描里判断是否释放。
+  },
+  {
+    file: "authority/room-store.cjs",
+    code: "return expires === null || expires > now || this.inCurrentHand(seat);",
+    kind: "on_demand",
+    reason: "邀请预览按请求时刻统计仍占用的席位。在局席保留，正式回收和退筹仍由 releaseExpiredSeats 负责。",
+  },
+  {
+    file: "authority/room-store.cjs",
     code: "return remaining > 0 ? remaining : 0;",
     kind: "on_demand",
     reason: "倒计时剩余毫秒的下限截断，只在快照里显示；归零本身由上面的 ends_at 那条负责推进",
@@ -174,6 +206,24 @@ const CLOCK_COMPARISONS = Object.freeze([
       "F5 之前这里写的理由是「下一个来源事件照样唤醒，所以不会永久静默」——那句话是错的：" +
       "牌局可以就此再无白名单事件（比如所有人都已行动完、等着某一席回话），于是那份最新" +
       "上下文永远搁着。错的不是这一行，是「没有跟进步骤」，所以补的是一条 driver",
+  },
+  {
+    file: "authority/seat-ai-store.cjs",
+    code: "if (event.at < since) continue;",
+    kind: "on_demand",
+    reason: "网页按本次读取时间给出气泡显示下界。过期只改变当前投影，不删除发言，不推进任何牌桌或 AI 规则。",
+  },
+  {
+    file: "authority/seat-ai-store.cjs",
+    code: "if (count >= limit) continue;",
+    kind: "on_demand",
+    reason: "在显示时段内按席位倒序计数，只限制本次取回的气泡数量，不改变发言配额。",
+  },
+  {
+    file: "authority/seat-ai-store.cjs",
+    code: "? recentForView(speech, check, this.handIndex, progress.length > 0) : speech);",
+    kind: "on_demand",
+    reason: "只决定本次投影是否还需要本手问题。等待或静默进度由既有评估流程推进，复用读没有新的截止动作。",
   },
   {
     file: "authority/seat-ai-store.cjs",
@@ -303,7 +353,9 @@ test("到期：权威核心每一处时钟比较都已归类", () => {
 // 声明变成可验证的事实——删掉驱动里的一步，这里立刻失败。
 test("到期：driver 归属的 owner 都是 tick() 真的会调的方法", () => {
   const source = fs.readFileSync(path.join(ROOT, "authority", "due-work.cjs"), "utf8");
-  const tickBody = source.slice(source.indexOf("function tick()"), source.indexOf("return {"));
+  const tickBody = source.slice(source.indexOf("function tickRoom(orchestrator)"), source.indexOf("function tick()"));
+  const dispatch = source.slice(source.indexOf("function tick()"), source.indexOf("    get ticks()"));
+  assert.ok(dispatch.includes("tickRoom(orchestrator)") && dispatch.includes("tickRoom(surface.orchestrator)"));
   assert.ok(tickBody.length > 100, "没能截出 tick() 函数体，本条断言会变成空跑");
 
   const owners = CLOCK_COMPARISONS.filter((entry) => entry.kind !== "on_demand").map(

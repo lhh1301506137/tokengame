@@ -189,6 +189,49 @@ test("围栏：租约过期后即使无人接手，旧 claimant 也不能启动"
   assert.equal(started.type, "SEAT_AI_EVALUATION_STARTED");
 });
 
+for (const elapsed of [INTENT_CLAIM_LEASE_MS, INTENT_CLAIM_LEASE_MS + 1]) {
+  test(`围栏：领取后 ${elapsed} 毫秒尚未走表，旧令牌不能启动，新领取方仍能处理最新事件`, () => {
+    const t = table();
+    const seatId = "seat-1";
+    queue(t.store);
+    const [old] = t.store.claimIntents({ seatId });
+    t.advance(elapsed - 1);
+    queue(t.store, "evt-2");
+    t.advance(1);
+
+    const stale = { seatId, intentId: old.intent_id, claimToken: old.claim_token };
+    assert.throws(() => t.store.startEvaluation(stale), probe("intent_claim_superseded"));
+    const state = t.store.seatState(seatId);
+    assert.equal(state.active_turn_id, null);
+    assert.equal(state.cooldown_remaining_ms, 0);
+    assert.equal(state.pending_intent_id, old.intent_id);
+    assert.deepEqual(t.store.releaseExpiredIntentClaims(), [], "启动时已释放过期领取，不应重复释放");
+
+    const fresh = t.store.claimIntents({ seatId });
+    assert.equal(fresh.length, 1);
+    assert.equal(fresh[0].intent_id, old.intent_id);
+    assert.notEqual(fresh[0].claim_token, old.claim_token);
+    const started = t.store.startEvaluation({ ...stale, claimToken: fresh[0].claim_token });
+    assert.equal(started.payload.source_event_id, "evt-2");
+  });
+}
+
+test("围栏：跨席启动不能代替其他席释放领取，过期启动也只释放本席", () => {
+  const t = table(["seat-1", "seat-2"]);
+  queue(t.store);
+  const [one, two] = t.store.claimIntents();
+  t.advance(INTENT_CLAIM_LEASE_MS);
+  const stale = { intentId: one.intent_id, claimToken: one.claim_token };
+  const releases = () => t.store.events.filter(event => event.type === "SEAT_AI_INTENT_CLAIM_RELEASED")
+    .map(event => event.payload.intent_id);
+  assert.throws(() => t.store.startEvaluation({ ...stale, seatId: two.seat_id }), probe("intent_seat_mismatch"));
+  assert.deepEqual(releases(), []);
+  assert.throws(() => t.store.startEvaluation({ ...stale, seatId: one.seat_id }), probe("intent_claim_superseded"));
+  assert.deepEqual(releases(), [one.intent_id]);
+  t.store.releaseExpiredIntentClaims();
+  assert.deepEqual(releases(), [one.intent_id, two.intent_id]);
+});
+
 test("围栏：正当持有者在租约内可以启动，不受围栏影响", () => {
   const t = table();
   const claimed = (() => { queue(t.store); return t.store.claimIntents({ seatId: "seat-1" })[0]; })();

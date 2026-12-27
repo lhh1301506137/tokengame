@@ -118,14 +118,15 @@ class ActionLedger {
         idempotency_key: key,
       });
     }
-    return { replay: true, envelope: recorded.envelope, fingerprint: print };
+    return { replay: true, envelope: structuredClone(recorded.envelope), fingerprint: print };
   }
 
   commit({ scope, idempotencyKey, fingerprint: print, envelope }) {
     const bucket = requiredKey(scope, "scope");
     const key = requiredKey(idempotencyKey, "idempotency_key");
     const entries = this.entries(bucket);
-    entries.set(key, { fingerprint: print, envelope });
+    // 首次调用和重试的接收方都能修改本地副本，不能改写以后的重试结果。
+    entries.set(key, { fingerprint: print, envelope: structuredClone(envelope) });
     // Map 保持插入顺序，所以第一个键就是最早的那条。
     while (entries.size > this.maxEntriesPerScope) {
       entries.delete(entries.keys().next().value);

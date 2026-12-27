@@ -1,0 +1,202 @@
+{
+  "name": "seat-impact",
+  "notes": "分别核对适用范围、文字边界、换版绑定和本人确认。隔离副本运行。",
+  "mutations": [
+    {
+      "id": "no-route",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "[\"connected\", \"awaiting_first_turn\", \"resume_on_play\"].includes(route)",
+      "replacement": "true",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "no-binding",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "binding.profileRevision !== revision",
+      "replacement": "false",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "other-id",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "binding.profileId !== profile.profile_id",
+      "replacement": "false",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "old-version",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "binding.profileId !== profile.profile_id || revision >= profile.revision",
+      "replacement": "binding.profileId !== profile.profile_id || revision > profile.revision",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "no-negative",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "revision < 1\n        || binding.profileId",
+      "replacement": "false\n        || binding.profileId",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "legacy-chat",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "!(cards && gameId === \"zhajinhua\")",
+      "replacement": "false",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "no-style",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "!game.companion && key === \"style\"",
+      "replacement": "false",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "no-basis",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "basis?.profile_id !== profile.profile_id",
+      "replacement": "false",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "other-revision",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "basis?.revision !== revision",
+      "replacement": "false",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "route-cache",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "cached.route === route",
+      "replacement": "true",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "game-cache",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "cached.gameId === gameId",
+      "replacement": "true",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "cards-cache",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "cached.cards === cards",
+      "replacement": "true",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "head-cache",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "cached.head === profile.revision",
+      "replacement": "true",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "revision-cache",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "cached.revision === revision",
+      "replacement": "true",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "id-cache",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "cached.profileId === profile.profile_id",
+      "replacement": "true",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "changes-by-source",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "if (a.value === b.value) continue;",
+      "replacement": "if (same(a,b)) continue;",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "preset-ignored",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "(!cards && [\"style\", \"insight\"].includes(key))",
+      "replacement": "false",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "persona-spill",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "applied.push(name);",
+      "replacement": "applied.push(name + b.value);",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "module-spill",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "(desktop ? ignored : applied).push(\"文本模块\");",
+      "replacement": "applied.push(\"文本模块\");",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "wrong-scope",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "[m.kind, m.name, m.config.text]",
+      "replacement": "[m.kind,m.name,m.config.text,m.id,m.scope]",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "miss-content",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "[m.kind, m.name, m.config.text]",
+      "replacement": "[m.kind, m.name]",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "wrong-game",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "const after = effective(profile, gameId);",
+      "replacement": "const after = effective(profile, \"holdem\");",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "micros",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "value / 1000 + \" 秒\" : key === perHand",
+      "replacement": "Math.round(value / 1000) + \" 秒\" : key === perHand",
+      "test": "test/seat-impact.test.cjs"
+    },
+    {
+      "id": "bind-instead",
+      "file": "web/table/table.js",
+      "needle": "const reviewedOnly = !automatic && !manualDownload && el(\"model-reviewed\").checked;",
+      "replacement": "const reviewedOnly = false;",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "silent-revision",
+      "file": "web/table/table.js",
+      "needle": "savedProfile.revision !== pageProfile.revision",
+      "replacement": "false",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "silent-other",
+      "file": "web/table/table.js",
+      "needle": "savedProfile.profile_id !== pageProfile.profile_id",
+      "replacement": "false",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "silent-content",
+      "file": "web/table/table.js",
+      "needle": "JSON.stringify(savedProfile.content) !== JSON.stringify(pageProfile.content)",
+      "replacement": "false",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "reuse-consent",
+      "file": "web/table/table.js",
+      "needle": "el(\"model-reviewed\").addEventListener(\"change\", () => {\n  el(\"model-consent\").checked = false;",
+      "replacement": "el(\"model-reviewed\").addEventListener(\"change\", () => {",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    }
+  ]
+}

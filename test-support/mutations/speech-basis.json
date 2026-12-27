@@ -1,0 +1,90 @@
+{
+  "name": "speech-basis",
+  "notes": "评估开始、加注或其他行动、结算与跨街的优先顺序。仅在隔离副本运行。",
+  "mutations": [
+    {
+      "id": "start",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "started_basis: input.handBasis ?? null,",
+      "replacement": "started_basis: null,",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "wager",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "after.current_bet > before.current_bet ? \"wager\" : \"action\"",
+      "replacement": "after.current_bet >= before.current_bet ? \"wager\" : \"action\"",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "action",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "after.revision > before.revision",
+      "replacement": "after.revision >= before.revision",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "closed",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "if (after.status === \"complete\") return \"settled\";",
+      "replacement": "if (false) return \"settled\";",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "street",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "crossedStreet ? null : speechBasisChange(turn.started_basis, input.handBasis)",
+      "replacement": "speechBasisChange(turn.started_basis, input.handBasis)",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "resolve",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "...input,\n      handBasis: this.speechBasis(),\n      roomBindingId",
+      "replacement": "...input,\n      handBasis: null,\n      roomBindingId",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "timeline",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "[\"wager\", \"action\", \"settled\"].includes(p.basis_change)",
+      "replacement": "[\"wager\", \"settled\"].includes(p.basis_change)",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "bubble",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "...(message.basis_change && { basis_change: message.basis_change }),",
+      "replacement": "...{},",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "new-label",
+      "file": "web/table/table-experience.js",
+      "needle": "case \"wager\": return \"下注已变\";",
+      "replacement": "case \"wager\": return \"已有新动作\";",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "cross-label",
+      "file": "web/table/table-experience.js",
+      "needle": "if (message.late === true) {",
+      "replacement": "if (message.late === true && !message.basis_change) {",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "hidden",
+      "file": "web/table/table-experience.js",
+      "needle": "if (message.hidden || message.speaker_type !== \"SEAT_AI\") return \"\";",
+      "replacement": "if (message.speaker_type !== \"SEAT_AI\") return \"\";",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "round",
+      "file": "web/table/table-experience.js",
+      "needle": "&& round ? \"第 \" + round[1]",
+      "replacement": "&& false ? \"第 \" + round[1]",
+      "test": "test/table-speech-navigation.test.cjs"
+    }
+  ]
+}

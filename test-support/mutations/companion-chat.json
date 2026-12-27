@@ -1,0 +1,209 @@
+{
+  "name": "companion-chat",
+  "notes": "桌面与独立会话、输入判断、在途提问、本手回复提醒、断线和已读边界。仅在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "direct-exact",
+      "file": "web/table/table-experience.js",
+      "needle": "q => q.text === draft);",
+      "replacement": "q => q.text === draft.trim());",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "no-draft-echo",
+      "file": "web/table/table-experience.js",
+      "needle": "tone, label });",
+      "replacement": "tone, label, draft });",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "desktop-visibility",
+      "file": "web/table/table-experience.js",
+      "needle": "if (limited) {",
+      "replacement": "if (false) {",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "independent",
+      "file": "web/table/table-experience.js",
+      "needle": "[\"connected\", \"resume_on_play\", \"awaiting_first_turn\"].includes(session)",
+      "replacement": "true",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "policy-current",
+      "file": "web/table/table-experience.js",
+      "needle": "agent.seatUsage?.policy?.mode === \"on_request\"",
+      "replacement": "true",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "current-activation",
+      "file": "web/table/table-experience.js",
+      "needle": "agent.seat !== \"active\"",
+      "replacement": "false",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "current-binding",
+      "file": "web/table/table-experience.js",
+      "needle": "binding?.seat_id !== me.seat_id",
+      "replacement": "!binding",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "current-scope",
+      "file": "web/table/table-experience.js",
+      "needle": "me.public_scope_confirmed !== true || me.leave_requested",
+      "replacement": "me.leave_requested",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "test-only",
+      "file": "web/table/table-experience.js",
+      "needle": "if (session === \"desktop_test_only\")",
+      "replacement": "if (false)",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "legacy",
+      "file": "web/table/table-experience.js",
+      "needle": "desktop && !agent.companionCards",
+      "replacement": "false",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "still-playing",
+      "file": "web/table/table-experience.js",
+      "needle": "me.in_hand !== true) {",
+      "replacement": "false) {",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "budget-while-waiting",
+      "file": "web/table/table-experience.js",
+      "needle": "agent.seatUsage?.unknown ? \" · 仍有结果待确认\"",
+      "replacement": "false ? \" · 仍有结果待确认\"",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "quota-gate",
+      "file": "web/table/table-experience.js",
+      "needle": "if (allowance?.capped) {",
+      "replacement": "if (false) {",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "ignore-others",
+      "file": "src/shared/companion-presets.js",
+      "needle": "source.seat_id !== seat || source.hand_index !== hand",
+      "replacement": "source.hand_index !== hand",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "ignore-hidden",
+      "file": "src/shared/companion-presets.js",
+      "needle": "!source || source.hidden || source.speaker_type",
+      "replacement": "!source || source.speaker_type",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "ignore-old",
+      "file": "src/shared/companion-presets.js",
+      "needle": "source.seat_id !== seat || source.hand_index !== hand",
+      "replacement": "source.seat_id !== seat",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "ignore-unverified",
+      "file": "src/shared/companion-presets.js",
+      "needle": "item.state !== \"active\" && item.state !== \"waiting\"",
+      "replacement": "false",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "duplicate",
+      "file": "web/table/table-experience.js",
+      "needle": "prompt === active || prompt === waiting",
+      "replacement": "prompt === waiting",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "waiting-only",
+      "file": "web/table/table-experience.js",
+      "needle": "if (waiting) return note(",
+      "replacement": "if (false) return note(",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "own-reply",
+      "file": "web/table/table.js",
+      "needle": "message.speaker_type === \"SEAT_AI\" && message.seat_id === seatId &&",
+      "replacement": "message.speaker_type === \"SEAT_AI\" &&",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "linked-reply",
+      "file": "web/table/table.js",
+      "needle": "if (pair && message.speaker_type === \"SEAT_AI\"",
+      "replacement": "if (message.speaker_type === \"SEAT_AI\"",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "same-hand",
+      "file": "web/table/table.js",
+      "needle": "message.hand_index === view.room?.hand_index && unread.has(message.sequence)",
+      "replacement": "unread.has(message.sequence)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "new-hand",
+      "file": "web/table/table.js",
+      "needle": "if (chat.hand !== view.room?.hand_index) {",
+      "replacement": "if (false) {",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "pending-below",
+      "file": "web/table/table.js",
+      "needle": "if (chat.unread.delete(reply._seq)) {",
+      "replacement": "if (chat.unread.delete(reply._seq)) { chat.unread.clear();",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "hide-at-disconnect",
+      "file": "web/table/table.js",
+      "needle": "!!state.timeline?.replies.length && el(\"table-main\").dataset.stale !== \"true\"",
+      "replacement": "!!state.timeline?.replies.length",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "stale-seat",
+      "file": "web/table/table.js",
+      "needle": "chat.seatId !== view.viewer_seat_id || chat.hand !== view.room.hand_index",
+      "replacement": "chat.hand !== view.room.hand_index",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "stale-table",
+      "file": "web/table/table.js",
+      "needle": "!view?.room || chat.roomId !== view.room.room_id",
+      "replacement": "!view?.room",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "same-total",
+      "file": "web/table/table.js",
+      "needle": "unread.size !== prior.unread.size || replies.length !== prior.replies.length",
+      "replacement": "unread.size !== prior.unread.size",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "keep-other-replies",
+      "file": "web/table/table.js",
+      "needle": "chat.replies.pop();",
+      "replacement": "chat.replies.length = 0;",
+      "test": "test/table-speech-navigation.test.cjs"
+    }
+  ]
+}

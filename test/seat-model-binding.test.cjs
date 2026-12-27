@@ -51,17 +51,19 @@ async function setup(t, { transport = "in_process", ...options } = {}) {
   const now = () => at;
   const surface = new CommandSurface({ now });
   let core = new InProcessCoreClient({ surface });
+  let server, host;
+  t.after(async () => {
+    try { await host?.stop(); } finally { await server?.stop(); }
+  });
   if (transport === "http") {
-    const server = createCommandServer({ surface, dueWork: false, internalToken: "binding-core-only" });
+    server = createCommandServer({ surface, dueWork: false, internalToken: "binding-core-only" });
     const address = await server.start({ port: 0 });
-    t.after(() => server.stop());
     core = new HttpCoreClient({ origin: address, token: "binding-core-only" });
   }
-  const host = new TableWebHost({
+  host = new TableWebHost({
     core, now, modelBindingEnabled: true, driveIntervalMs: 999_999, sweepIntervalMs: 999_999, ...options,
   });
   const origin = await host.start({ port: 0 });
-  t.after(() => host.stop());
   const post = async (route, body, headers = {}) => {
     const response = await fetch(`${origin}${route}`, {
       method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body),
@@ -228,6 +230,57 @@ test("换发与撤销即时废除旧 token/authority id，旧请求键不能复�
   }
   assert.equal(full?.body.code, "model_binding_history_full");
   assert.equal((await f.bind(f.created, key)).status, 409, "满额也不能逐出旧键后允许复活");
+});
+
+test("按投影撤销只接受原席的当前绑定，旧页、错席和非法值均不影响新连接", async (t) => {
+  const f = await setup(t);
+  const unbind = (expected) => f.post("/api/model/unbind", {
+    session_token: f.created.session_token, expected_binding_id: expected,
+  });
+  assert.equal((await unbind(null)).status, 200);
+  const previous = (await f.bind(f.created)).body;
+  const other = (await f.bind(f.joined)).body;
+  const fresh = (await f.bind(f.created)).body;
+  const id = fresh.binding.binding_id;
+  assert.notEqual(id, previous.binding.binding_id);
+  for (const expected of [previous.binding.binding_id, other.binding.binding_id, null, "", 0, false, [id], { id }]) {
+    const refused = await unbind(expected);
+    assert.equal(refused.status, 403);
+    assert.equal(refused.body.code, "model_binding_changed");
+    assert.equal(JSON.stringify(refused.body).includes(id), false);
+  }
+  assert.equal((await f.view(f.created)).body.view.model_connection.binding_id, id);
+  assert.equal((await f.model(fresh.connection.model_token, "ai.take_intents")).status, 200);
+  assert.equal((await unbind(id)).status, 200);
+  assert.equal((await f.model(fresh.connection.model_token, "ai.take_intents")).status, 403);
+  assert.equal((await unbind(id)).body.code, "model_binding_changed");
+  assert.equal((await f.model(other.connection.model_token, "ai.take_intents")).status, 200);
+});
+
+test("换发进行中，显式未绑定和旧绑定都不能撤销新请求", async (t) => {
+  const f = await setup(t);
+  const old = (await f.bind(f.created)).body.binding.binding_id;
+  const reached = deferred(), release = deferred();
+  const dispatch = f.core.dispatch.bind(f.core);
+  let hold = true;
+  f.core.dispatch = async (command, params) => {
+    const result = await dispatch(command, params);
+    if (command === "view.hand" && hold) { hold = false; reached.resolve(); await release.promise; }
+    return result;
+  };
+  const pending = f.bind(f.created);
+  const fresh = await withHeldOperation({ operation: pending, reached, release }, async () => {
+    for (const expected of [null, old]) {
+      const refused = await f.post("/api/model/unbind", {
+        session_token: f.created.session_token, expected_binding_id: expected,
+      });
+      assert.equal(refused.status, 403);
+      assert.equal(refused.body.code, "model_binding_changed");
+    }
+  });
+  assert.equal(fresh.status, 200);
+  assert.notEqual(fresh.body.binding.binding_id, old);
+  assert.equal((await f.model(fresh.body.connection.model_token, "ai.take_intents")).status, 200);
 });
 
 test("同键并发只发同一张文件；撤销能围住正在等待核心检查的绑定", async (t) => {

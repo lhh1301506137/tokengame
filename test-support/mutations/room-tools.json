@@ -1,0 +1,102 @@
+{
+  "name": "room-tools",
+  "note": "窄化展示和复制范围，避免错误显示就绪、重复开房或战绩混用。",
+  "mutations": [
+    {
+      "id": "invite-query",
+      "file": "web/table/room-tools.js",
+      "find": "site.origin + \"/?room=join\"",
+      "replace": "site.origin + \"/?room=join&code=\" + code",
+      "test": "test/room-tools.test.cjs",
+      "note": "邀请凭据混入网址"
+    },
+    {
+      "id": "cross-host",
+      "file": "web/table/room-tools.js",
+      "find": "if (match[1] !== origin + \"/?room=join\")",
+      "replace": "if (false)",
+      "test": "test/room-tools.test.cjs",
+      "note": "错站邀请也能解析"
+    },
+    {
+      "id": "stale-seat",
+      "file": "web/table/room-tools.js",
+      "find": "key !== hand || id !== owner || now() >= deadline",
+      "replace": "key !== hand || now() >= deadline",
+      "test": "test/room-tools.test.cjs",
+      "note": "更换席位保留临时明牌"
+    },
+    {
+      "id": "stale-hand",
+      "file": "web/table/room-tools.js",
+      "find": "key !== hand || id !== owner || now() >= deadline",
+      "replace": "id !== owner || now() >= deadline",
+      "test": "test/room-tools.test.cjs",
+      "note": "新手沿用上一手查看窗"
+    },
+    {
+      "id": "machine-view",
+      "file": "web/table/room-tools.js",
+      "find": "if (!machine && showing()",
+      "replace": "if (showing()",
+      "test": "test/room-tools.test.cjs",
+      "note": "查看期间机器视图泄露"
+    },
+    {
+      "id": "peek-timer",
+      "file": "web/table/room-tools.js",
+      "find": "if (generation === current) end();",
+      "replace": "end();",
+      "test": "test/room-tools.test.cjs",
+      "note": "过期计时器收起新窗口"
+    },
+    {
+      "id": "other-tab",
+      "file": "web/table/room-tools.js",
+      "find": "event.newValue === \"1\" && !enabled) set(true, false)",
+      "replace": "true) set(event.newValue === \"1\", false)",
+      "test": "test/room-tools.test.cjs",
+      "note": "其他页可取消当前防窥"
+    },
+    {
+      "id": "opponent-ready",
+      "file": "web/table/room-tools.js",
+      "find": "if (!mine) {\n      const hand = view.room?.hand_index;",
+      "replace": "if (false) {\n      const hand = view.room?.hand_index;",
+      "test": "test/room-tools.test.cjs",
+      "note": "对手错误使用自己的连接状态"
+    },
+    {
+      "id": "no-connection",
+      "file": "web/table/room-tools.js",
+      "find": "if (binding.state === \"unbound\")",
+      "replace": "if (false)",
+      "test": "test/room-tools.test.cjs",
+      "note": "未接入也显示等待或就绪"
+    },
+    {
+      "id": "stat-bleed",
+      "file": "web/table/game-library.mjs",
+      "find": "id === \"holdem\" ? player : null",
+      "replace": "player",
+      "test": "test/game-library.test.cjs",
+      "note": "将德扑战绩当作炸金花战绩"
+    },
+    {
+      "id": "busy-game",
+      "file": "web/table/game-library.mjs",
+      "find": "if (seated) return",
+      "replace": "if (false) return",
+      "test": "test/game-library.test.cjs",
+      "note": "已有座位还可以重复创建"
+    },
+    {
+      "id": "stale-catalog",
+      "file": "web/table/game-library.mjs",
+      "find": "status === \"ready\" && games.some",
+      "replace": "games.some",
+      "test": "test/game-library.test.cjs",
+      "note": "未核实目录就允许创建"
+    }
+  ]
+}

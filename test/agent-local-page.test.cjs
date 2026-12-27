@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const os = require("node:os");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const vm = require("node:vm");
 const test = require("node:test");
 const { LocalAgent } = require("../src/agent/server.cjs");
@@ -38,8 +38,19 @@ function pageFixture(fetchImpl, pairing = false) {
       getElementById: key => elements[key] },
     fetch: async (route, options) => { calls.push({ route, options }); return fetchImpl(); },
   }, { timeout: 1000 });
-  return { elements, buttons, calls, id, decide: button => elements[button].onclick() };
+  return { elements, buttons, calls, id, html, headers, decide: button => elements[button].onclick() };
 }
+
+test("授权和设备管理页均由本机提供样式，CSP 仅接受该样式的确切内容", () => {
+  for (const pairing of [true, false]) {
+    const { html, headers } = pageFixture(() => assert.fail("展示授权页无需发起操作"), pairing);
+    const styles = [...html.matchAll(/<style>([\s\S]+?)<\/style>/g)];
+    assert.equal(styles.length, 1);
+    const digest = createHash("sha256").update(styles[0][1]).digest("base64");
+    const directive = headers["content-security-policy"].split(";").map(value => value.trim()).filter(value => value.startsWith("style-src"));
+    assert.deepEqual(directive, [`style-src 'sha256-${digest}'`]);
+  }
+});
 
 test("本机确认页等待消费正文后才显示成功", async () => {
   const body = deferred();

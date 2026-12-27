@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { openConnectionDiagnostics as openSettings } from "./open-connection-diagnostics.mjs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -55,10 +56,6 @@ async function openGame(page) {
   await page.locator("#nav-game").click();
   await page.locator("#table-main").waitFor({ state: "visible" });
 }
-async function openSettings(page) {
-  await page.locator("#nav-settings").click();
-  await page.locator("#config-main").waitFor({ state: "visible" });
-}
 async function settingClick(page, id) {
   await openSettings(page);
   await page.locator(`#${id}`).click();
@@ -108,7 +105,8 @@ async function tableLayout(page, label, expectedSeats) {
       settingsOpen: !document.querySelector("#config-main").hidden,
       sidebarSeparate: width > 1080 ? sidebar.left >= panel.right - 1 : sidebar.top >= panel.bottom - 1,
       hideControlsVisible: seats.filter((seat) => seat.dataset.viewer !== "true")
-        .every((seat) => rect(seat.querySelector(".seat-hide-row")).height > 0),
+        .every((seat) => rect(seat.querySelector(".seat-chat-menu summary")).height > 0
+          && seat.querySelectorAll(".seat-hide-row button").length === 3),
       boardPresent: protectedRects[0].box.width > 0 && protectedRects[0].box.height > 0,
       machineMatches: machine.ui.surface === "game" && machine.ui.seat_count === seats.length
         && machine.ui.settings_open === false
@@ -200,7 +198,7 @@ try {
   fixture = await createManagedWakeUiFixture({ enabled: false });
   browser = await playwright.chromium.launch({ headless: true });
   const disabled = await openPage();
-  await disabled.locator("#create-player").fill("b16_ui_disabled");
+  await disabled.locator("#create-player").fill("disabled");
   await disabled.locator("#create-form button").click();
   await disabled.locator("#scope-accept").click();
   await disabled.locator("#table-main").waitFor({ state: "visible" });
@@ -216,7 +214,7 @@ try {
   // 默认夹具仍代表旧手填合同：target_configured 缺失/false 时，页面可编辑并发送显式 UUID。
   fixture = await createManagedWakeUiFixture();
   const manual = await openPage();
-  await manual.locator("#create-player").fill("b16_ui_manual_target");
+  await manual.locator("#create-player").fill("manual");
   await manual.locator("#create-form button").click();
   await manual.locator("#scope-accept").click();
   await manual.locator("#table-main").waitFor({ state: "visible" });
@@ -248,6 +246,7 @@ try {
   check("落座后确认遮罩消失", !(await a.locator("#scope-gate").isVisible()));
   const invite = await a.locator("#invite-code").innerText();
   const b = await openPage();
+  await b.click("#route-join");
   await b.locator("#join-player").fill("b16_ui_b");
   await b.locator("#join-code").fill(invite);
   await b.locator("#join-form button").click();
@@ -521,6 +520,7 @@ try {
   await openGame(a);
   for (const [name, count] of [["b30_ui_c", 3], ["b30_ui_d", 4]]) {
     const guest = await openPage();
+    await guest.click("#route-join");
     await guest.locator("#join-player").fill(name);
     await guest.locator("#join-code").fill(invite);
     await guest.locator("#join-form button").click();

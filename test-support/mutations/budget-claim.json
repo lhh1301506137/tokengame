@@ -1,0 +1,139 @@
+{
+  "name": "budget-claim",
+  "note": "本席额度用尽不再开始空评估，手号隔开、下一手恢复、问答与预约仍受保护。",
+  "mutations": [
+    {
+      "id": "budget-ignore-session",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "if (counts.calls >= limits.per_session) return { skip_work:",
+      "replace": "if (false) return { skip_work:",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "budget-ignore-hand",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "counts.hand_index !== null && counts.hand_calls >= limits.per_hand",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "budget-hide-next",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "{ skip_work: counts.hand_index }",
+      "replace": "{ skip_work: \"session\" }",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "budget-ignore-reserve",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "if (filter.skip_work !== undefined) return filter;",
+      "replace": "",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "budget-mixed-reserve",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "return { ...filter, question_only: true };\n    if (filter.skip_work",
+      "replace": "return { question_only: true };\n    if (filter.skip_work",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "budget-ignore-question",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "if (limits.mode === \"on_request\") return { ...filter,",
+      "replace": "if (limits.mode === \"on_request\") return {",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-cross-hand",
+      "file": "src/shared/question-claim.cjs",
+      "find": "params.skip_work === hand",
+      "replace": "true",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-session-hidden",
+      "file": "src/shared/question-claim.cjs",
+      "find": "params.skip_work === \"session\" ||",
+      "replace": "false ||",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-bad-integer",
+      "file": "src/shared/question-claim.cjs",
+      "find": "!Number.isSafeInteger(params.skip_work)",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-bad-sign",
+      "file": "src/shared/question-claim.cjs",
+      "find": "params.skip_work < 0",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-bad-dual",
+      "file": "src/shared/question-claim.cjs",
+      "find": "return !always && !scoped;",
+      "replace": "return true;",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-bad-conflict",
+      "file": "src/shared/question-claim.cjs",
+      "find": "if (scoped || !Number",
+      "replace": "if (false || !Number",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-bad-reason",
+      "file": "src/shared/question-claim.cjs",
+      "find": "? skipWorkFor(params, receipt.hand_index)",
+      "replace": "? true",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-stole-own",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (skipWork || !handActive",
+      "replace": "if (!handActive",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-assume-global",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "(questionOnly || skipWork) && seatId",
+      "replace": "questionOnly && seatId",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-shared",
+      "file": "src/authority/command-surface.cjs",
+      "find": "const skipWork = skipWorkFor(p, o.ai.handIndex);",
+      "replace": "const skipWork = false;",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-ack-hand",
+      "file": "src/authority/command-surface.cjs",
+      "find": "reason: skipWork ? \"not_requested\"",
+      "replace": "reason: skipWork ? \"no_pending_question\"",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-internal",
+      "file": "src/host/model-command-surface.cjs",
+      "find": " || params.skip_work !== undefined",
+      "replace": "",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-transport",
+      "file": "src/agent/table-model-client.cjs",
+      "find": "filterKeys.push(\"skip_work\")",
+      "replace": "filterKeys.push(\"skip_hand\")",
+      "test": "test/question-claim.test.cjs"
+    }
+  ]
+}

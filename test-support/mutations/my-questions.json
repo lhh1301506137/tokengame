@@ -1,0 +1,111 @@
+{
+  "name": "my-questions",
+  "notes": "桌面公开问答的身份、时效提示、定位与键盘阅读",
+  "mutations": [
+    {
+      "id": "same-seat",
+      "file": "web/table/table-experience.js",
+      "needle": "if (pair?.mine) result.set(pair.sequence",
+      "replacement": "if (pair) result.set(pair.sequence",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "pending-owner",
+      "file": "web/table/table-experience.js",
+      "needle": "q.player_id !== viewer.player_id || q.seat_id !== viewer.seat_id",
+      "replacement": "q.seat_id !== viewer.seat_id",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "public-progress",
+      "file": "web/table/table-experience.js",
+      "needle": "q.seat_id !== viewer.seat_id || q.channel !== \"TABLE_PUBLIC\"",
+      "replacement": "q.seat_id !== viewer.seat_id",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "old-hand",
+      "file": "web/table/table-experience.js",
+      "needle": "q?.speaker_type !== \"PLAYER\" || q.hand_index !== hand",
+      "replacement": "q?.speaker_type !== \"PLAYER\"",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "no-guess",
+      "file": "web/table/table-experience.js",
+      "needle": "q.hidden !== false || q.reply_sequence != null || !companion?.questions?.some(item => item.text === q.text)",
+      "replacement": "q.hidden !== false || q.reply_sequence != null",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "reply-missing",
+      "file": "web/table/table-experience.js",
+      "needle": "q.hidden !== false || q.reply_sequence != null || !companion",
+      "replacement": "q.hidden !== false || !companion",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "match-target",
+      "file": "web/table/table.js",
+      "needle": "kind === \"reply\" ? current?.reply : sequence",
+      "replacement": "kind === \"reply\" ? sequence : current?.reply",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "progress-heartbeat",
+      "file": "web/table/table.js",
+      "needle": "me?.player_id, me?.locally_hidden, view.question_progress",
+      "replacement": "me?.player_id, me?.locally_hidden",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "same-hand-settlement",
+      "file": "web/table/table.js",
+      "needle": "[view.room?.hand_index, view.hand?.status, me?.player_id",
+      "replacement": "[view.room?.hand_index, me?.player_id",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "old-turn",
+      "file": "web/table/table.js",
+      "needle": "question.hand_index < state.view.room.hand_index || state.view.hand?.status",
+      "replacement": "false || state.view.hand?.status",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "fresh-pair",
+      "file": "web/table/table.js",
+      "needle": "current.reply !== chat.questions.get(sequence)?.reply || !Number.isSafeInteger(target)",
+      "replacement": "!Number.isSafeInteger(target)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "detached-button",
+      "file": "web/table/table.js",
+      "needle": "!view || panel.hidden || !panel.contains(row)",
+      "replacement": "!view || panel.hidden",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "read-suppression",
+      "file": "web/table/table.js",
+      "needle": "!chat || list.inert || !followingLatest",
+      "replacement": "!chat || !followingLatest",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "new-first",
+      "file": "web/table/table.js",
+      "needle": "[...questions.keys()].sort((a,b) => b-a)",
+      "replacement": "[...questions.keys()].sort((a,b) => a-b)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "close-panel",
+      "file": "web/table/table.js",
+      "needle": "if (list.inert) showMyQuestions(false);",
+      "replacement": "if (false) showMyQuestions(false);",
+      "test": "test/table-speech-navigation.test.cjs"
+    }
+  ]
+}

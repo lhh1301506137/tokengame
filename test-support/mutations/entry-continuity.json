@@ -1,0 +1,55 @@
+{
+  "name": "entry-continuity",
+  "note": "仅在隔离副本中验证入桌选择、撤销目标和待接入保护。",
+  "mutations": [
+    {
+      "id": "skip-binding-guard",
+      "file": "src/host/table-web-host.cjs",
+      "test": "test/seat-model-binding.test.cjs",
+      "needle": "Object.hasOwn(body, \"expected_binding_id\") && !this.modelScopeIsCurrent({",
+      "replacement": "false && !this.modelScopeIsCurrent({"
+    },
+    {
+      "id": "ignore-pending",
+      "file": "src/host/table-web-host.cjs",
+      "test": "test/seat-model-binding.test.cjs",
+      "needle": "if (bindingId === null) return binding === undefined && !session.model_pending;",
+      "replacement": "if (bindingId === null) return binding === undefined;"
+    },
+    {
+      "id": "switch-target-on-revoke",
+      "file": "web/table/table.js",
+      "test": "test/table-wake-bootstrap.test.cjs",
+      "needle": "expected_binding_id: expectedBinding",
+      "replacement": "expected_binding_id: state.view?.model_connection?.binding_id ?? null"
+    },
+    {
+      "id": "keep-stale-solo",
+      "file": "web/table/room-tools.js",
+      "test": "test/room-tools.test.cjs",
+      "needle": "if (soloInvite !== body.invite_code) soloInvite = null;",
+      "replacement": "void 0;"
+    },
+    {
+      "id": "forget-to-reset",
+      "file": "web/table/room-tools.js",
+      "test": "test/room-tools.test.cjs",
+      "needle": "clear() { soloGame = soloInvite = null; }",
+      "replacement": "clear() {}"
+    },
+    {
+      "id": "ignore-solo",
+      "file": "web/table/room-tools.js",
+      "test": "test/room-tools.test.cjs",
+      "needle": "if (solo) return",
+      "replacement": "if (false) return"
+    },
+    {
+      "id": "ignore-occupied",
+      "file": "web/table/room-tools.js",
+      "test": "test/room-tools.test.cjs",
+      "needle": "if (agent.seatSlotOccupied) return",
+      "replacement": "if (false) return"
+    }
+  ]
+}

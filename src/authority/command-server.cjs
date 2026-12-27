@@ -29,6 +29,7 @@ const { sameToken } = require("../shared/tokens.cjs");
 const { CONTRACT_VERSION } = require("../shared/contract-version.cjs");
 const { ProbeError } = require("./event-store.cjs");
 const { CommandSurface } = require("./command-surface.cjs");
+const { RoomDirectory } = require("./room-directory.cjs");
 const { createDueWorkDriver } = require("./due-work.cjs");
 
 // 与 server.cjs 同名同默认值。改名要两处一起改，否则适配器会对着两个头发请求。
@@ -50,9 +51,9 @@ function createCommandServer(options = {}) {
     || process.env.TOKENGAME_AUTHORITY_TOKEN
     || DEFAULT_AUTHORITY_TOKEN;
 
-  const surface = options.surface instanceof CommandSurface
+  const surface = options.surface instanceof CommandSurface || options.surface instanceof RoomDirectory
     ? options.surface
-    : new CommandSurface(options);
+    : options.orchestrator ? new CommandSurface(options) : new RoomDirectory(options);
 
   // 到期驱动默认开着。默认关等于「守护进程只有在有人记得传这个开关时才推进规则」，
   // 而规则不该依赖玩家在场——这正是 due-work.cjs 存在的理由。
@@ -62,6 +63,7 @@ function createCommandServer(options = {}) {
   const dueWorkEnabled = options.dueWork !== false;
   const dueWork = createDueWorkDriver({
     orchestrator: surface.orchestrator,
+    roomDirectory: surface instanceof RoomDirectory ? surface : null,
     ...(options.dueWorkIntervalMs === undefined ? {} : { intervalMs: options.dueWorkIntervalMs }),
     onError: typeof options.onDueWorkError === "function" ? options.onDueWorkError : undefined,
   });
@@ -90,10 +92,11 @@ function createCommandServer(options = {}) {
       if (dueWorkEnabled) dueWork.start();
       return `http://${host === "::1" ? "[::1]" : host}:${address.port}`;
     },
-    stop() {
+    async stop() {
       // 先停表再关端口。反过来会让最后一次 tick 落在已关闭的服务上。
       dueWork.stop();
-      return closeServer(server);
+      await closeServer(server);
+      surface.orchestrator.rooms.playerWallet.close();
     },
   };
 }
@@ -113,7 +116,7 @@ async function handle(request, response, surface, internalToken) {
     return;
   }
 
-  if (request.method !== "POST" || url.pathname !== "/command") {
+  if (request.method !== "POST" || !["/command", "/player", "/games"].includes(url.pathname)) {
     sendJson(response, 404, { ok: false, code: "unknown_route" });
     return;
   }
@@ -169,7 +172,14 @@ async function handle(request, response, surface, internalToken) {
     return;
   }
 
-  const result = surface.dispatch(body.command, body.params === undefined ? {} : body.params);
+  const params = body.params ?? {};
+  if (url.pathname === "/games") {
+    const result = body.command === "preview_invite" ? surface.previewInvite(params.invite_code) : surface.games();
+    sendJson(response, 200, { ok: true, result });
+    return;
+  }
+  const result = url.pathname === "/player" ? surface.playerProfile(body.command, params)
+    : surface.dispatch(body.command, body.params === undefined ? {} : body.params);
   sendJson(response, 200, { ok: true, result });
 }
 

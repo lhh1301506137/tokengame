@@ -22,7 +22,7 @@
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const { CommandSurface } = require("./authority/command-surface.cjs");
+const { RoomDirectory } = require("./authority/room-directory.cjs");
 const { createDueWorkDriver } = require("./authority/due-work.cjs");
 const {
   DEFAULT_AUTHORITY_TOKEN,
@@ -101,8 +101,9 @@ async function main() {
   } else {
     // 每手发牌各调一次 deckFactory，而随机源要跨手连续——每手都从种子重建的话，
     // 每一手都发同一副牌，那不是确定性，那是复读。
-    const surface = new CommandSurface(deckSeed === null ? {} : {
-      deckFactory: seededDeckFactory(deckSeed),
+    const surface = new RoomDirectory({
+      walletFile: process.env.TOKENGAME_WALLET_FILE || require("./authority/player-wallet.cjs").DEFAULT_WALLET_FILE,
+      ...(deckSeed === null ? {} : { deckFactory: seededDeckFactory(deckSeed) }),
     });
     core = new InProcessCoreClient({ surface });
     // 自带内核时到期驱动必须由本进程跑：Ready 倒计时、行动截止、120 秒保留窗都不能
@@ -110,6 +111,7 @@ async function main() {
     // 会让同一个到期事件被处理两次。
     ownedDueWork = createDueWorkDriver({
       orchestrator: surface.orchestrator,
+      roomDirectory: surface instanceof RoomDirectory ? surface : null,
       onError: (error) => {
         process.stderr.write(`[due-work] tick 失败: ${error.code || error.message}\n`);
       },

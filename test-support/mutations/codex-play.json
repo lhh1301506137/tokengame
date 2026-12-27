@@ -89,8 +89,8 @@
     {
       "id": "codex-play-main-ignores-injected-env",
       "file": "src/run-beta.cjs",
-      "find": "  starting = startBeta({ env });",
-      "replace": "  starting = startBeta();",
+      "find": "starting = startBeta({ env, walletFile:",
+      "replace": "starting = startBeta({ walletFile:",
       "guards": "可复用beta main必须把调用方注入环境传给既有启动路径，且不读取process.env替代。"
     },
     {

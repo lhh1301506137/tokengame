@@ -1,0 +1,167 @@
+{
+  "name": "companion-trial",
+  "notes": "试调前联动提示、选择性撤回及过期保护。仅在隔离副本运行。",
+  "mutations": [
+    {
+      "id": "companion-trial-pre-alert",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "trialNote.textContent = !draft.companion",
+      "replacement": "trialNote.textContent = false",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-legacy",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "t.legacy && draft.companion",
+      "replacement": "false",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-first",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "t.changes[key]?.before ?? layer?.[key]",
+      "replacement": "layer?.[key]",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-track-count",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "t.guard.edit++;",
+      "replacement": "void 0;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-late",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "!t.editing || !preset(key, value)",
+      "replacement": "!preset(key, value)",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-explicit",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "t.changes[key]?.before ?? t.start[key]",
+      "replacement": "\"\"",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-saved",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "target.value !== \"draft\"",
+      "replacement": "false",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-busy",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "undo.disabled = waiting;",
+      "replacement": "undo.disabled = false;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-epoch",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "rehearsal.trial.guard.epoch !== trialStamp().epoch",
+      "replacement": "false",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-revision",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "current?.profile?.revision !== saved?.revision",
+      "replacement": "false",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-undo-stop",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "endTrial();\n    const ok = undoTrial",
+      "replacement": "const ok = undoTrial",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-focus",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "handTitle.focus({preventScroll:true});",
+      "replacement": "void 0;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "companion-trial-guard",
+      "file": "web/table/table.js",
+      "needle": "guard.epoch !== agentUiEpoch",
+      "replacement": "false",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-busy-bind",
+      "file": "web/table/table.js",
+      "needle": "state.studioBusy || modelBindingBusy || agentUiView().busy || seatDeparture",
+      "replacement": "state.studioBusy || agentUiView().busy || seatDeparture",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-duplicate",
+      "file": "web/table/table.js",
+      "needle": "edits.has(input) || input.value !== after",
+      "replacement": "input.value !== after",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-stale",
+      "file": "web/table/table.js",
+      "needle": "edits.has(input) || input.value !== after",
+      "replacement": "edits.has(input)",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-valid",
+      "file": "web/table/table.js",
+      "needle": "!allowed(before) || !allowed(after)",
+      "replacement": "!allowed(after)",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-changed",
+      "file": "web/table/table.js",
+      "needle": "guard.clean && guard.edit === state.studioEditRevision",
+      "replacement": "guard.clean",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-dirty",
+      "file": "web/table/table.js",
+      "needle": "guard.clean && guard.edit === state.studioEditRevision",
+      "replacement": "guard.edit === state.studioEditRevision",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-raw",
+      "file": "web/table/table.js",
+      "needle": "for (const [input, value] of edits) input.value = value;",
+      "replacement": "for (const [input, value] of edits) input.value = value || \"natural\";",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-refresh",
+      "file": "web/table/table.js",
+      "needle": "if (clean) state.studioCleanRevision = state.studioEditRevision;\n  refreshStudioDraft();",
+      "replacement": "if (clean) state.studioCleanRevision = state.studioEditRevision;",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-stage",
+      "file": "web/table/table.js",
+      "needle": "edits.set(input, before);",
+      "replacement": "input.value = before; edits.set(input, before);",
+      "test": "test/companion-trial.test.cjs"
+    },
+    {
+      "id": "companion-trial-scope",
+      "file": "web/table/table.js",
+      "needle": "if (!profileRules.games.some(g => g.id === game) || state.workspace !== \"studio\" ||",
+      "replacement": "if (!profileRules.games.some(g => g.id === game) ||",
+      "test": "test/companion-trial.test.cjs"
+    }
+  ]
+}

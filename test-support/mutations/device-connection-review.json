@@ -5,24 +5,24 @@
     {
       "id": "private-prompt-includes-control-id",
       "file": "src/host/codex-game-driver.cjs",
-      "find": "prompt: \"TokenGold 私有连接测试。",
-      "replace": "prompt: testId + \"TokenGold 私有连接测试。",
+      "find": "prompt: TEST_PROMPT,",
+      "replace": "prompt: testId + TEST_PROMPT,",
       "test": "test/codex-game-driver.test.cjs",
       "note": "测试ID只在本地关联，不能再发给模型。"
     },
     {
       "id": "agent-allows-control-id-in-prose",
       "file": "src/agent/server.cjs",
-      "find": "[result.test_id, seat.id, grant.id].some((id) => text.includes(id.toLowerCase()))",
-      "replace": "[].some((id) => text.includes(id.toLowerCase()))",
+      "find": "ids.some(id => text.includes(id.toLowerCase()))",
+      "replace": "[].some(id => text.includes(id.toLowerCase()))",
       "test": "test/device-host-connection.test.cjs",
       "note": "确定性拒绝已知控制ID，不能单靠提示词或前端。"
     },
     {
       "id": "browser-allows-control-id-in-prose",
       "file": "web/table/agent-connection.mjs",
-      "find": "knownIds.some((id) => result.text.toLowerCase().includes(id.toLowerCase()))",
-      "replace": "[].some((id) => result.text.toLowerCase().includes(id.toLowerCase()))",
+      "find": "knownIds.some(id => result.text.toLowerCase().includes(id.toLowerCase()))",
+      "replace": "[].some(id => result.text.toLowerCase().includes(id.toLowerCase()))",
       "test": "test/agent-connection.test.cjs",
       "note": "兼容回执进入页面前仍检查已知控制ID。"
     },

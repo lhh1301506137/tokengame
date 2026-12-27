@@ -121,6 +121,21 @@ test("派发：未知命令被拒绝，并回报已知命令表", () => {
   }
 });
 
+test("公共投影默认保留聊天，按席另读时可明确跳过整段历史的克隆", () => {
+  const { s } = surface();
+  const ai = s.orchestrator.ai;
+  const log = ai.publicTimeline.bind(ai);
+  let reads = 0;
+  ai.publicTimeline = (...args) => { reads++; return log(...args); };
+  const lean = s.dispatch("view.projection", { omit_public_timeline: true });
+  assert.equal(reads, 0);
+  assert.equal(Object.hasOwn(lean, "public_timeline"), false);
+  for (const p of [{}, { omit_public_timeline: "true" }, { omit_public_timeline: false }]) {
+    assert.deepEqual(s.dispatch("view.projection", p), { ...lean, public_timeline: [] });
+  }
+  assert.equal(reads, 3);
+});
+
 test("派发：命令名与参数的形状都被确定性校验", () => {
   const ctx = surface();
   assert.throws(() => ctx.s.dispatch(""), probe("invalid_field"));
@@ -393,6 +408,59 @@ test("端到端：整局只经 dispatch 打完，两个内核的手序同步推�
   assert.equal(next.started, true);
   assert.equal(next.hand_index, 2);
   assert.equal(ctx.s.orchestrator.ai.handIndex, 2);
+});
+
+test("准备和暂离绑定本席参与版本；同桌准备不干扰，旧点击不能跨越撤回再准备", () => {
+  const { s, seats } = surface();
+  const params = seats.map(({ seat_id, credential }) => ({ seat_id, recovery_credential: credential }));
+  const version = i => s.dispatch("view.seat", { seat_id: seats[i].seat_id }).seat.participation_version;
+  const initial = version(0);
+  assert.equal(typeof initial, "string");
+  s.dispatch("seat.ready", { ...params[1], ready: true });
+  assert.equal(version(0), initial);
+  assert.deepEqual(s.dispatch("seat.ready", { ...params[0], ready: true, expected_participation: initial }),
+    { ready: { state: "READY", sit_out_after_hand: false } });
+  const withdraw = { ...params[0], ready: false, expected_participation: version(0) };
+  assert.notEqual(initial, withdraw.expected_participation);
+  s.dispatch("seat.ready", withdraw);
+  s.dispatch("seat.ready", { ...params[0], ready: true, expected_participation: version(0) });
+  const before = s.dispatch("view.room_events");
+  assert.throws(() => s.dispatch("seat.ready", withdraw), probe("seat_participation_changed"));
+  assert.throws(() => s.dispatch("seat.sit_out_after_hand", { ...params[0], expected_participation: initial }),
+    probe("seat_participation_changed"));
+  assert.deepEqual(s.dispatch("view.room_events"), before);
+  assert.deepEqual(s.dispatch("seat.sit_out_after_hand", { ...params[0], expected_participation: version(0) }),
+    { scheduled: { state: "SIT_OUT", sit_out_after_hand: false } });
+});
+
+test("上一手的预约、取消不能落在重新预约、手间或下一手，迟到命令无副作用", () => {
+  const ctx = surface();
+  silenceAll(ctx);
+  begin(ctx);
+  const { s } = ctx;
+  const { seat_id, credential } = ctx.seats[1];
+  const auth = () => ({ seat_id, recovery_credential: credential,
+    expected_participation: s.dispatch("view.seat", { seat_id }).seat.participation_version });
+  assert.deepEqual(s.dispatch("seat.sit_out_after_hand", auth()),
+    { scheduled: { state: "ACTIVE", sit_out_after_hand: true } });
+  const cancel = { ...auth(), ready: true };
+  s.dispatch("seat.ready", cancel);
+  s.dispatch("seat.sit_out_after_hand", auth());
+  assert.throws(() => s.dispatch("seat.ready", cancel), probe("seat_participation_changed"));
+  assert.equal(s.dispatch("view.seat", { seat_id }).seat.sit_out_after_hand, true);
+  s.dispatch("seat.ready", { ...auth(), ready: true });
+  const during = auth(), who = actorSeat(ctx);
+  s.dispatch("hand.act", { seat_id: who.seat_id, recovery_credential: who.credential, action: "fold",
+    ...actionBindingFromProjection(s.dispatch("view.projection").public_hand) });
+  const between = auth();
+  assert.throws(() => s.dispatch("seat.sit_out_after_hand", during), probe("seat_participation_changed"));
+  ctx.advance(TABLE_LIFECYCLE_V1.interHandDisplayMs);
+  assert.equal(s.dispatch("hand.start_if_due").hand_index, 2);
+  assert.notEqual(auth().expected_participation, during.expected_participation);
+  for (const prior of [during, between]) {
+    assert.throws(() => s.dispatch("seat.sit_out_after_hand", prior), probe("seat_participation_changed"));
+  }
+  assert.equal(s.dispatch("view.seat", { seat_id }).seat.sit_out_after_hand, false);
 });
 
 test("端到端：开局门禁未满足时 hand.start_if_due 回报原因而不是开局", () => {

@@ -1,0 +1,104 @@
+{
+  "name": "question-trial",
+  "note": "等待回答时的本人决定、最小局面和复盘返回路径。",
+  "mutations": [
+    {
+      "id": "question-trial-exclude-earlier",
+      "file": "web/table/table-experience.js",
+      "find": "let i = asked + 1; i <= published",
+      "replace": "let i = Math.max(1, asked); i <= published",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "question-trial-include-latest",
+      "file": "web/table/table-experience.js",
+      "find": "i <= published; i++) {",
+      "replace": "i < published; i++) {",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "question-trial-skip-peer",
+      "file": "web/table/table-experience.js",
+      "find": "frames[i].actor === chair && !hand.actions",
+      "replace": "!hand.actions",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "question-trial-manual",
+      "file": "web/table/table-experience.js",
+      "find": "&& !hand.actions[i - 1].automatic",
+      "replace": "",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "question-trial-unknown-ask",
+      "file": "web/table/table-experience.js",
+      "find": "if (known) for (let i = asked",
+      "replace": "if (true) for (let i = asked",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "question-trial-picker",
+      "file": "web/table/table-experience.js",
+      "find": "picker ? Number(picker.value) : steps[0]",
+      "replace": "steps[0]",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "question-trial-stale",
+      "file": "web/table/table-experience.js",
+      "find": " || waitingControls.get(jump)?.trial !== trial",
+      "replace": "",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "question-trial-identity",
+      "file": "web/table/table-experience.js",
+      "find": "row.key === target.prompt && row.jump",
+      "replace": "row.jump",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "question-trial-revalidate",
+      "file": "web/table/table-experience.js",
+      "find": "if (!match?.waitingSteps?.includes(target.step)) return;",
+      "replace": "if (!match) return;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "question-trial-restore-pick",
+      "file": "web/table/table-experience.js",
+      "find": "if (picker) picker.value = String(target.step);",
+      "replace": "",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "question-trial-restore-focus",
+      "file": "web/table/table-experience.js",
+      "find": "trial.focus();",
+      "replace": "",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "question-trial-timing",
+      "file": "web/table/table-experience.js",
+      "find": "target.prompt ? \"before-reply\" : undefined",
+      "replace": "undefined",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "question-trial-lab-heading",
+      "file": "web/table/profile-lab.mjs",
+      "find": "timing === \"before-reply\"",
+      "replace": "false",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "question-trial-lab-back",
+      "file": "web/table/profile-lab.mjs",
+      "find": "rehearsal.waiting ? \"返回这条提问\"",
+      "replace": "false ? \"返回这条提问\"",
+      "test": "test/profile-lab.test.cjs"
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "name": "multi-pot",
+  "note": "仅在隔离副本核对分池、隐私、跨手恢复与聊天原文定位。",
+  "mutations": [
+    {
+      "id": "lost-seat",
+      "file": "src/authority/table-orchestrator.cjs",
+      "test": "test/table-distribution.test.cjs",
+      "needle": "player.id, seats[index].seat",
+      "replacement": "player.id, index + 1"
+    },
+    {
+      "id": "private-player",
+      "file": "src/authority/table-orchestrator.cjs",
+      "test": "test/table-distribution.test.cjs",
+      "needle": "return { seat, amount: share.amount };",
+      "replacement": "return { ...share, seat, amount: share.amount };"
+    },
+    {
+      "id": "missing-refund",
+      "file": "src/authority/table-orchestrator.cjs",
+      "test": "test/table-distribution.test.cjs",
+      "needle": "refunds: refunds.map(transfer)",
+      "replacement": "refunds: []"
+    },
+    {
+      "id": "missing-remainder",
+      "file": "src/authority/table-orchestrator.cjs",
+      "test": "test/table-distribution.test.cjs",
+      "needle": "pot.awards[index].odd_chip ?? (share.amount > smallest)",
+      "replacement": "pot.awards[index].odd_chip"
+    },
+    {
+      "id": "lost-reconciliation",
+      "file": "web/table/hand-library.mjs",
+      "test": "test/hand-library.test.cjs",
+      "needle": "received.get(s.seat) - paid.get(s.seat) !== s.net",
+      "replacement": "false"
+    },
+    {
+      "id": "copied-secret",
+      "file": "web/table/hand-library.mjs",
+      "test": "test/hand-library.test.cjs",
+      "needle": "awards.push({ seat: row.seat, amount: row.amount",
+      "replacement": "awards.push({ ...row, seat: row.seat, amount: row.amount"
+    },
+    {
+      "id": "partial-steps",
+      "file": "web/table/hand-library.mjs",
+      "test": "test/hand-library.test.cjs",
+      "needle": "!hand.omitted && publicDistribution",
+      "replacement": "publicDistribution"
+    },
+    {
+      "id": "double-refund",
+      "file": "web/table/table.js",
+      "test": "test/table-ui-layout.test.cjs",
+      "needle": "\"派奖 \" + totals.reduce((a, b) => a + b, 0)",
+      "replacement": "\"派奖 \" + totals.reduce((a, b) => a + b, returned)"
+    },
+    {
+      "id": "late-gap",
+      "file": "web/table/table-experience.js",
+      "test": "test/table-recovery-summary.test.cjs",
+      "needle": "next.hand_index - room.hand_index > 1",
+      "replacement": "next.hand_index - room.hand_index > 2"
+    },
+    {
+      "id": "wrong-sequence",
+      "file": "web/table/table.js",
+      "test": "test/table-speech-navigation.test.cjs",
+      "needle": "node => node._seq === sequence",
+      "replacement": "node => node.dataset.seatId === seatId"
+    },
+    {
+      "id": "hidden-message",
+      "file": "web/table/table.js",
+      "test": "test/table-speech-navigation.test.cjs",
+      "needle": "!row || row.dataset.hidden !== \"false\" || row.dataset.seatId !== seatId",
+      "replacement": "!row || row.dataset.seatId !== seatId"
+    },
+    {
+      "id": "stale-message",
+      "file": "web/table/table.js",
+      "test": "test/table-speech-navigation.test.cjs",
+      "needle": " || latest.sequence !== sequence",
+      "replacement": ""
+    },
+    {
+      "id": "focus-scroll",
+      "file": "web/table/table.js",
+      "test": "test/table-speech-navigation.test.cjs",
+      "needle": " || chat.anchorTop === list.scrollTop",
+      "replacement": ""
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "name": "seat-exit",
+  "note": "离桌确认不中断桌况，最新窗口与本席同意才能提交，牌局变动须重新核对。",
+  "test": "test/seat-exit.test.cjs",
+  "mutations": [
+    {
+      "id": "only-viewer",
+      "file": "web/table/table-experience.js",
+      "find": "view.viewer_seat_id !== seat.seat_id",
+      "replace": "false"
+    },
+    {
+      "id": "all-in",
+      "file": "web/table/table-experience.js",
+      "find": "seat.all_in === true;",
+      "replace": "false;"
+    },
+    {
+      "id": "folded",
+      "file": "web/table/table-experience.js",
+      "find": "playing && seat.hand_status === \"folded\";",
+      "replace": "false;"
+    },
+    {
+      "id": "waiting",
+      "file": "web/table/table-experience.js",
+      "find": "hand?.status === \"complete\" && room?.hand_active",
+      "replace": "false"
+    },
+    {
+      "id": "hand-scope",
+      "file": "web/table/table-experience.js",
+      "find": "hand?.status === \"active\" && seat.in_hand === true;",
+      "replace": "hand?.status === \"active\";"
+    },
+    {
+      "id": "expiry",
+      "file": "web/table/table-experience.js",
+      "find": "remaining <= 0;",
+      "replace": "remaining < 0;"
+    },
+    {
+      "id": "live-only",
+      "file": "web/table/table-experience.js",
+      "find": "current ? count(seat.stack) : null",
+      "replace": "count(seat.stack)"
+    },
+    {
+      "id": "no-subzero",
+      "file": "web/table/table-experience.js",
+      "find": "Number.isSafeInteger(n) && n >= 0 ? n : null;",
+      "replace": "Number.isSafeInteger(n) ? n : null;"
+    },
+    {
+      "id": "already-away",
+      "file": "web/table/table-experience.js",
+      "find": "&& !seat.sit_out_after_hand && seat.state !== \"SIT_OUT\"",
+      "replace": "&& !seat.sit_out_after_hand"
+    },
+    {
+      "id": "wallet-only",
+      "file": "web/table/table-experience.js",
+      "find": "!seat.player_identity ? \"\" : !current",
+      "replace": "false ? \"\" : !current"
+    },
+    {
+      "id": "stamp-street",
+      "file": "web/table/table-experience.js",
+      "find": "hand?.hand_id, hand?.street, phase",
+      "replace": "hand?.hand_id, null, phase"
+    },
+    {
+      "id": "stamp-stake",
+      "file": "web/table/table-experience.js",
+      "find": "phase, stack, stake,",
+      "replace": "phase, stack, null,"
+    },
+    {
+      "id": "no-chatter",
+      "file": "web/table/table-experience.js",
+      "find": "live, expired, handNo,",
+      "replace": "live, expired, handNo, view.messages,"
+    },
+    {
+      "id": "revalidate",
+      "file": "web/table/table-experience.js",
+      "find": "if (update() && !pending.changed) end(\"exit\");",
+      "replace": "if (pending && !pending.changed) end(\"exit\");"
+    },
+    {
+      "id": "no-sticky",
+      "file": "web/table/table-experience.js",
+      "find": "} else if (acknowledge !== null && pending.review) pending.changed = !acknowledge;",
+      "replace": "} if (acknowledge !== null && pending.review) pending.changed = !acknowledge;"
+    },
+    {
+      "id": "old-close",
+      "file": "web/table/table-experience.js",
+      "find": "if (!modal.open) end();",
+      "replace": "end();"
+    },
+    {
+      "id": "identity-lost",
+      "file": "web/table/table-experience.js",
+      "find": "if (!next) return end();",
+      "replace": "if (!next) return;"
+    },
+    {
+      "id": "clear",
+      "file": "web/table/table-experience.js",
+      "find": "for (const field of fields) el(\"exit-\" + field).textContent = \"\";",
+      "replace": "void 0;"
+    },
+    {
+      "id": "sit",
+      "file": "web/table/table-experience.js",
+      "find": "if (update()?.offer) end(\"sit\");",
+      "replace": "end(\"sit\");"
+    }
+  ]
+}

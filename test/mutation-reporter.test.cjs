@@ -22,7 +22,7 @@ function fixture(t, { body = "assert.equal(value(), 1);", extraTests = "", empty
   fs.mkdirSync(path.join(root, "test-support"));
   fs.mkdirSync(path.join(root, "test"));
   fs.mkdirSync(path.join(root, "empty-path"));
-  for (const file of ["mutate-suite.cjs", "mutate-check.cjs"]) {
+  for (const file of ["mutate-suite.cjs", "mutate-check.cjs", "mutation-target.cjs"]) {
     fs.copyFileSync(path.join(ROOT, "test-support", file), path.join(root, "test-support", file));
   }
   const target = path.join(root, "subject.cjs");
@@ -108,6 +108,28 @@ test("单条检查器也固定报告器，断言失败不得错记测试未运�
   assert.ok(result.events.slice(0, firstWrite).some((entry) => entry.type === "process"
     && entry.args.length === 1 && entry.args[0].endsWith("subject.test.cjs")), "单独调用须在写入前实际运行基线");
   assertWrites(result, "return 2;");
+});
+
+test("检查器和变异集都在写入前拒绝多处匹配，不能把误改第一处记为杀死", (t) => {
+  for (const driver of ["check", "suite"]) {
+    const result = run(fixture(t), { driver, find: "u", replace: "x" });
+    assert.equal(result.status, driver === "check" ? 2 : 1, result.stdout);
+    assert.match(result.stdout, /ABORT .*原串不唯一/);
+    assert.doesNotMatch(result.stdout, /KILLED|RESTORED/);
+    if (driver === "suite") assert.match(result.stdout, /合计 1：杀掉 0，存活 0，未评估 1/);
+    assert.equal(result.events.some(entry => entry.type === "write"), false);
+  }
+});
+
+test("检查器拒绝替换展开后不生效的变异，允许删除唯一目标", (t) => {
+  const result = run(fixture(t), { driver: "check", replace: "$&" });
+  assert.equal(result.status, 2, result.stdout);
+  assert.match(result.stdout, /ABORT .*替换不会改变源文件/);
+  assert.equal(result.events.some(entry => entry.type === "write"), false);
+  const deletion = run(fixture(t), { driver: "check", replace: "" });
+  assert.equal(deletion.status, 0, deletion.stdout);
+  assert.match(deletion.stdout, /^KILLED .*fixture behavior/);
+  assertWrites(deletion, "");
 });
 
 test("等价行为变异必须存活，不能因报告格式或进程错误伪造杀死", (t) => {

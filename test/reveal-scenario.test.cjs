@@ -4,7 +4,21 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { revealTurn, revealPrecondition, revealFoldVerdict } = require("../test-support/reveal-scenario.cjs");
+const { revealTurn, revealPrecondition, revealFoldVerdict, revealOnce } = require("../test-support/reveal-scenario.cjs");
+
+test("亮牌后须在同一手只提交一次、推进一个版本并收起按钮", () => {
+  const request = { hand_id: "h", expected_revision: 4, idempotency_key: "reveal:h:4" };
+  const after = { handId: "h", handRevision: 5, hidden: true, requests: 1 };
+  assert.equal(revealOnce("h", 4, request, after), true);
+  for (const bad of [{ hand_id: "other" }, { expected_revision: 3 }, { expected_revision: 5 },
+    { idempotency_key: "random" }, { idempotency_key: "reveal:h:5" }]) {
+    assert.equal(revealOnce("h", 4, { ...request, ...bad }, after), false);
+  }
+  for (const bad of [{ handId: "next" }, { handRevision: 4 }, { handRevision: 6 },
+    { hidden: false }, { hidden: undefined }, { requests: 0 }, { requests: 2 }]) {
+    assert.equal(revealOnce("h", 4, request, { ...after, ...bad }), false);
+  }
+});
 
 function freshTables() {
   return [0, 1, 2, 3].map((viewer) => ({

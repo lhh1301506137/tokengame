@@ -1,0 +1,181 @@
+{
+  "name": "companion-answers",
+  "notes": "公开问答来源、可见性、手间隔离、在途重复提问与复盘行号。只在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "newest-only",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "if (previous) previous.replaced = true;",
+      "replacement": "",
+      "test": "test/companion-questions.test.cjs"
+    },
+    {
+      "id": "captured-question",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "const question = seat.questions.get(turn.context.question_event_id);",
+      "replacement": "const question = seat.questions.get(turn.context.source_event_id);",
+      "test": "test/companion-questions.test.cjs"
+    },
+    {
+      "id": "no-caller-input",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "question_sequence: question.sequence",
+      "replacement": "question_sequence: input.question_sequence",
+      "test": "test/companion-questions.test.cjs"
+    },
+    {
+      "id": "handoff",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "seat.questions.clear();",
+      "replacement": "",
+      "test": "test/companion-questions.test.cjs"
+    },
+    {
+      "id": "waiting",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "id === waiting ? \"waiting\" : \"closed\"",
+      "replacement": "id === waiting ? \"closed\" : \"waiting\"",
+      "test": "test/companion-questions.test.cjs"
+    },
+    {
+      "id": "idle",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "input.handActive !== false &&",
+      "replacement": "true &&",
+      "test": "test/companion-questions.test.cjs"
+    },
+    {
+      "id": "viewer",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "questionProgress: legacy ? undefined : snapshot.question_progress,",
+      "replacement": "",
+      "test": "test/hidden-visibility.test.cjs"
+    },
+    {
+      "id": "public-scope",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "speakerType === \"SEAT_AI\" && p.scope === \"TABLE_PUBLIC\"",
+      "replacement": "speakerType === \"SEAT_AI\"",
+      "test": "test/view-model-degradation.test.cjs"
+    },
+    {
+      "id": "same-seat",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "origin.seat_id === message.seat_id && ",
+      "replacement": "",
+      "test": "test/view-model-degradation.test.cjs"
+    },
+    {
+      "id": "same-player",
+      "file": "src/host/table-view-model.cjs",
+      "needle": " && origin.player_id === message.player_id",
+      "replacement": "",
+      "test": "test/view-model-degradation.test.cjs"
+    },
+    {
+      "id": "same-hand",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "origin.hand_index === message.hand_index",
+      "replacement": "true",
+      "test": "test/view-model-degradation.test.cjs"
+    },
+    {
+      "id": "same-time",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "origin.sequence < message.sequence",
+      "replacement": "true",
+      "test": "test/view-model-degradation.test.cjs"
+    },
+    {
+      "id": "one-reply",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "questions.delete(origin.sequence);",
+      "replacement": "",
+      "test": "test/view-model-degradation.test.cjs"
+    },
+    {
+      "id": "private-progress",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "question.player_id === viewer.player_id &&",
+      "replacement": "true &&",
+      "test": "test/view-model-degradation.test.cjs"
+    },
+    {
+      "id": "no-hidden",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "!message.hidden && Number.isSafeInteger(message.sequence)",
+      "replacement": "Number.isSafeInteger(message.sequence)",
+      "test": "test/view-model-degradation.test.cjs"
+    },
+    {
+      "id": "stale-link",
+      "file": "web/table/table.js",
+      "needle": "state.timeline?.rows.get(sourceRow._seq) !== sourceRow || ",
+      "replacement": "",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "cursor-progression",
+      "file": "web/table/table.js",
+      "needle": "return syncQuestionProgress(prior, view);",
+      "replacement": "return;",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "reciprocal",
+      "file": "web/table/table-experience.js",
+      "needle": "question.reply_sequence !== reply.sequence ||",
+      "replacement": "false ||",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "source-mask",
+      "file": "web/table/table-experience.js",
+      "needle": "question.hidden || reply.hidden ||",
+      "replacement": "false ||",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "changes",
+      "file": "web/table/table-experience.js",
+      "needle": "[reply, speechBasisLabel(m), wait]",
+      "replacement": "[reply, wait]",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "review-order",
+      "file": "web/table/table-experience.js",
+      "needle": "const line = new Map(shown.map",
+      "replacement": "const line = new Map(messages.map",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "duplicate",
+      "file": "web/table/table-effects.js",
+      "needle": "!selected || busy(selected);",
+      "replacement": "!selected;",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "repeat-click",
+      "file": "web/table/table-effects.js",
+      "needle": "picker.hidden || !selected || busy(selected)",
+      "replacement": "picker.hidden || !selected",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "rearm",
+      "file": "web/table/table-effects.js",
+      "needle": "choose(wasBusy && !busy(selected) ? null : selected);",
+      "replacement": "choose(selected);",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "speech-ack",
+      "file": "web/table/table.js",
+      "needle": "if (questionHand && reaction !== undefined) await refresh();",
+      "replacement": "if (questionHand && reaction !== undefined) void refresh();",
+      "test": "test/companion-rejoin.test.cjs"
+    }
+  ]
+}

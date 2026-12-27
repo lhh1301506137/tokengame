@@ -1,0 +1,83 @@
+{
+  "name": "friend-codex",
+  "note": "向导仅读取显式选择的 Windows 应用登记或私人目录，升级保留旧配置。",
+  "mutations": [
+    {
+      "id": "assume-store-signature",
+      "file": "scripts/friend-codex.cjs",
+      "find": "record.signature !== \"Store\" || ",
+      "replace": "",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "trust-unknown-family",
+      "file": "scripts/friend-codex.cjs",
+      "find": "record.family !== FAMILY || ",
+      "replace": "",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "accept-another-directory",
+      "file": "scripts/friend-codex.cjs",
+      "find": "record.directory !== directory",
+      "replace": "false",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "skip-arch-check",
+      "file": "scripts/friend-codex.cjs",
+      "find": "record.architecture !== \"X64\" || ",
+      "replace": "",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "accept-developer-package",
+      "file": "scripts/friend-codex.cjs",
+      "find": "record.developer !== false",
+      "replace": "false",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "trust-unstable-launch-file",
+      "file": "scripts/friend-codex.cjs",
+      "find": "!readRegular(old.file, 32 * 1024).equals(old.input)",
+      "replace": "false",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "overwrite-existing-update",
+      "file": "scripts/friend-codex.cjs",
+      "find": "if (!fs.existsSync(target)) fs.writeFileSync(target, data, {flag:\"wx\"",
+      "replace": "if (true) fs.writeFileSync(target, data, {flag:\"w\"",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "update-with-inaccessible-app",
+      "file": "scripts/friend-codex.cjs",
+      "find": "if (failure.code !== \"ENOENT\") return null;",
+      "replace": "if (false) return null;",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "same-private-folder-for-b",
+      "file": "scripts/friend-codex.cjs",
+      "find": "\"TokenGold-Assistant-\" + instance",
+      "replace": "\"TokenGold-Assistant-A\"",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "automatic-upgrade-without-confirmation",
+      "file": "scripts/friend-ai.cjs",
+      "find": "await confirm(\"在原文件旁新建或复用 \"",
+      "replace": "say(\"在原文件旁新建或复用 \"",
+      "test": "test/friend-codex.test.cjs"
+    },
+    {
+      "id": "choose-store-for-claude",
+      "file": "scripts/friend-ai.cjs",
+      "find": "host !== \"Codex\" || value.toUpperCase() !== \"F\"",
+      "replace": "value.toUpperCase() !== \"F\"",
+      "test": "test/friend-codex.test.cjs"
+    }
+  ]
+}

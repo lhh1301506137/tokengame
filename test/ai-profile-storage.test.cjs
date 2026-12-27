@@ -29,6 +29,46 @@ function fixture(t) {
   }, bytes: () => fs.readFileSync(file), stored: () => JSON.parse(fs.readFileSync(file, "utf8")) };
 }
 
+test("新版计算设置与炸金花身份可保存、重启、逐版读取和显式恢复，旧客户端不能误降级", t => {
+  const f = fixture(t);
+  const { companionProfileContent, defaultProfileContent } = require("../src/shared/ai-profile.cjs");
+  const store = f.open();
+  const old = store.saveAiProfile(defaultProfileContent(), { expectedRevision: 0 });
+  const next = companionProfileContent();
+  next.games.zhajinhua.identity.name = "暗号";
+  next.games.holdem.companion.insight = "equity";
+  const latest = store.saveAiProfile(next, { expectedRevision: 1 });
+  assert.equal(latest.profile_id, old.profile_id);
+  assert.equal(latest.schema, "tokengold.ai.profile.v3");
+  assert.throws(() => store.saveAiProfile(old.content, { expectedRevision: 2 }), { code: "agent_profile_conflict" });
+  store.close();
+  const reopened = f.open();
+  assert.deepEqual(reopened.readAiProfile(), latest);
+  assert.deepEqual(reopened.readAiProfileRevision(latest.profile_id, 2, 1), old);
+  assert.deepEqual(reopened.restoreAiProfile(1, { expectedRevision: 2 }), { ...old, revision: 3 });
+  assert.deepEqual(reopened.restoreAiProfile(2, { expectedRevision: 3 }), { ...latest, revision: 4 });
+});
+
+test("旧昵称从历史完整读取和恢复，新建修订采用10字素，旧客户端不能覆盖新版模块", t => {
+  const f = fixture(t), state = f.open(), old = record(), name = "甲乙丙丁戊己庚辛壬癸到此";
+  old.revisions[0].content.global.name = name;
+  fs.writeFileSync(f.file, JSON.stringify(old));
+  const { defaultProfileContent, resolveAiProfile } = require("../src/shared/ai-profile.cjs");
+  const read = state.readAiProfile(), original = f.bytes();
+  assert.equal(read.content.global.name, name);
+  assert.equal(resolveAiProfile(read, "holdem").identity.name, "甲乙丙丁戊己庚辛壬癸");
+  assert.throws(() => state.saveAiProfile(read.content, { expectedRevision: 1 }), {code:"agent_profile_invalid"});
+  assert.deepEqual(f.bytes(), original);
+  const modern = defaultProfileContent();
+  const saved = state.saveAiProfile(modern, { expectedRevision: 1 });
+  assert.equal(saved.schema, "tokengold.ai.profile.v2");
+  assert.throws(() => state.saveAiProfile(content(), { expectedRevision: 2 }), {code:"agent_profile_conflict"});
+  assert.deepEqual(state.readAiProfile(), saved);
+  const restored = state.restoreAiProfile(1, { expectedRevision: 2 });
+  assert.equal(restored.schema, AI_PROFILE_SCHEMA); assert.equal(restored.content.global.name, name);
+  assert.deepEqual(f.stored().revisions[0], old.revisions[0]);
+});
+
 test("读取缺失档案返回null且不创建默认档案；首次显式保存才生成UUID", (t) => {
   const f = fixture(t), state = f.open();
   assert.equal(state.readAiProfile(), null);

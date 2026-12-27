@@ -1,0 +1,86 @@
+{
+  "name": "entry-receipt",
+  "note": "入座初始模式与短时查收据",
+  "mutations": [
+    {
+      "id": "receipt-profile",
+      "file": "src/host/table-web-host.cjs",
+      "find": "createHmac(\"sha256\", profileKey)",
+      "replace": "createHmac(\"sha256\", \"wrong\")",
+      "test": "test/entry-receipt.test.cjs",
+      "note": "忽略玩家身份"
+    },
+    {
+      "id": "receipt-digest",
+      "file": "src/host/table-web-host.cjs",
+      "find": ".update(digest).digest(\"hex\")",
+      "replace": ".update(\"ignored\").digest(\"hex\")",
+      "test": "test/entry-receipt.test.cjs",
+      "note": "忽略入座标记"
+    },
+    {
+      "id": "receipt-window",
+      "file": "src/host/table-web-host.cjs",
+      "find": "now - session.opened_at >= RECEIPT_WINDOW_MS",
+      "replace": "now - session.opened_at > RECEIPT_WINDOW_MS",
+      "test": "test/entry-receipt.test.cjs",
+      "note": "保留窗口多出一个时刻"
+    },
+    {
+      "id": "receipt-confirm",
+      "file": "src/host/table-web-host.cjs",
+      "find": "if (command === \"room.confirm_public_scope\") delete session.receipt_proof;",
+      "replace": "void 0;",
+      "test": "test/entry-receipt.test.cjs",
+      "note": "确认后未过期"
+    },
+    {
+      "id": "receipt-closed",
+      "file": "src/host/table-web-host.cjs",
+      "find": "session.model_left || now < session.opened_at",
+      "replace": "session.model_left",
+      "test": "test/entry-receipt.test.cjs",
+      "note": "时钟回退仍能查询"
+    },
+    {
+      "id": "receipt-storage",
+      "file": "web/table/room-tools.js",
+      "find": "age >= 120_000",
+      "replace": "age > 120_000",
+      "test": "test/entry-receipt.test.cjs",
+      "note": "网页标记到期未清除"
+    },
+    {
+      "id": "entry-own",
+      "file": "src/host/table-web-host.cjs",
+      "find": "body.max_seats, withoutAi]);",
+      "replace": "body.max_seats]);",
+      "test": "test/entry-consent-idempotency.test.cjs",
+      "note": "建房同键重放忽略搭档选择"
+    },
+    {
+      "id": "entry-guest",
+      "file": "src/host/table-web-host.cjs",
+      "find": "[owner, body.invite_code, withoutAi]",
+      "replace": "[owner, body.invite_code]",
+      "test": "test/entry-consent-idempotency.test.cjs",
+      "note": "加入同键重放忽略搭档选择"
+    },
+    {
+      "id": "entry-register",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "initiallyOff: seat?.initially_without_ai === true",
+      "replace": "initiallyOff: false",
+      "test": "test/entry-consent-idempotency.test.cjs",
+      "note": "已选关闭的初次注册被开启"
+    },
+    {
+      "id": "entry-validation",
+      "file": "src/authority/command-surface.cjs",
+      "find": "params.without_ai !== undefined && typeof params.without_ai !== \"boolean\"",
+      "replace": "false",
+      "test": "test/entry-consent-idempotency.test.cjs",
+      "note": "权威层跳过布尔值校验"
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "name": "practice-decision",
+  "notes": "单人练习从已结算手牌选步试打。原局、动作边界、可见信息和主动反馈。",
+  "mutations": [
+    {
+      "id": "only-after-result",
+      "file": "web/table/practice-core.mjs",
+      "needle": "if (hand.status !== \"complete\") fail(\"practice_not_over\");\n    if (original ||",
+      "replacement": "if (original ||",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "one-source-only",
+      "file": "web/table/practice-core.mjs",
+      "needle": "if (original || !between(step",
+      "replacement": "if (!between(step",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "exact-step-index",
+      "file": "web/table/practice-core.mjs",
+      "needle": "!between(step, 1, history.length)",
+      "replacement": "!between(Number(step), 1, history.length)",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "replay-before-choice",
+      "file": "web/table/practice-core.mjs",
+      "needle": "const keep = history.slice(0, step - 1);",
+      "replacement": "const keep = history.slice(0, step);",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "undo-guard",
+      "file": "web/table/practice-core.mjs",
+      "needle": "i >= first && r.action.playerId === HERO",
+      "replacement": "r.action.playerId === HERO",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "undo-preserves-reference",
+      "file": "web/table/practice-core.mjs",
+      "needle": "if (!original && hand.status === \"complete\") previousNet = net();",
+      "replacement": "if (hand.status === \"complete\") previousNet = net();",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "previous-round",
+      "file": "web/table/practice-core.mjs",
+      "needle": "original = { step, history, previousNet };",
+      "replacement": "original = { step, history, previousNet: null };",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "prior-result",
+      "file": "web/table/practice-core.mjs",
+      "needle": "previousNet = baseline;",
+      "replacement": "previousNet = 0;",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "no-retry-wipe",
+      "file": "web/table/practice-core.mjs",
+      "needle": "if (original) fail(\"practice_decision_active\");",
+      "replacement": "",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "repeat-needs-play",
+      "file": "web/table/practice-core.mjs",
+      "needle": "!original || history.length < original.step",
+      "replacement": "!original || history.length < original.step - 1",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "repeat-same-prefix",
+      "file": "web/table/practice-core.mjs",
+      "needle": "original.history.slice(0, original.step - 1)",
+      "replacement": "original.history.slice(0, 0)",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "restore-entire-source",
+      "file": "web/table/practice-core.mjs",
+      "needle": "const restored = replay(original.history);",
+      "replacement": "const restored = replay(history);",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "restore-actions",
+      "file": "web/table/practice-core.mjs",
+      "needle": "history = original.history;",
+      "replacement": "history = history;",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "remove-on-advance",
+      "file": "web/table/practice-core.mjs",
+      "needle": "deck = nextDeck;\n    original = null;",
+      "replacement": "deck = nextDeck;",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "hide-result",
+      "file": "web/table/practice-core.mjs",
+      "needle": "action: chosen.action, paid: chosen.paid",
+      "replacement": "...chosen",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "no-original-in-return",
+      "file": "web/table/practice-core.mjs",
+      "needle": "can_undo: lastDecision() >= 0, decision,",
+      "replacement": "can_undo: lastDecision() >= 0, decision, original,",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "original-cost",
+      "file": "web/table/practice-core.mjs",
+      "needle": "action: chosen.action, paid: chosen.paid",
+      "replacement": "action: chosen.action, paid: 0",
+      "test": "test/practice.test.cjs"
+    },
+    {
+      "id": "silence-restoring",
+      "file": "web/table/practice.mjs",
+      "needle": "\"repeat_decision\", \"restore\"].includes(op)) return \"undo\";",
+      "replacement": "\"repeat_decision\"].includes(op)) return \"undo\";",
+      "test": "test/practice-feedback.test.cjs"
+    },
+    {
+      "id": "silence-choosing",
+      "file": "web/table/practice.mjs",
+      "needle": "\"undo\", \"revisit\", \"repeat_decision\"",
+      "replacement": "\"undo\", \"repeat_decision\"",
+      "test": "test/practice-feedback.test.cjs"
+    }
+  ]
+}

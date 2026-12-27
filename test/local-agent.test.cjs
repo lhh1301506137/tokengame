@@ -150,7 +150,7 @@ test("真实HTTP：工作室档案保存→真人配置→Agent→runner→权�
       return { output: { kind: "public_speech", text: "档案接线，脚本回复。" } };
     } }),
     runnerFactory: (options) => {
-      runner = createSeatRunner(options);
+      runner = createSeatRunner({ ...options, now: () => at });
       // Exercise the real tick explicitly. No background scheduling or real host claim.
       return { ...runner, start() {} };
     },
@@ -320,6 +320,9 @@ test("发现只有最小能力，未配对不能查看设备或激活", async (t
   assert.equal(found.status, 200);
   assert.deepEqual(found.body.capabilities, { seat_activation: true, driver: false, ai_test: false, device_connection: false, auto_seat_binding: false, seat_recovery: true });
   assert.equal(found.body.origin_state, "approval_required");
+  const exposed = found.headers.get("access-control-expose-headers").toLowerCase().split(/,\s*/);
+  assert.ok(exposed.includes("x-tokengold-question-reserve"));
+  assert.equal(found.headers.get("x-tokengold-question-reserve"), "v1");
   assert.doesNotMatch(JSON.stringify(found.body), /"(?:thread|cwd|token|device(?!_connection")|model|approved_origins)[^"]*":/);
   assert.equal((await f.status({ origin: ORIGIN })).status, 403);
   assert.equal((await f.send("/v1/seats/activate", {})).status, 403);
@@ -952,6 +955,27 @@ function fakeRunner(overrides = {}) {
   return { start() {}, status() { return { busy: false }; },
     async stop() { return { cleanup_ok: true }; }, ...overrides };
 }
+
+test("新版连接回执只展示宿主与档案种类；旧页面仍收 v1", async t => {
+  const f = await fixture(t, { dependencies: { driverFactory: () => fakeDriver({ hostKind: "claude_code" }) } });
+  const grant = await f.authorize();
+  const connect = async (headers = {}) => f.send("/v1/host/connect", await f.operation(grant, "host.connect"),
+    { ...grant, headers });
+  const headers = { accept: "application/vnd.tokengold.host-connection.v2+json, application/json" };
+  const old = await connect();
+  assert.equal(old.body.schema, "tokengold.agent.host.connection.v1");
+  assert.equal(Object.hasOwn(old.body, "companion"), false);
+  const first = await connect(headers);
+  assert.equal(first.body.schema, "tokengold.agent.host.connection.v2");
+  assert.equal(first.body.connection_id, old.body.connection_id);
+  assert.deepEqual(first.body.companion, { host: "claude_code", profile: "default" });
+  f.agent.device.saveAiProfile(profileContent("私人昵称"), { expectedRevision: 0 });
+  const saved = await connect(headers);
+  assert.deepEqual(saved.body.companion, { host: "claude_code", profile: "saved" });
+  assert.doesNotMatch(JSON.stringify(saved.body), /私人昵称|profile_id|persona/);
+  f.agent.device.readAiProfile = () => { throw new Error("unavailable"); };
+  assert.equal((await connect(headers)).body.companion.profile, "unknown");
+});
 async function activateFixture(f, peer) {
   const grant = await f.authorize(peer.origin);
   const body = await f.operation(grant, "seat.activate", { connection: peer.connection });

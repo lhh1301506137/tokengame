@@ -203,10 +203,10 @@ Plan Tree 里 `TG-EU-HOST-ADAPTER-CONTRACT` 的节点名本来就是单数。这
 
 宿主中立的口径也跟着精确了一次。原来写「合同不引用 Codex / Claude」，现在是**合同不以宿主
 名字做判断**：名字只出现在登记表与 `verified_on` 里（那是事实清单，加一个宿主是加一行数据），
-任何 `if` / `switch` / 三元 / 等值比较以宿主名字为条件都不许出现，连「先把比较结果存进变量再
-分支」也不行。源码断言的射程比原来大：整个 `src/` 都查，不只查合同文件。
+游戏内核、权威和合同中的分支只看能力。两种本机驱动的公开标识集中登记，本机启动配置按标识选择驱动，
+通用 Agent 在连接成功后只返回经过筛选的名称。源码检查覆盖整个 `src/`。
 
-## 当前实现边界（2026-09-07 校正）
+## 当前实现边界
 
 下列旧断言/变异数量属于各自历史批次，不是当前全库测试统计。
 
@@ -217,6 +217,8 @@ Plan Tree 里 `TG-EU-HOST-ADAPTER-CONTRACT` 的节点名本来就是单数。这
 | SeatModelAdapter（`seat_model` 剖面） | **参考实现**，`src/host/seat-model-adapter.cjs`，过一致性套件，14 条变异全杀。**没有接进任何运行路径**——见下一节 |
 | HostCommandAdapter（`host_command` 剖面） | **参考实现**，`src/host/host-command-adapter.cjs` 已存在，未迁入产品路径 |
 | 请求信封 | 已接进真实路径：`command-server` 校验 `contract_version`（缺失与不匹配都拒），四个客户端都经 `requestEnvelope` 发出 |
+| 本机游戏助手 | 可显式选择 Codex App Server 或 Claude Code CLI。网页可在连接后显示驱动名称。原会话写入占用重试仅向明确声明 `canRetryWriter` 的驱动开放，仍须核对原会话标识和空闲槽位。双宿主真实模型对战仍待验收。 |
+| 独立模型 API | `src/run-api-agent.cjs` 把 `api-game-driver.cjs` 交给本机助手。每次评估通过非流式 HTTPS Chat Completions 独立请求。只发送结构化牌况、本席已知牌、快捷互动含义及受支持的风格和计算提示。无原生游戏会话，不参与宿主能力协商。实测第三方服务兼容性待验收。 |
 
 现有 `TableWebHost` 仍直接持有 core、custody 和 ModelCommandSurface；没有因增加 Agent driver 而迁移到两份参考适配器上。
 
@@ -232,7 +234,7 @@ Plan Tree 里 `TG-EU-HOST-ADAPTER-CONTRACT` 的节点名本来就是单数。这
 | --- | --- | --- |
 | 方法 | `call(command, params)` | `evaluate({seat_id, turn_id, context})` |
 | 方向 | **模型 → 权威**：模型发 `ai.take_intents` / `ai.start` / `ai.resolve` / `view.projection` | **权威 → 模型**：协调器问「你这一席现在说什么」 |
-| 实现 | `src/host/seat-model-adapter.cjs`（参考薄层）、`src/host/model-command-surface.cjs`（产品命令面） | 原脚本运行时 `test-support/scripted-model-adapter.cjs`；另有 `src/host/codex-game-driver.cjs` 候选，其 evaluate 接收 `modelContext/aiProfile/timeoutMs/signal` |
+| 实现 | `src/host/seat-model-adapter.cjs`（参考薄层）、`src/host/model-command-surface.cjs`（产品命令面） | 模拟牌桌使用 `test-support/scripted-model-adapter.cjs`。本机席位使用 `src/host/codex-game-driver.cjs` 或 `src/host/claude-code-game-driver.cjs`，两者均接收 `modelContext/aiProfile/timeoutMs/signal`。 |
 | 接入状态 | **参考实现，未接线。** 协调器构造 `ModelCommandSurface`，MCP 经 HTTP 访问，不自持第二份托管 | 原 driveOnce 接口保留，脚本实现仍硬编码 simulated:true。新 driver 经本机 Agent 显式 opt-in，由 runner 驱动；默认不启用 |
 
 两侧都不构成实机能力的证据：

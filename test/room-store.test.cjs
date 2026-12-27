@@ -112,6 +112,53 @@ test("入房：最多四席，满席后拒绝加入", () => {
   );
 });
 
+test("保留中的座号不可复用，释放后仅补空席，开手名单沿桌面座号排列", () => {
+  const ctx = room(2);
+  const [a, b] = ctx.seats;
+  const lost = { seatId: a.seat_id, connectionId: `conn-${a.seat_id}` };
+  ctx.store.markDisconnected(lost);
+  const join = (playerId) => ctx.store.joinRoom({ playerId, inviteCode: ctx.invite.invite_code }).seat;
+  const c = join("p3");
+  assert.deepEqual([a.seat_index, b.seat_index, c.seat_index], [0, 1, 2]);
+  ctx.advance(TABLE_LIFECYCLE_V1.recoveryRetentionMs - 1);
+  assert.equal(ctx.store.markDisconnected(lost).payload.retention_started, false);
+  assert.equal(ctx.store.seatState(a.seat_id).retention_remaining_ms, 1);
+  ctx.advance(1);
+  assert.throws(() => ctx.store.markConnected(lost), probe("seat_released"));
+  assert.deepEqual(ctx.store.roomState().seats.map(s => s.seat_index), [1, 2]);
+  const d = join("p4");
+  assert.equal(d.seat_index, 0);
+  assert.notEqual(d.seat_id, a.seat_id);
+  for (const seat of [d, b, c]) {
+    ctx.store.markConnected({ seatId: seat.seat_id, connectionId: "window" });
+    ctx.store.setReady({ seatId: seat.seat_id });
+  }
+  ctx.store.evaluateStart();
+  ctx.advance(TABLE_LIFECYCLE_V1.readyCountdownMs);
+  const { roster, stacks } = ctx.store.startHand().payload;
+  assert.deepEqual(roster, [d.seat_id, b.seat_id, c.seat_id]);
+  assert.deepEqual(stacks.map(s => s.seat_id), roster);
+});
+
+test("最后一秒重新联网仍回到原座位，补开的第二窗口保留已有准备状态", () => {
+  const ctx = room(2);
+  const [a] = ctx.seats;
+  const connection = { seatId: a.seat_id, connectionId: `conn-${a.seat_id}` };
+  ctx.store.setReady({ seatId: a.seat_id });
+  ctx.store.markDisconnected(connection);
+  ctx.advance(TABLE_LIFECYCLE_V1.recoveryRetentionMs - 1);
+  ctx.store.markConnected(connection);
+  const seat = ctx.store.seatState(a.seat_id);
+  assert.equal(seat.state, "SEATED");
+  assert.equal(seat.connected, true);
+  assert.equal(seat.retention_remaining_ms, null);
+  assert.equal(seat.seat_index, a.seat_index);
+  assert.equal(seat.stack, a.stack);
+  ctx.store.setReady({ seatId: a.seat_id });
+  ctx.store.markConnected({ seatId: a.seat_id, connectionId: "another-window" });
+  assert.equal(ctx.store.seatState(a.seat_id).state, "READY");
+});
+
 test("入房：恢复凭据不出现在任何投影里，只在入座时返回一次", () => {
   const ctx = room(2);
   const serialized = JSON.stringify(ctx.store.roomState());
@@ -204,6 +251,63 @@ test("规则1：倒计时期间撤回 Ready 会取消倒计时", () => {
   ctx.store.setReady({ seatId: ctx.seats[1].seat_id, ready: true });
   const restarted = ctx.store.evaluateStart();
   assert.equal(restarted.remaining_ms, TABLE_LIFECYCLE_V1.readyCountdownMs);
+});
+
+for (const [action, withdraw] of [
+  ["撤回准备", ({ store }, seatId) => store.setReady({ seatId, ready: false })],
+  ["立即暂离", ({ store }, seatId) => store.requestSitOutAfterHand({ seatId })],
+  ["最后连接断开", ({ store }, seatId) => store.markDisconnected({ seatId, connectionId: `conn-${seatId}` })],
+  ["重新恢复凭据", ({ store, credentials }, seatId) => store.recoverSeat({ seatId, recoveryCredential: credentials[1] })],
+  ["离桌", ({ store }, seatId) => store.leaveTable({ seatId })],
+  ["直接释放", ({ store }, seatId) => store.releaseSeat(store.requireSeat(seatId), "recovery_window_expired")],
+]) {
+  test(`首手末毫秒${action}，两席变一席立即取消，三席变两席保留原截止`, () => {
+    for (const initial of [2, 3]) {
+      const ctx = room(3);
+      const { store } = ctx;
+      const [a, b, c] = ctx.seats.map(seat => seat.seat_id);
+      for (const seatId of [a, b, c].slice(0, initial)) store.setReady({ seatId });
+      const first = store.evaluateStart();
+      ctx.advance(first.remaining_ms - 1);
+      withdraw(ctx, b);
+      // 不读 roomState，不走 tick。下一次操作前就必须能观察到取消事件。
+      const cancelled = store.events.filter(e => e.type === "HAND_START_COUNTDOWN_CANCELLED");
+      if (initial === 3) {
+        assert.equal(cancelled.length, 0);
+        assert.equal(store.evaluateStart().starts_at, first.starts_at);
+        ctx.advance(1);
+        assert.deepEqual(store.startHand().payload.roster, [a, c]);
+        continue;
+      }
+      assert.deepEqual(cancelled.map(e => e.payload), [{ reason: "ready_withdrawn", gate_count: 1 }]);
+      if (action === "离桌") assert.ok(cancelled[0].sequence < store.events.find(e => e.type === "SEAT_RELEASED").sequence);
+      const replacement = store.seatState(b).state === "RELEASED" ? c : b;
+      if (!store.seatState(replacement).connected) store.markConnected({ seatId: replacement, connectionId: "back" });
+      store.setReady({ seatId: replacement });
+      const restarted = store.evaluateStart();
+      assert.equal(restarted.remaining_ms, TABLE_LIFECYCLE_V1.readyCountdownMs);
+      ctx.advance(1);
+      assert.throws(() => store.startHand(), probe("hand_start_blocked"));
+      ctx.advance(restarted.remaining_ms - 1);
+      assert.deepEqual(store.startHand().payload.roster, [a, replacement]);
+    }
+  });
+}
+
+test("其他窗口仍在线时不重置倒计时，最后的 Web 租约到期后第三人补位须重新计时", () => {
+  const ctx = room(3);
+  const { store } = ctx;
+  const [a, b, c] = ctx.seats.map(seat => seat.seat_id);
+  store.markConnected({ seatId: b, connectionId: "web", webLease: 1 });
+  ctx.advance(10_000);
+  for (const seatId of [a, b]) store.setReady({ seatId });
+  const first = store.evaluateStart();
+  store.markDisconnected({ seatId: b, connectionId: `conn-${b}` });
+  assert.equal(store.evaluateStart().starts_at, first.starts_at);
+  ctx.advance(2_000);
+  store.setReady({ seatId: c });
+  assert.equal(store.seatState(b).state, "DISCONNECTED");
+  assert.equal(store.evaluateStart().remaining_ms, TABLE_LIFECYCLE_V1.readyCountdownMs);
 });
 
 test("规则1：后续手在 3 秒手间展示后自动开始，无需重新 Ready", () => {
@@ -449,6 +553,96 @@ test("规则3：本手后暂离——完成当前手才 sit out，保留房间�
   assert.equal(seat.binding_state, "BOUND");
   assert.equal(seat.credential_revoked, false);
   assert.equal(seat.privacy_fence, false);
+});
+
+test("发牌后迟到的撤回不改变本手与自动续局，已预约暂离仍可由本人取消", () => {
+  const ctx = room(2);
+  const { store } = ctx;
+  const seatId = ctx.seats[1].seat_id;
+  startFirstHand(ctx);
+  const before = store.events.length;
+  assert.equal(store.setReady({ seatId, ready: false }).state, "ACTIVE");
+  assert.equal(store.events.length, before);
+  store.requestSitOutAfterHand({ seatId });
+  assert.equal(store.setReady({ seatId, ready: false }).sit_out_after_hand, true);
+  assert.equal(store.setReady({ seatId, ready: true }).sit_out_after_hand, false);
+  settleAndWaitInterHand(ctx);
+  assert.equal(store.evaluateStart().reason, "auto_next_hand");
+});
+
+test("重复准备、立即暂离或预约不增加参与版本，也不多记一次事件", () => {
+  const ctx = room(2);
+  const { store } = ctx;
+  const seatId = ctx.seats[0].seat_id;
+  function stable(request) {
+    const before = request();
+    const count = store.events.length;
+    assert.deepEqual(request(), before);
+    assert.equal(store.events.length, count);
+  }
+  stable(() => store.setReady({ seatId }));
+  stable(() => store.requestSitOutAfterHand({ seatId }));
+  startFirstHand(ctx);
+  stable(() => store.setReady({ seatId }));
+  stable(() => store.requestSitOutAfterHand({ seatId }));
+  stable(() => store.setReady({ seatId }));
+});
+
+test("掉线重连即使显示为同一个待准备状态，也不执行旧网页的准备或暂离", () => {
+  const ctx = room(2);
+  const { store } = ctx;
+  const seatId = ctx.seats[0].seat_id;
+  const expectedParticipation = store.seatState(seatId).participation_version;
+  store.markDisconnected({ seatId, connectionId: `conn-${seatId}` });
+  store.markConnected({ seatId, connectionId: "back" });
+  const before = store.seatState(seatId);
+  assert.equal(before.state, "SEATED");
+  assert.notEqual(before.participation_version, expectedParticipation);
+  assert.throws(() => store.setReady({ seatId, expectedParticipation }), probe("seat_participation_changed"));
+  assert.throws(() => store.requestSitOutAfterHand({ seatId, expectedParticipation }), probe("seat_participation_changed"));
+  assert.deepEqual(store.seatState(seatId), before);
+});
+
+test("手内重连后仍以开手席位判断暂离时点，旁观席可即时暂离及重新准备", () => {
+  const ctx = room(3);
+  const { store } = ctx;
+  const [a, b, c] = ctx.seats.map(seat => seat.seat_id);
+  startFirstHand(ctx);
+  for (const seatId of [a, b]) {
+    store.markDisconnected({ seatId, connectionId: `conn-${seatId}` });
+    store.markConnected({ seatId, connectionId: "back" });
+  }
+  store.setReady({ seatId: b });
+  for (const [seatId, state] of [[a, "SEATED"], [b, "READY"]]) {
+    const scheduled = store.requestSitOutAfterHand({ seatId });
+    assert.equal(scheduled.state, state);
+    assert.equal(scheduled.sit_out_after_hand, true);
+  }
+  assert.equal(types(store).includes("SEAT_SAT_OUT"), false);
+  assert.equal(store.setReady({ seatId: b }).sit_out_after_hand, false);
+  assert.equal(store.requestSitOutAfterHand({ seatId: c }).state, "SIT_OUT");
+  store.setReady({ seatId: c });
+  settleAndWaitInterHand(ctx);
+  assert.equal(store.seatState(a).state, "SIT_OUT");
+  assert.deepEqual(store.startHand().payload.roster, [b, c]);
+});
+
+test("归零和掉线结算都清除本手的暂离预约，迟到撤回不破坏补筹资格", () => {
+  const ctx = room(2);
+  const { store } = ctx;
+  const [a, b] = ctx.seats.map(seat => seat.seat_id);
+  startFirstHand(ctx);
+  for (const seatId of [a, b]) store.requestSitOutAfterHand({ seatId });
+  store.markDisconnected({ seatId: b, connectionId: `conn-${b}` });
+  store.settleStacks({ handIndex: 1, stacks: [{ seatId: a, stack: 0 }, { seatId: b, stack: store.startingStack * 2 }] });
+  store.handSettled();
+  for (const seatId of [a, b]) {
+    assert.equal(store.seatState(seatId).state, "SIT_OUT");
+    assert.equal(store.seatState(seatId).sit_out_after_hand, false);
+  }
+  assert.equal(store.setReady({ seatId: a, ready: false }).test_chip_refill_available, true);
+  assert.throws(() => store.setReady({ seatId: a }), probe("test_chip_refill_required"));
+  assert.equal(store.refillTestChips({ seatId: a }).state, "SIT_OUT");
 });
 
 test("规则3：离开牌桌——隐私栅栏立即生效，不等本手结束", () => {

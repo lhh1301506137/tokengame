@@ -5,7 +5,7 @@
     {
       "id": "can-reveal-always-true",
       "file": "src/host/table-view-model.cjs",
-      "needle": "    can_reveal: hand?.status === \"complete\"\n      && hand?.finish_reason === \"all_others_folded\"\n      && Array.isArray(hand?.settlement?.winner_ids)\n      && viewerSeat !== null\n      && hand.settlement.winner_ids.includes(viewerSeat.player_id),",
+      "needle": "    can_reveal: hand?.status === \"complete\"\n      && hand?.finish_reason === \"all_others_folded\"\n      && !revealed\n      && Array.isArray(hand?.settlement?.winner_ids)\n      && viewerSeat?.in_hand === true\n      && hand.settlement.winner_ids.includes(viewerSeat.player_id),",
       "replacement": "    can_reveal: true,",
       "test": "test/voluntary-reveal.test.cjs",
       "note": "判成恒真。只断言「赢家看得到按钮」时这一版是绿的，所以必须同时断言输家看不到——三个输家各拿到一个点了就 403 的按钮。"
@@ -13,7 +13,7 @@
     {
       "id": "can-reveal-nonexistent-field",
       "file": "src/host/table-view-model.cjs",
-      "needle": "      && Array.isArray(hand?.settlement?.winner_ids)\n      && viewerSeat !== null\n      && hand.settlement.winner_ids.includes(viewerSeat.player_id),",
+      "needle": "      && Array.isArray(hand?.settlement?.winner_ids)\n      && viewerSeat?.in_hand === true\n      && hand.settlement.winner_ids.includes(viewerSeat.player_id),",
       "replacement": "      && hand?.settlement?.payouts?.some?.(\n        (payout) => payout.player_id === viewerSeat?.player_id,\n      ) === true,",
       "test": "test/voluntary-reveal.test.cjs",
       "note": "这就是原缺陷本身。payouts 不存在，所以整条判断恒为假，按钮永不出现——而这一版下没有任何东西报错，功能只是静静地不存在。"
@@ -41,6 +41,14 @@
       "replacement": "",
       "test": "test/voluntary-reveal.test.cjs",
       "note": "去掉收尾原因这一道。摊牌收尾时牌本来就已经亮了，按钮出现只会让人点一次拿到 voluntary_reveal_not_available。"
+    },
+    {
+      "id": "can-reveal-already-shown",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "      && !revealed",
+      "replacement": "",
+      "test": "test/voluntary-reveal.test.cjs",
+      "note": "两种游戏亮过牌后按钮都应撤下。删除标记判断会给赢家第二个亮牌机会。"
     },
     {
       "id": "can-reveal-empty-winner-list",

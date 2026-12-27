@@ -237,7 +237,10 @@ test("真实 Node 连接器启动超时经 IPC 停止，只在自己子进程实
     table_origin: `http://127.0.0.1:${server.address().port}`, model_token: "test-startup-token-".padEnd(40, "x") }),
   { flag: "wx", mode: 0o600 });
   config.env = connectorEnvironment(process.env, config);
-  await assert.rejects(launchConnector(config, { startupMs: 700, spawn: (executable, args, options) => {
+  // 这里验的是已经进入 HTTP 长轮询的真实进程能收到停止指令并退出。
+  // 使用产品默认启动时限。缩成 700 ms 在并发运行时可能在首次请求前就停机，
+  // 只覆盖了冷启动取消。上面的独立用例另验短时限和 close 顺序。
+  await assert.rejects(launchConnector(config, { spawn: (executable, args, options) => {
     child = spawn(executable, args, options);
     child.once("exit", (code, signal) => { exit = { code, signal }; resolveExit(exit); });
     return child;

@@ -1,0 +1,132 @@
+{
+  "name": "first-help",
+  "notes": "仅在隔离副本运行。连接排查只显示当前状态，保留入座回执，原席确认限时、不重复扣款。",
+  "mutations": [
+    {
+      "id": "avoid-another-buyin",
+      "file": "web/table/connection-guide.js",
+      "needle": "(s.occupied || s.settling)",
+      "replacement": "s.occupied",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "session-approval",
+      "file": "web/table/connection-guide.js",
+      "needle": "approved && a.gameCatalog?.adoptableId",
+      "replacement": "false",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "not-yet-sent",
+      "file": "web/table/connection-guide.js",
+      "needle": "if (a.sessionTestWaiting)",
+      "replacement": "if (a.sessionTestWaiting || a.state === 'testing')",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "no-claim-before-receipt",
+      "file": "web/table/connection-guide.js",
+      "needle": "!s.seated && (s.receipt || s.entering)",
+      "replacement": "!s.seated && s.entering",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "no-raw-host",
+      "file": "web/table/connection-guide.js",
+      "needle": "const summary = [\"TokenGold · 网页版本 \" + packageVersion,",
+      "replacement": "const summary = [\"TokenGold · 网页版本 \" + packageVersion + a.error,",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "restore-before-rejoin",
+      "file": "web/table/connection-guide.js",
+      "needle": "else if (s.receipt)",
+      "replacement": "else if (false && s.receipt)",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "no-green-on-drop",
+      "file": "web/table/connection-guide.js",
+      "needle": "const ready = live && approved",
+      "replacement": "const ready = approved",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "no-stale-grant",
+      "file": "web/table/connection-guide.js",
+      "needle": "a.canDisconnect || a.busy || a.state === \"stale\"",
+      "replacement": "a.canDisconnect || a.busy",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "no-device-seat-mix",
+      "file": "web/table/connection-guide.js",
+      "needle": "a.privateTest?.scope === \"device\"",
+      "replacement": "true",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "no-configuration-as-model",
+      "file": "web/table/connection-guide.js",
+      "needle": "device && a.deviceAiReady &&",
+      "replacement": "device &&",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "confirm-receipt",
+      "file": "web/table/connection-guide.js",
+      "needle": "a.setup?.step === 4 && (failed || !!a.error)",
+      "replacement": "a.setup?.step === 4 && failed",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "no-recover-before-cleanup",
+      "file": "web/table/connection-guide.js",
+      "needle": "if (!tip && cleanup)",
+      "replacement": "if (false && !tip && cleanup)",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "no-carryover",
+      "file": "web/table/connection-guide.js",
+      "needle": "ready && s.exhausted",
+      "replacement": "ready && false",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "limit-receipt",
+      "file": "web/table/table.js",
+      "needle": "const refused = sentEntry && pending?.submitted && entryRefused(error);",
+      "replacement": "const refused = sentEntry && pending?.submitted && error.status >= 400 && error.status < 500;",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "scope-timeout",
+      "file": "web/table/table.js",
+      "needle": "acknowledged: true }, { signal: AbortSignal.timeout(10_000) }",
+      "replacement": "acknowledged: true }, {}",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "match-session",
+      "file": "web/table/table.js",
+      "needle": "if (confirmingSession === state.sessionToken) await refresh();",
+      "replacement": "await refresh();",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "keep-phase",
+      "file": "web/table/table.js",
+      "needle": "return \"请求超时\";",
+      "replacement": "return \"\";",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "preview-version",
+      "file": "web/table/table.js",
+      "needle": "!globalThis.TokenGoldGames?.some(g => g.id === reply.preview.game_id && g.rules_version === reply.preview.rules_version)",
+      "replacement": "false",
+      "test": "test/wallet-read-continuity.test.cjs"
+    }
+  ]
+}

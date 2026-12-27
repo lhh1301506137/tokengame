@@ -1,0 +1,55 @@
+{
+  "name": "companion-outage",
+  "notes": "临时失联仅复查状态，停止检查可恢复，换实例只补授权。仅在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "known-loss",
+      "file": "web/table/room-tools.js",
+      "needle": "if (mine && !view.model_adapter?.attached && local.needsCheck && !local.ready)",
+      "replacement": "if (false && mine && local.needsCheck && !local.ready)",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "other-seat",
+      "file": "web/table/room-tools.js",
+      "needle": "if (mine && !view.model_adapter?.attached && local.needsCheck && !local.ready)",
+      "replacement": "if (!view.model_adapter?.attached && local.needsCheck && !local.ready)",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "stop-drops-proof",
+      "file": "web/table/table.js",
+      "needle": "agentSeatBinding = retain ? { ...agentSeatBinding, epoch: agentUiEpoch } : null;",
+      "replacement": "agentSeatBinding = null;",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "restart-reconnect",
+      "file": "web/table/table.js",
+      "needle": "if (view.seatSlotOccupied && !view.canDisconnect) return \"authorize\";",
+      "replacement": "if (view.seatSlotOccupied && !view.canDisconnect) return \"connect\";",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "check-opens-host",
+      "file": "web/table/table.js",
+      "needle": "if (agent.canRevokeSeat) return runAgentAction(\"check\");",
+      "replacement": "if (agent.canRevokeSeat) return runAgentAction(\"connect\");",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "manual-stops-retry",
+      "file": "web/table/agent-connection.mjs",
+      "needle": "if (statusCheck) {",
+      "replacement": "if (statusCheck && !this.#view.busy) {",
+      "test": "test/agent-connection.test.cjs"
+    },
+    {
+      "id": "retry-reported",
+      "file": "web/table/agent-connection.mjs",
+      "needle": "statusRetryPending: this.#statusTimer !== null,",
+      "replacement": "statusRetryPending: false,",
+      "test": "test/agent-connection.test.cjs"
+    }
+  ]
+}

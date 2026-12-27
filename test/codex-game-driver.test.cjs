@@ -207,6 +207,31 @@ test("a successful fresh terminal may vary punctuation; silent or invalid output
   }
 });
 
+test("the private game-session test accepts its reply after the 25-second table limit", async () => {
+  let finish, request;
+  const f = fakeDriver({ async runSessionTestTurn(input) {
+    request = input;
+    return new Promise((resolve) => { finish = resolve; });
+  } });
+  try {
+    await f.driver.connect();
+    await assert.rejects(f.driver.evaluate({ modelContext: {}, timeoutMs: 25_001 }), { code: "driver_input_invalid" });
+    await assert.rejects(f.driver.testAiResponse({ timeoutMs: 25_001 }), { code: "driver_input_invalid" });
+    await assert.rejects(f.driver.testGameSession({ timeoutMs: 60_001 }), { code: "driver_input_invalid" });
+    const waiting = f.driver.testGameSession({ message: "请回答这个测试问题。" });
+    await flush();
+    assert.equal(request.timeoutMs, 60_000);
+    assert.equal(request.threadId, "owned-game");
+    f.elapse(36_383);
+    assert.equal(request.signal.aborted, false);
+    finish({ turn_id: "response-id", text: "这是该回合的真实回执样本。" });
+    const receipt = await waiting;
+    assert.equal(receipt.session_id, request.threadId);
+    assert.equal(receipt.response_elapsed_ms, 36_383);
+    assert.equal(receipt.text, "这是该回合的真实回执样本。");
+  } finally { await f.driver.close(); }
+});
+
 test("a diagnostic model/effort mismatch is not a test of the connected game task", async () => {
   const f = fakeDriver({ async startEphemeralProbeThread() { return runtime("fresh-probe", "low"); } });
   try {

@@ -2,12 +2,14 @@
 "use strict";
 const fs = require("node:fs"), path = require("node:path");
 const { buildManagedHost, localAbsolute, requireDirectory } = require("./host/managed-host-package.cjs");
-const { SCHEMA, validateLaunchConfig, launchEnvironment, readLaunchEnvironment } = require("./agent/launch-config.cjs");
+const { SCHEMA, MULTI_HOST_SCHEMA, validateLaunchConfig, launchEnvironment, readLaunchEnvironment } = require("./agent/launch-config.cjs");
 const { inspectAgentSetup } = require("./check-agent.cjs");
+const { DRIVER_HOSTS } = require("./host/game-ai-contract.cjs");
 
 function parsePrepareArgs(args) {
   if (!Array.isArray(args)) return null;
-  const options = {}, flags = { "--executable": "executable", "--cwd": "cwd", "--config-cwd": "config_cwd", "--directory": "directory" };
+  const options = {}, flags = { "--executable": "executable", "--cwd": "cwd", "--config-cwd": "config_cwd", "--directory": "directory",
+    "--host": "host", "--port": "port", "--state-directory": "state_directory" };
   for (let i = 0; i < args.length; i += 2) {
     const key = Object.hasOwn(flags, args[i]) ? flags[args[i]] : null, value = args[i + 1];
     if (!key || Object.hasOwn(options, key) || typeof value !== "string" || !value || value.startsWith("--")) return null;
@@ -20,10 +22,16 @@ function prepareAgent(options, environment = process.env, dependencies = {}) {
   // user configuration edits, discovery, downloads, or persistent env changes.
   const directory = localAbsolute(options.directory);
   requireDirectory(path.dirname(directory));
-  const config = validateLaunchConfig({ schema: SCHEMA, enable_driver: true, executable: options.executable,
-    cwd: options.cwd, config_cwd: options.config_cwd ?? options.cwd, managed_package: path.join(directory, "host") });
+  const modern = options.host !== undefined || options.port !== undefined || options.state_directory !== undefined;
+  const selectedHost = options.host ?? DRIVER_HOSTS.CODEX_APP_SERVER;
+  const config = validateLaunchConfig({ schema: modern ? MULTI_HOST_SCHEMA : SCHEMA, enable_driver: true, executable: options.executable,
+    cwd: options.cwd, managed_package: path.join(directory, "host"),
+    ...(selectedHost === DRIVER_HOSTS.CODEX_APP_SERVER ? { config_cwd: options.config_cwd ?? options.cwd } : {}),
+    ...(modern ? { host: selectedHost, instance: { port: Number(options.port ?? (selectedHost === DRIVER_HOSTS.CLAUDE_CODE ? 7811 : 7810)),
+      state_directory: options.state_directory ?? path.join(directory, "state") } } : {}) });
+  if (selectedHost === DRIVER_HOSTS.CLAUDE_CODE && options.config_cwd !== undefined) throw Error("setup_preflight_failed");
   const env = launchEnvironment(config, environment);
-  const preflight = inspectAgentSetup({ ...env, TOKENGAME_CODEX_MANAGED_PACKAGE: undefined }, config.cwd);
+  const preflight = inspectAgentSetup({ ...env, TOKENGAME_CODEX_MANAGED_PACKAGE: undefined, TOKENGAME_CLAUDE_MANAGED_PACKAGE: undefined }, config.cwd);
   if (!preflight.checks.filter(row => !["package", "factory"].includes(row.id)).every(row => row.status === "pass")) throw Error("setup_preflight_failed");
   fs.mkdirSync(directory, { mode: 0o700 });
   requireDirectory(directory);
@@ -40,7 +48,7 @@ function prepareAgent(options, environment = process.env, dependencies = {}) {
 function main(args = process.argv.slice(2), options = {}) {
   const stdout = options.stdout ?? process.stdout, stderr = options.stderr ?? process.stderr;
   if (Array.isArray(args) && (args.length === 0 || (args.length === 1 && args[0] === "--help"))) {
-    stdout.write("用法：npm run agent:prepare -- --executable <程序绝对路径> --cwd <游戏目录> [--config-cwd <配置来源目录>] --directory <全新准备目录>\n仅构建并保存本机启动配置；不启动服务或模型，不修改宿主设置。路径由本人明确提供。\n");
+    stdout.write("用法：npm run agent:prepare -- --executable <程序绝对路径> --cwd <游戏目录> [--config-cwd <配置来源目录>] --directory <全新准备目录>\n可选：--host codex|claude_code --port <端口> --state-directory <独立状态目录>；Claude 默认使用7811及准备目录内的独立状态。\n仅构建并保存本机启动配置；不启动服务或模型，不修改宿主设置。路径由本人明确提供。\n");
     return 0;
   }
   const parsed = parsePrepareArgs(args);

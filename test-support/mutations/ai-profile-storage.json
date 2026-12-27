@@ -36,7 +36,7 @@
     },
     {
       "id": "empty-game-persona-inherits-global",
-      "file": "src/shared/ai-profile.cjs",
+      "file": "web/table/ai-profile-rules.js",
       "find": "const inherited = game.identity[key] === null;",
       "replace": "const inherited = !game.identity[key];",
       "test": "test/ai-profile.test.cjs",
@@ -44,8 +44,8 @@
     },
     {
       "id": "profile-single-grapheme-bypasses-code-unit-limit",
-      "file": "src/shared/ai-profile.cjs",
-      "find": "value.length > limits.maxCodeUnits || !value.isWellFormed()",
+      "file": "web/table/ai-profile-rules.js",
+      "find": "value.length > units || !value.isWellFormed()",
       "replace": "!value.isWellFormed()",
       "test": "test/ai-profile.test.cjs",
       "note": "巨型组合字素不能绕过码元上限。"

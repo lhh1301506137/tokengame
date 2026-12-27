@@ -1,0 +1,335 @@
+{
+  "name": "hand-rehearsal",
+  "notes": "核对跟注报价、决策前公开帧、预演和本机清理。只在隔离副本运行。",
+  "mutations": [
+    {
+      "id": "last-player",
+      "file": "src/shared/card-insight.js",
+      "needle": "live.every(s => s.status === \"all_in\")",
+      "replacement": "false",
+      "test": "test/companion-price.test.cjs"
+    },
+    {
+      "id": "up-to-full",
+      "file": "src/shared/card-insight.js",
+      "needle": "Math.min(target, Math.max(...live.map(s => s.bet_on_street)))",
+      "replacement": "Math.max(target, Math.max(...live.map(s => s.bet_on_street)))",
+      "test": "test/companion-price.test.cjs"
+    },
+    {
+      "id": "largest-live",
+      "file": "src/shared/card-insight.js",
+      "needle": "Math.max(...live.map(s => s.bet_on_street))",
+      "replacement": "Math.min(...live.map(s => s.bet_on_street))",
+      "test": "test/companion-price.test.cjs"
+    },
+    {
+      "id": "folded-money",
+      "file": "src/shared/card-insight.js",
+      "needle": "Math.max(...live.map(s => s.bet_on_street))",
+      "replacement": "Math.max(...data.seats.map(s => s.bet_on_street))",
+      "test": "test/companion-price.test.cjs"
+    },
+    {
+      "id": "has-responder",
+      "file": "src/shared/card-insight.js",
+      "needle": "live.every(s => s.status === \"all_in\")",
+      "replacement": "live.some(s => s.status === \"all_in\")",
+      "test": "test/companion-price.test.cjs"
+    },
+    {
+      "id": "stack-limit",
+      "file": "src/shared/card-insight.js",
+      "needle": "info.call_cost = Math.min(call, mine.stack);",
+      "replacement": "info.call_cost = call;",
+      "test": "test/companion-price.test.cjs"
+    },
+    {
+      "id": "exact-all-in",
+      "file": "src/shared/card-insight.js",
+      "needle": "if (call >= mine.stack) info.call_all_in",
+      "replacement": "if (call > mine.stack) info.call_all_in",
+      "test": "test/companion-price.test.cjs"
+    },
+    {
+      "id": "my-turn",
+      "file": "src/shared/card-insight.js",
+      "needle": "data.acting_seat === data.your_seat && mine.status",
+      "replacement": "true && mine.status",
+      "test": "test/companion-price.test.cjs"
+    },
+    {
+      "id": "prefix",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "const frame = frames[i];",
+      "replacement": "const frame = frames[i + 1];",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "manual",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "event.seat === mine && !event.automatic",
+      "replacement": "event.seat === mine",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "my-action",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "event.seat === mine && !event.automatic",
+      "replacement": "!event.automatic",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "correct-number",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "step: i + 1, stage",
+      "replacement": "step: i, stage",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "blind-cards",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "const cards = frame.board.map",
+      "replacement": "const cards = hand.board.map",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "invalid-blind",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "const price = uncertain ? null",
+      "replacement": "const price = false ? null",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "short-confirmed",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "seats.some(s => s.seat !== mine && s.status === \"active\")",
+      "replacement": "true",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "blind-price",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "let stake = 1, street = 0;",
+      "replacement": "let stake = 2, street = 0;",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "contribution",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "bets.set(post.seat, post.paid);",
+      "replacement": "bets.set(post.seat, 0);",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "street",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "for (const seat of bets.keys()) bets.set(seat, 0);",
+      "replacement": "/* keep earlier streets */",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "round",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "\"round_\" + (street + 1)",
+      "replacement": "\"round_\" + street",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "look",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "looked.add(event.seat);",
+      "replacement": "/* skipped */",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "round-raise",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "stake *= 2;",
+      "replacement": "stake *= 1;",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "seen-price",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "looked: looked.has(s.seat),",
+      "replacement": "looked: false,",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "seen-compare",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "price.compare_cost ? \" · 主动比牌需付 \"",
+      "replacement": "false ? \" · 主动比牌需付 \"",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "quote-invalid",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "price?.cannot_call ? \"余筹不足以跟注\"",
+      "replacement": "false ? \"余筹不足以跟注\"",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "all-in",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "price.call_all_in ? \"（全下）\"",
+      "replacement": "false ? \"（全下）\"",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "unreconciled-amounts",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "if (!reliable) {",
+      "replacement": "if (false) {",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "no-input",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "points.push({\n        step: i + 1, stage, cards,",
+      "replacement": "points.push({\n        source, step: i + 1, stage, cards,",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "no-bad-post",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "else if (post.paid !== 1) return [];",
+      "replacement": "else if (false) return [];",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "compare-no-target",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "(event.action === \"compare\" && !event.target)",
+      "replacement": "false",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "quote-concealed",
+      "file": "web/table/replay-theater.mjs",
+      "needle": "event.paid !== stake * (looked.has(event.seat) ? 2 : 1)",
+      "replacement": "event.paid !== stake * 1",
+      "test": "test/hand-rehearsal.test.cjs"
+    },
+    {
+      "id": "avoid-swapping",
+      "file": "web/table/hand-library.mjs",
+      "needle": "hand !== current()) {",
+      "replacement": "false) {",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "clean",
+      "file": "web/table/hand-library.mjs",
+      "needle": "if (rehearsing && (!key",
+      "replacement": "if (false && (!key",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "private-fields",
+      "file": "web/table/hand-library.mjs",
+      "needle": "rehearse({gameId: hand.game",
+      "replacement": "rehearse({hand,gameId: hand.game",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "stale-cache",
+      "file": "web/table/hand-library.mjs",
+      "needle": "    refresh();\n    if (!hand || unreadable || hand !== current())",
+      "replacement": "    if (!hand || unreadable || hand !== current())",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "not-open",
+      "file": "web/table/hand-library.mjs",
+      "needle": "    else rehearsing = hand;",
+      "replacement": "    rehearsing = hand;",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "full-price",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "f.insight.id === \"off\" ? \"不附加跟注成本\" : point.price",
+      "replacement": "point.price",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "equity",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "f.insight.id === \"equity\" ? \"牌谱不含底牌，不能还原胜率估算。\"",
+      "replacement": "false ? \"牌谱不含底牌，不能还原胜率估算。\"",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "older-host",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "point && desktop && !preset",
+      "replacement": "false && desktop",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "exact-key",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "exact >= 0 ? exact : 0",
+      "replacement": "0",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "no-draft",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "!current?.draft || current.busy || pending",
+      "replacement": "current?.busy || pending",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "in-flight",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "!current?.draft || current.busy || pending",
+      "replacement": "!current?.draft || pending",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "test-only",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "pending || current.testOnly || !gameName",
+      "replacement": "pending || !gameName",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "no-switch",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "testOnly || rehearsal?.gameId !== game.value",
+      "replacement": "testOnly",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "no-scrub",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "testOnly || rehearsal?.gameId !== game.value",
+      "replacement": "rehearsal?.gameId !== game.value",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "original-slots",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "    rehearsal.index = next;",
+      "replacement": "    rehearsal.index = 1;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "hidden-row",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "    handTitle.textContent = situation.textContent = \"\";",
+      "replacement": "    situation.textContent = \"\";",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "clear-reauth",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "    rehearsal = null;\n    emptyHand();",
+      "replacement": "    emptyHand();",
+      "test": "test/profile-lab.test.cjs"
+    }
+  ]
+}

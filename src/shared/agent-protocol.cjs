@@ -11,7 +11,7 @@ const AGENT_LIMITS = Object.freeze({
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OPERATIONS = Object.freeze(["seat.activate", "seat.resume", "seat.revoke", "origin.disconnect", "host.connect", "ai.test",
-  "profile.save", "profile.restore"]);
+  "profile.save", "profile.restore", "game_session.connect", "game_session.test"]);
 function agentError(code, status = 400) {
   return Object.assign(new Error(code), { code, status, agentError: true });
 }

@@ -16,8 +16,8 @@
 //
 //   evaluate 这个接口已经接进两条路径：牌桌协调器仍可注入
 //     test-support/scripted-model-adapter.cjs（自报 simulated:true），
-//     本机 Agent 候选则通过 src/host/codex-game-driver.cjs 调用 Codex App Server。
-//     后者已经是产品候选接线，但真实牌局公开气泡仍需单独实机验证。
+//     本机 Agent 按配置选择 Codex App Server 或 Claude Code CLI，通过席位 runner 驱动。
+//     真实牌局公开气泡仍需单独实机验证。
 //
 //   SeatModelAdapter **没有接进任何运行路径**。plugins/tokengame/mcp/server.cjs 直接
 //     构造 ModelCommandSurface，一次都没有构造 SeatModelAdapter。所以它是**参考实现**：
@@ -45,6 +45,9 @@ function code(text) {
 const RUN_PATH_FILES = [
   ["src", "run-table-web.cjs"],
   ["src", "run-table-core.cjs"],
+  ["src", "run-agent.cjs"],
+  ["src", "run-api-agent.cjs"],
+  ["src", "host", "api-game-driver.cjs"],
   ["src", "run-probe.cjs"],
   ["src", "host", "table-web-host.cjs"],
   ["src", "host", "core-client.cjs"],
@@ -126,9 +129,9 @@ test("脚本牌桌 evaluate 实现自报模拟，且不可被环境变量翻成 
     "simulated 必须是硬编码的 true，不能从环境或参数读");
 });
 
-test("真实 Codex driver 的 evaluate 实现与模拟牌桌实现边界明确", () => {
+test("两个宿主与自选 API 的 evaluate 各走独立传输，模拟牌桌实现位于测试目录", () => {
   // 真实 driver 出现后不应再把它误报成“第二个适配器冒充真实模型”。
-  // 这里钉住允许的产品实现位置；若增加第三个实现，必须同时更新接线与状态文档。
+  // 这里钉住允许的产品实现位置；若增加实现，必须同时更新接线与状态文档。
   const candidates = [];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -146,12 +149,23 @@ test("真实 Codex driver 的 evaluate 实现与模拟牌桌实现边界明确",
         /(?:^|\s)(?:async\s+)?evaluate\w*\s*\(/g)?.join(" ") ?? "");
   });
   assert.deepEqual(withEvaluate.map((f) => path.relative(ROOT, f).replace(/\\/g, "/")).sort(),
-    ["src/host/codex-game-driver.cjs"],
-    "真实 evaluate 只能位于受限 Codex driver；协调器的旧模拟实现仍在 test-support，"
-    + "不得在权威核心或其他产品入口复制一份");
-  const driver = read("src", "host", "codex-game-driver.cjs");
-  assert.match(driver, /runStructuredTurn\(/,
-    "Codex driver 的 evaluate 必须通过 App Server 结构化回合，而不是固定文本");
+    ["src/host/api-game-driver.cjs", "src/host/claude-code-game-driver.cjs", "src/host/codex-game-driver.cjs"],
+    "产品 evaluate 仅位于登记的三个本机驱动，牌桌模拟实现保留在 test-support");
+  const codex = code(read("src", "host", "codex-game-driver.cjs"));
+  const claude = code(read("src", "host", "claude-code-game-driver.cjs"));
+  const api = code(read("src", "host", "api-game-driver.cjs"));
+  const agent = code(read("src", "run-api-agent.cjs"));
+  assert.match(agent, /createApiGameDriver\(validated,/);
+  assert.match(agent, /new AgentClass\(\{ port, stateDirectory \}, \{ driverFactory \}\)/);
+  assert.match(api, /async function evaluate\([\s\S]*?desktopGamePrompt\([\s\S]*?await requestCompletion\(prompt,[\s\S]*?parseDecision\(content\)/);
+  assert.match(api, /fetchImpl\(config\.endpoint,[\s\S]*?redirect: "error"/);
+  assert.doesNotMatch(api, /createCodexGameDriver|createClaudeCodeGameDriver|new SeatModelAdapter/);
+  const gameTurn = (source) => source.slice(source.indexOf("async function evaluate("),
+    source.indexOf("async function testAiResponse("));
+  assert.match(gameTurn(codex), /owned\.runStructuredTurn\(/);
+  assert.match(gameTurn(claude), /return run\(input,[^\n]+, false\);/);
+  assert.match(claude, /owned\.run\(buildClaudeRequest\(/);
+  assert.match(claude, /decodeResult\(result, sessionId\)/);
 });
 
 test("文档把网关与推理运行时分开说，且不把参考实现写成已集成", () => {

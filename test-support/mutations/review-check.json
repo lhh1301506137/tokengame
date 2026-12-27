@@ -1,0 +1,125 @@
+{
+  "name": "review-check",
+  "note": "核对单只分享参与席筹码与可见发言顺序，逐手核对且不推断未见信息。",
+  "mutations": [
+    {
+      "id": "private-message",
+      "file": "web/table/review-check.js",
+      "find": "m.channel !== \"TABLE_PUBLIC\"",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "hidden-message",
+      "file": "web/table/review-check.js",
+      "find": "m.hidden !== false",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "player-speech",
+      "file": "web/table/review-check.js",
+      "find": "m.speaker_type !== \"SEAT_AI\"",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "wrong-hand",
+      "file": "web/table/review-check.js",
+      "find": "m?.hand_index !== index",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "use-arrival-order",
+      "file": "web/table/review-check.js",
+      "find": "[...seq].sort((a,b) => a[0]-b[0])",
+      "replace": "[...seq]",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "duplicates-mask-conflict",
+      "file": "web/table/review-check.js",
+      "find": "seq.get(m.sequence) !== seat",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "unknown-looks-empty",
+      "file": "web/table/review-check.js",
+      "find": "known && seq.size <= 64",
+      "replace": "true",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "unsafe-roster",
+      "file": "web/table/review-check.js",
+      "find": "s.net !== s.end - s.start",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "private-identifiers",
+      "file": "web/table/review-check.js",
+      "find": "seats.push({seat: s.seat,",
+      "replace": "seats.push({id:s.seat_id,seat: s.seat,",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "drop-conservation",
+      "file": "web/table/review-check.js",
+      "find": "positive(startTotal) && startTotal === endTotal",
+      "replace": "positive(startTotal)",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "overlong-text",
+      "file": "web/table/review-check.js",
+      "find": "raw.length > sizeLimit",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "missing-entries",
+      "file": "web/table/review-check.js",
+      "find": "order?.some(n => !seats.some(s => s.seat === n))",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "accept-duplicates",
+      "file": "web/table/review-check.js",
+      "find": "index <= (hands.at(-1)?.index ?? 0)",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "ignore-game",
+      "file": "web/table/review-check.js",
+      "find": "local.game !== other.game",
+      "replace": "false",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "wrong-balance",
+      "file": "web/table/review-check.js",
+      "find": "chips(a.seats) === chips(b.seats)",
+      "replace": "true",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "order-is-set",
+      "file": "web/table/review-check.js",
+      "find": "speech(a.order) === speech(b.order)",
+      "replace": "speech(a.order?.slice().sort() ?? null) === speech(b.order?.slice().sort() ?? null)",
+      "test": "test/review-check.test.cjs"
+    },
+    {
+      "id": "empty-is-full",
+      "file": "web/table/review-check.js",
+      "find": "new Set(a.order).size === a.seats.length",
+      "replace": "true",
+      "test": "test/review-check.test.cjs"
+    }
+  ]
+}

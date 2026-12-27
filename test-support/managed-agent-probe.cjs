@@ -21,7 +21,8 @@ async function run() {
     TOKENGAME_AGENT_CODEX: "1", TOKENGAME_CODEX_EXECUTABLE: executable, TOKENGAME_CODEX_CWD: workspace,
     TOKENGAME_CODEX_MANAGED_PACKAGE: packageDirectory });
   const sources = [__filename, fixture, ...["run-agent.cjs", "agent/device-state.cjs", "host/managed-host-package.cjs", "host/managed-codex-client.cjs",
-    "host/windows-managed-host.cs", "host/windows-managed-transport.cjs", "host/codex-game-driver.cjs", "host/codex-app-server-client.cjs"].map(f => path.join(__dirname, "../src", f))];
+    "host/windows-managed-host.cs", "host/windows-managed-transport.cjs", "host/codex-game-driver.cjs", "host/codex-app-server-client.cjs",
+    "host/game-ai-contract.cjs"].map(f => path.join(__dirname, "../src", f))];
   const report = { observed_at: new Date().toISOString(), directory, node: process.version,
     sources: Object.fromEntries(sources.map(f => [f, hash(f)])), cases: [], verified: false,
     codex_processes: 0, sandbox_starts: 0, model_calls: 0, cost_usd: 0 };

@@ -1,0 +1,209 @@
+{
+  "name": "companion-rejoin",
+  "notes": "重连后的提问、用量、启动延迟与上下文大小。只在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "retry-isolated",
+      "file": "web/table/table.js",
+      "needle": "previous.questionHand === questionHand &&",
+      "replacement": "true &&",
+      "test": "test/companion-rejoin.test.cjs"
+    },
+    {
+      "id": "question-hand",
+      "file": "web/table/table.js",
+      "needle": "...(questionHand && { question_hand_id: questionHand })",
+      "replacement": "...(false && { question_hand_id: questionHand })",
+      "test": "test/companion-rejoin.test.cjs"
+    },
+    {
+      "id": "exact-match",
+      "file": "web/table/table.js",
+      "needle": "some(q => q.text === text)",
+      "replacement": "some(q => text.includes(q.text))",
+      "test": "test/companion-rejoin.test.cjs"
+    },
+    {
+      "id": "hand-changed",
+      "file": "web/table/table.js",
+      "needle": "questionHand && error.code === \"hand_mismatch\"",
+      "replacement": "false && error.code === \"hand_mismatch\"",
+      "test": "test/companion-rejoin.test.cjs"
+    },
+    {
+      "id": "no-stale-usage",
+      "file": "web/table/table.js",
+      "needle": "bindingId === connection.binding_id;",
+      "replacement": "true;",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "no-missing-id",
+      "file": "web/table/table.js",
+      "needle": "!!bindingId.trim() && bindingId === connection.binding_id",
+      "replacement": "true",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "stale-recovery",
+      "file": "web/table/table.js",
+      "needle": "syncEpoch === modelSyncEpoch && modelViewCurrent() && modelBindingMatches(bindingId);",
+      "replacement": "modelViewCurrent() && modelBindingMatches(bindingId);",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "stale-auto",
+      "file": "web/table/table.js",
+      "needle": "() => syncEpoch === modelSyncEpoch && modelViewCurrent() && modelSeatAvailable(state.view)",
+      "replacement": "() => modelViewCurrent() && modelSeatAvailable(state.view)",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "off-only",
+      "file": "web/table/table.js",
+      "needle": "me.ai.mode !== \"ON\" && !modelViewCurrent()",
+      "replacement": "false",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "wire-hand",
+      "file": "src/authority/command-surface.cjs",
+      "needle": "...(p.question_hand_id === undefined ? {} : { questionHandId: p.question_hand_id })",
+      "replacement": "...{}",
+      "test": "test/action-idempotency.test.cjs"
+    },
+    {
+      "id": "no-cross-hand",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "this.hand.id !== input.questionHandId",
+      "replacement": "false",
+      "test": "test/action-idempotency.test.cjs"
+    },
+    {
+      "id": "same-hand-only",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "...(input.questionHandId === undefined ? {} : { question_hand_id: input.questionHandId })",
+      "replacement": "...{}",
+      "test": "test/action-idempotency.test.cjs"
+    },
+    {
+      "id": "expired-claim",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "this.#releaseExpiredClaims([item], at);",
+      "replacement": "void at;",
+      "test": "test/intent-claim-fencing.test.cjs"
+    },
+    {
+      "id": "at-expiry",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "at < item.claim_deadline_at",
+      "replacement": "at <= item.claim_deadline_at",
+      "test": "test/intent-claim-fencing.test.cjs"
+    },
+    {
+      "id": "subtract-transit",
+      "file": "src/agent/seat-runner.cjs",
+      "needle": "Math.floor(windowMs - elapsed)",
+      "replacement": "windowMs",
+      "test": "test/seat-runner.test.cjs"
+    },
+    {
+      "id": "one-ms",
+      "file": "src/agent/seat-runner.cjs",
+      "needle": "expired: responseTimeoutMs < 1",
+      "replacement": "expired: responseTimeoutMs < 0",
+      "test": "test/seat-runner.test.cjs"
+    },
+    {
+      "id": "no-premature-debit",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "if (!expired) seen.add(id);",
+      "replacement": "seen.add(id);",
+      "test": "test/companion-questions.test.cjs"
+    },
+    {
+      "id": "reason-expired",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "if (expired) return skip(\"skipped_expired\");",
+      "replacement": "if (expired) return skip(\"skipped_mode\");",
+      "test": "test/companion-questions.test.cjs"
+    },
+    {
+      "id": "expiry-hint",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "receipt?.skipped_expired && !receipt.calls",
+      "replacement": "false",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "expiry-validated",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "if (timing) counts.push(\"skipped_expired\");",
+      "replacement": "if (false) counts.push(\"skipped_expired\");",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "keep-old-question",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "original.payload.seat_id === seatId) recent[0] = original;",
+      "replacement": "original.payload.seat_id === seatId) void original;",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "context-bound",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "return fitModelTimeline(context, MODEL_CONTEXT_BYTES);",
+      "replacement": "return context;",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "keep-question",
+      "file": "src/shared/model-timeline.cjs",
+      "needle": "if (questionId && row?.event_id === questionId)",
+      "replacement": "if (false)",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "json-bytes",
+      "file": "src/shared/model-timeline.cjs",
+      "needle": "Buffer.byteLength(JSON.stringify(value), \"utf8\")",
+      "replacement": "JSON.stringify(value).length",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "comma-cost",
+      "file": "src/shared/model-timeline.cjs",
+      "needle": "(remaining ? 1 : 0)",
+      "replacement": "0",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "early-online",
+      "file": "web/table/agent-connection.mjs",
+      "needle": "this.#statusRead.restored = true;",
+      "replacement": "this.#statusRead.restored = false;",
+      "test": "test/agent-connection.test.cjs"
+    },
+    {
+      "id": "local-profile",
+      "file": "src/host/game-ai-contract.cjs",
+      "needle": "DRIVER_LIMITS.contextBytes - overhead",
+      "replacement": "DRIVER_LIMITS.contextBytes",
+      "test": "test/companion-rejoin.test.cjs"
+    },
+    {
+      "id": "final-ceiling",
+      "file": "src/host/game-ai-contract.cjs",
+      "needle": "return snapshot({ ...data, model_context: trimmed });",
+      "replacement": "return JSON.stringify({ ...data, model_context: trimmed });",
+      "test": "test/companion-rejoin.test.cjs"
+    },
+    {
+      "id": "strict-total",
+      "file": "src/host/game-ai-contract.cjs",
+      "needle": "context.timeline_total < context.timeline.length",
+      "replacement": "false",
+      "test": "test/companion-rejoin.test.cjs"
+    }
+  ]
+}

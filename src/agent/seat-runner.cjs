@@ -1,7 +1,11 @@
 "use strict";
 
 const { createTableModelClient } = require("./table-model-client.cjs");
-const { copyResolvedAiProfile } = require("../shared/ai-profile.cjs");
+const { connectionOrigin } = require("../shared/model-connection-file.cjs");
+const { createSeatBudget } = require("./seat-budget.cjs");
+const { driverFailure } = require("./driver-failure.cjs");
+const { copyResolvedAiProfile, defaultProfileContent } = require("../shared/ai-profile.cjs");
+const { LOCAL_TEST_WINDOW_MS } = require("../shared/test-table-timing.cjs");
 
 const DEFAULT_POLL_MS = 250;
 const DEFAULT_TURN_MS = 25_000;
@@ -42,24 +46,33 @@ function createSeatRunner({
   connection,
   driver,
   fetchImpl,
-  aiProfile = {},
+  aiProfile = { identity: { persona: defaultProfileContent().global.persona } },
   profileSnapshot,
   configurationRevision,
+  usagePolicy,
+  usageSessions,
+  usageScope,
   pollMs = DEFAULT_POLL_MS,
   turnTimeoutMs = DEFAULT_TURN_MS,
+  testWindowMs,
+  now = () => performance.now(),
   isAuthorized = () => true,
   isAvailable = () => true,
   onFatal = () => {},
   setTimeoutImpl = setTimeout,
   clearTimeoutImpl = clearTimeout,
 } = {}) {
-  if (!driver || typeof driver.evaluate !== "function" || typeof isAuthorized !== "function"
+  if (!driver || typeof driver.evaluate !== "function" || typeof now !== "function" || typeof isAuthorized !== "function"
     || typeof isAvailable !== "function" || typeof onFatal !== "function") throw runnerError("agent_driver_invalid");
   if (!Number.isSafeInteger(pollMs) || pollMs < 10 || pollMs > 5_000
     || !Number.isSafeInteger(turnTimeoutMs) || turnTimeoutMs < 1 || turnTimeoutMs > 25_000) {
     throw runnerError("agent_driver_invalid");
   }
+  if (testWindowMs !== undefined && (testWindowMs !== LOCAL_TEST_WINDOW_MS
+    || !/^http:\/\/127\.0\.0\.1:\d+$/.test(connection?.origin))) throw runnerError("agent_driver_invalid");
   const table = createTableModelClient({ connection, fetchImpl });
+  const budget = createSeatBudget({ policy: usagePolicy, sessions: usageSessions, origin: connectionOrigin(connection.origin),
+    usageScope, requireBinding: usagePolicy !== undefined || usageSessions !== undefined });
   let profile = null;
   if (profileSnapshot !== undefined || configurationRevision !== undefined) {
     try {
@@ -67,7 +80,7 @@ function createSeatRunner({
       if (!Number.isSafeInteger(configurationRevision) || configurationRevision < 1) throw new Error("revision");
     } catch { throw runnerError("agent_profile_binding_mismatch"); }
   }
-  const responseTimeoutMs = profile ? Math.min(turnTimeoutMs, profile.behavior.max_wait_ms) : turnTimeoutMs;
+  const maxResponseMs = testWindowMs ?? (profile ? Math.min(turnTimeoutMs, profile.behavior.max_wait_ms) : turnTimeoutMs);
   let stopped = false;
   let fatalCode = null;
   let running = null;
@@ -121,6 +134,7 @@ function createSeatRunner({
     catch { fatal("agent_driver_failed"); return outcome; }
     controller = new AbortController();
     let turnId = null;
+    let evaluation = null;
     let resolveAttempted = false;
     let startPending = false;
 
@@ -133,17 +147,28 @@ function createSeatRunner({
       if (!accepted(reply)) return;
       cleanupOk = true;
       outcome.resolved += 1;
+      const resolved = reply.body.result.resolved;
+      if (!cleanup && evaluation && resolved.seat_id === evaluation.seat &&
+        (resolved.outcome === "discarded" ? resolved.hand_index === undefined || resolved.hand_index === evaluation.hand
+          : resolved.source_event_id === evaluation.source && resolved.hand_index === evaluation.hand)) {
+        budget.confirm(resolved.outcome);
+      }
       authorized(); // Expiry after an acknowledged effect stops the next tick; it cannot undo the effect.
     }
 
     try {
       stage = "claim";
-      const claim = await table.call("ai.take_intents", {}, { signal: controller.signal });
+      const claim = await table.call("ai.take_intents", budget.claimFilter(), { signal: controller.signal });
       if (!authorized() || !accepted(claim)) return outcome;
+      if (claim.body.result.skipped !== undefined) {
+        budget.recordSkip(claim.body.result.skipped);
+        return outcome;
+      }
       const intents = claim.body.result.intents;
       outcome.claimed = intents.length;
       if (intents.length === 0 || !authorized()) return outcome;
       stage = "start";
+      const startRequestedAt = now();
       startPending = true;
       cleanupOk = false;
       const started = await table.call("ai.start", { intent_id: intents[0].intent_id }, { signal: controller.signal });
@@ -168,19 +193,69 @@ function createSeatRunner({
         return outcome;
       }
       const modelContext = started.body.result.model_context;
+      if (started.body.result.started.context_mismatch) {
+        fatal("agent_table_command_failed");
+        await resolveOnce({ decision: "silent" }, true);
+        return outcome;
+      }
+      const source = modelContext.source_event;
+      if (testWindowMs !== undefined && (source?.test_response_window_ms !== testWindowMs
+        || !Number.isSafeInteger(source.response_deadline_at))) {
+        fatal("agent_profile_binding_mismatch");
+        await resolveOnce({ decision: "silent" }, true);
+        return outcome;
+      }
       if (profile) {
-        const configuration = modelContext.source_event?.ai_configuration;
-        if (!record(configuration) || configuration.revision !== configurationRevision
+        const configuration = source?.ai_configuration;
+        if ((modelContext.room?.room?.game_id ?? "holdem") !== profile.game_id
+          || !record(configuration) || configuration.revision !== configurationRevision
           || configuration.name !== profile.identity.name || configuration.avatar !== profile.identity.avatar
           || configuration.response_timeout_ms !== profile.behavior.max_wait_ms
           || !Number.isSafeInteger(configuration.max_public_per_hand) || configuration.max_public_per_hand < 1
           || configuration.max_public_per_hand > profile.behavior.max_public_speeches_per_hand
-          || !Number.isSafeInteger(modelContext.source_event.response_deadline_at)) {
+          || !Number.isSafeInteger(source.response_deadline_at)) {
           fatal("agent_profile_binding_mismatch");
           await resolveOnce({ decision: "silent" }, true);
           return outcome;
         }
       }
+      // The authority starts its timer during ai.start. Count the full round
+      // trip conservatively, without comparing clocks on different machines.
+      const deadline = source?.response_deadline_at;
+      const windowMs = testWindowMs ?? source?.ai_configuration?.response_timeout_ms
+        ?? (source?.test_response_window_ms === LOCAL_TEST_WINDOW_MS ? LOCAL_TEST_WINDOW_MS : undefined);
+      let eligible = true;
+      try {
+        if (driver.canEvaluate !== undefined) eligible = driver.canEvaluate(modelContext);
+        if (typeof eligible !== "boolean") throw runnerError("agent_driver_invalid");
+      } catch (error) {
+        fatal(driverFailure(error).code);
+        await resolveOnce({ decision: "silent" }, true);
+        return outcome;
+      }
+      if (!authorized()) {
+        await resolveOnce({ decision: "silent" }, true);
+        return outcome;
+      }
+      let responseTimeoutMs = maxResponseMs;
+      if (deadline !== undefined) {
+        const elapsed = now() - startRequestedAt;
+        if (!Number.isSafeInteger(deadline) || !Number.isSafeInteger(windowMs)
+          || windowMs < 1 || !Number.isFinite(elapsed) || elapsed < 0) {
+          fatal("agent_table_command_failed");
+          await resolveOnce({ decision: "silent" }, true);
+          return outcome;
+        }
+        responseTimeoutMs = Math.min(maxResponseMs, Math.floor(windowMs - elapsed));
+      }
+      // Both drivers require at least one whole millisecond.
+      if (!budget.reserve(modelContext, eligible, { expired: responseTimeoutMs < 1 })) {
+        // Finish the current lease exactly once. Policy skips do not debit a
+        // driver call or count as a model choosing to remain silent.
+        await resolveOnce({ decision: "silent" });
+        return outcome;
+      }
+      evaluation = { seat: modelContext.seat_id, hand: source?.hand_index, source: source?.source_event_id };
       let decision = { decision: "silent" };
       stage = "evaluate";
       try {
@@ -189,7 +264,7 @@ function createSeatRunner({
           timeoutMs: responseTimeoutMs, signal: controller.signal });
         if (authorized()) decision = normalize(output);
       } catch (error) {
-        if (authorized()) fatal(error?.agentRunnerError ? "agent_ai_test_failed" : "agent_driver_failed");
+        if (authorized()) fatal(error?.agentRunnerError ? "driver_response_invalid" : driverFailure(error).code);
       }
       // The final publication fence also covers a result delivered after stop.
       const canPublish = authorized();
@@ -255,7 +330,7 @@ function createSeatRunner({
       busy: inFlight !== null, stage, code: fatalCode, cleanup_ok: cleanupOk });
   }
 
-  return Object.freeze({ start, tick, stop, status });
+  return Object.freeze({ start, tick, stop, status, usage: budget.snapshot, handUsage: budget.handUsage });
 }
 
 module.exports = { createSeatRunner };

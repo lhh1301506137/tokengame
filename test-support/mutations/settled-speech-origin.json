@@ -1,0 +1,48 @@
+{
+  "name": "settled-speech-origin",
+  "note": "结算后才开始评估的公开发言，展示和后续模型输入各自独立",
+  "mutations": [
+    {
+      "id": "settled-origin-omitted",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "...(settledOrigin && { based_on_settlement: true }),",
+      "replace": "",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "settled-origin-published",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "settledOrigin && { based_on_settlement: true }",
+      "replace": "input.handBasis?.status === \"complete\" && { based_on_settlement: true }",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "settled-origin-truthy",
+      "file": "src/host/table-view-model.cjs",
+      "find": "p.based_on_settlement === true",
+      "replace": "p.based_on_settlement",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "settled-origin-progress",
+      "file": "src/host/table-view-model.cjs",
+      "find": "message.hand_index > 0 && steps.start === steps.published",
+      "replace": "message.hand_index > 0",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "settled-origin-hidden",
+      "file": "src/host/table-view-model.cjs",
+      "find": "if (!message.hidden && Number.isSafeInteger(message.sequence)",
+      "replace": "if (Number.isSafeInteger(message.sequence)",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "settled-origin-model",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "delete event.payload.based_on_settlement;",
+      "replace": "",
+      "test": "test/late-speech-projection.test.cjs"
+    }
+  ]
+}

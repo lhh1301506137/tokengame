@@ -7,16 +7,18 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { TextDecoder } = require("node:util");
 const { createHash } = require("node:crypto");
+const { UUID } = require("../shared/agent-protocol.cjs");
+const { createDesktopSessionRelay, TOOL_SERVER } = require("./codex-desktop-session.cjs");
 
+const { AI_TURN_OUTPUT_SCHEMA, DRIVER_LIMITS, parseDecision, sessionTestMessage } = require("./game-ai-contract.cjs");
 const LIMITS = Object.freeze({
   requestTimeoutMs: 25_000,
   turnTimeoutMs: 25_000,
+  sessionTestTimeoutMs: DRIVER_LIMITS.codexSessionTestMs,
   cleanupTimeoutMs: 2_000,
   maxLineBytes: 1024 * 1024,
   maxOutputBytes: 4 * 1024 * 1024,
 });
-const speechSegments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const MAX_SPEECH_CODE_UNITS = 4096;
 const PASSIVE_ITEM_TYPES = new Set(["userMessage", "agentMessage", "reasoning", "plan", "contextCompaction"]);
 // Thread-local config overrides, grounded in the 0.153.4 config schema/source.
 // Do not use features.tool_search: that compatibility flag is a no-op.
@@ -37,33 +39,6 @@ const GAME_TOOL_RESTRICTIONS = Object.freeze({
 const SOURCE_POLICY_APP_SERVER_ARGS = Object.freeze([
   "app-server", "--stdio", "-c", "features.plugins=false", "-c", "features.remote_plugin=false",
 ]);
-
-const AI_TURN_OUTPUT_SCHEMA = Object.freeze({
-  // Structured Outputs requires an object at the root. Keep the union inside
-  // a transport envelope; the authority still receives the original decision.
-  type: "object",
-  additionalProperties: false,
-  required: Object.freeze(["decision"]),
-  properties: Object.freeze({ decision: Object.freeze({ anyOf: Object.freeze([
-    Object.freeze({
-      type: "object",
-      additionalProperties: false,
-      required: Object.freeze(["kind"]),
-      properties: Object.freeze({ kind: Object.freeze({ type: "string", enum: Object.freeze(["silent"]) }) }),
-    }),
-    Object.freeze({
-      type: "object",
-      additionalProperties: false,
-      required: Object.freeze(["kind", "text"]),
-      properties: Object.freeze({
-        kind: Object.freeze({ type: "string", enum: Object.freeze(["public_speech"]) }),
-        // JSON Schema counts code points, not player-visible graphemes. This
-        // is only the transport ceiling; structuredOutput enforces 140 below.
-        text: Object.freeze({ type: "string", minLength: 1, maxLength: MAX_SPEECH_CODE_UNITS }),
-      }),
-    }),
-  ]) }) }),
-});
 
 class AppServerFailure extends Error {
   constructor(code) {
@@ -235,16 +210,26 @@ function localSourceOverrides(configSnapshot, skillSnapshot) {
 
 function configured(options, dependencies) {
   if (!record(options) || !record(dependencies)
-    || Object.keys(options).some((key) => !["codexExecutable", "cwd", "configCwd", "sourcePolicy", ...Object.keys(LIMITS)].includes(key))
+    || Object.keys(options).some((key) => !["codexExecutable", "cwd", "configCwd", "sourcePolicy", "sourceThreadId", "adoptedThreadId", "desktopRelay", ...Object.keys(LIMITS)].includes(key))
     || Object.keys(dependencies).some((key) => key !== "spawn")
     || !absolute(options.codexExecutable) || !absolute(options.cwd)
+    || [options.sourceThreadId, options.adoptedThreadId].some(id => id !== undefined && (typeof id !== "string" || !UUID.test(id)))
+    || (options.sourceThreadId && options.adoptedThreadId)
     || !(options.sourcePolicy === undefined || options.sourcePolicy === "disable_local_candidate")
+    || (options.adoptedThreadId && options.sourcePolicy !== "disable_local_candidate")
+    || (options.desktopRelay !== undefined && (!record(options.desktopRelay) || !options.adoptedThreadId
+      || typeof options.desktopRelay.callerId !== "string" || !UUID.test(options.desktopRelay.callerId)
+      || options.desktopRelay.callerId.toLowerCase() === options.adoptedThreadId.toLowerCase()
+      || !record(options.desktopRelay.server)))
     || !(options.configCwd === undefined || absolute(options.configCwd))) fail("app_server_invalid_configuration");
   const out = {
     codexExecutable: options.codexExecutable,
     cwd: options.cwd,
     configCwd: options.configCwd ?? options.cwd,
     sourcePolicy: options.sourcePolicy,
+    sourceThreadId: options.sourceThreadId?.toLowerCase(),
+    adoptedThreadId: options.adoptedThreadId?.toLowerCase(),
+    desktopRelay: options.desktopRelay,
   };
   for (const [key, upper] of Object.entries(LIMITS)) {
     const value = options[key] ?? upper;
@@ -278,20 +263,9 @@ function validInitializeResponse(result) {
 }
 
 function structuredOutput(text) {
-  if (!shortText(text, 16 * 1024)) fail("app_server_output_invalid");
-  let value;
-  try { value = JSON.parse(text); } catch { fail("app_server_output_invalid"); }
-  if (!record(value)) fail("app_server_output_invalid");
-  const keys = Object.keys(value).sort();
-  if (value.kind === "silent" && keys.length === 1 && keys[0] === "kind") {
-    return Object.freeze({ kind: "silent" });
-  }
-  if (value.kind === "public_speech" && keys.length === 2 && keys[0] === "kind" && keys[1] === "text"
-    && shortText(value.text, MAX_SPEECH_CODE_UNITS) && value.text.trim().length > 0
-    && [...speechSegments.segment(value.text)].length <= 140) {
-    return Object.freeze({ kind: "public_speech", text: value.text });
-  }
-  fail("app_server_output_invalid");
+  const decision = parseDecision(text);
+  if (!decision) fail("app_server_output_invalid");
+  return decision;
 }
 
 function createCodexAppServerClient(options, dependencies = {}) {
@@ -304,12 +278,25 @@ function createCodexAppServerClient(options, dependencies = {}) {
   let startPromise = null;
   let inspectionPromise = null;
   let skillSourceEpoch = 0;
+  let lastSkillSignal = null, lastSkillListAt = null, sourceChange = null;
+  // An idle desktop thread may still have an active writer. Keep the first
+  // observed status separate from the direct resume result and relay route.
+  const adoption = config.adoptedThreadId ? {
+    first_status: null, direct_resume: "not_attempted", relay: config.desktopRelay ? "available" : "unavailable",
+  } : null;
   let sourcePolicyBusy = false;
   const preparedSourceTasks = new Map();
+  const boundGameModels = new Map();
+  let lastSessionModel;
+  let sourceSessionTitle = null;
   let closePromise = null;
   let nextId = 1;
   let stdoutBuffer = Buffer.alloc(0);
   let outputBytes = 0;
+  // Count wire bytes once per complete frame, including CRLF. Partial or
+  // rejected frames remain in the total even if they cannot be classified.
+  const buckets = { config_read: 0, skills_list: 0, thread_resume: 0, turn_start: 0,
+    other_responses: 0, notifications: 0, stderr: 0 };
   let processEndedResolve;
   const processEnded = new Promise((resolve) => { processEndedResolve = resolve; });
   const pending = new Map();
@@ -325,6 +312,24 @@ function createCodexAppServerClient(options, dependencies = {}) {
   const activeTurnThreads = new Map();
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
+  // Local diagnostics only. Never copy RPC arguments, paths, names, content,
+  // fingerprints or the host's free-form error into a report.
+  function localDiagnostics() {
+    return Object.freeze({
+      output_bytes: outputBytes, output_limit_bytes: config.maxOutputBytes,
+      bytes: Object.freeze({ ...buckets, unclassified: outputBytes - Object.values(buckets).reduce((a, b) => a + b, 0) }),
+      skill_notifications: skillSourceEpoch, last_skill_signal: lastSkillSignal,
+      last_skills_list_ms: lastSkillListAt, source_change: sourceChange,
+      ...(adoption && { adoption: Object.freeze({ ...adoption }) }),
+    });
+  }
+
+  function sourceChanged(phase, epoch, comparisonChanged = null) {
+    sourceChange = Object.freeze({ phase, skill_notifications: skillSourceEpoch - epoch,
+      comparison_changed: comparisonChanged, terminal_received: phase === "terminal" });
+    fail("app_server_sources_changed");
+  }
+
   function requireAvailable() {
     if (toolActivityDetected) fail("app_server_tool_activity_detected");
     if (closed || closing) fail("app_server_unavailable");
@@ -339,7 +344,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
 
   function rememberSourcePolicy(threadId, source) {
     if (!source) return;
-    if (source.epoch !== skillSourceEpoch) fail("app_server_sources_changed");
+    if (source.epoch !== skillSourceEpoch) sourceChanged("prepare", source.epoch);
     preparedSourceTasks.set(threadId, Object.freeze({ fingerprint: source.fingerprint, epoch: source.epoch }));
   }
 
@@ -447,7 +452,13 @@ function createCodexAppServerClient(options, dependencies = {}) {
   }
 
   function notification(message) {
-    if (message.method === "skills/changed") skillSourceEpoch++;
+    if (message.method === "skills/changed") {
+      skillSourceEpoch++;
+      const cwd = message.params?.cwd;
+      lastSkillSignal = Object.freeze({ at_ms: Date.now(),
+        cwd_exact: typeof cwd === "string" && cwd.length ? cwd === config.cwd : null,
+        skills_list_pending: [...pending.values()].some(entry => entry.method === "skills/list") });
+    }
     const params = message.params;
     if (record(params)) {
       if (["item/started", "item/completed"].includes(message.method)) {
@@ -462,7 +473,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
     // Unknown notifications are forward-compatible and intentionally ignored.
   }
 
-  function response(message) {
+  function response(message, bytes) {
     if (!(Number.isSafeInteger(message.id) && message.id > 0)) {
       fatal("app_server_protocol_invalid");
       return;
@@ -472,6 +483,13 @@ function createCodexAppServerClient(options, dependencies = {}) {
       fatal("app_server_unknown_response_id");
       return;
     }
+    if (entry.method === "skills/list") {
+      buckets.skills_list += bytes;
+      lastSkillListAt = Date.now();
+    } else if (entry.method === "config/read") buckets.config_read += bytes;
+    else if (entry.method === "thread/resume") buckets.thread_resume += bytes;
+    else if (entry.method === "turn/start") buckets.turn_start += bytes;
+    else buckets.other_responses += bytes;
     pending.delete(message.id);
     clearTimeout(entry.timer);
     entry.signal?.removeEventListener("abort", entry.onAbort);
@@ -480,11 +498,17 @@ function createCodexAppServerClient(options, dependencies = {}) {
     if (hasResult === hasError || (hasError && !record(message.error))) {
       entry.reject(new AppServerFailure("app_server_protocol_invalid"));
       fatal("app_server_protocol_invalid");
-    } else if (hasError) entry.reject(new AppServerFailure("app_server_request_rejected"));
-    else entry.resolve(message.result);
+    } else if (hasError) {
+      const writerBusy = entry.resumedThreadId && message.error.code === -32600
+        && message.error.message === `thread ${entry.resumedThreadId} already has an active writer`;
+      if (adoption && entry.resumedThreadId === config.adoptedThreadId) {
+        adoption.direct_resume = writerBusy ? "writer_busy" : "rejected";
+      }
+      entry.reject(new AppServerFailure(writerBusy ? "app_server_thread_writer_busy" : "app_server_request_rejected"));
+    } else entry.resolve(message.result);
   }
 
-  function consumeLine(line) {
+  function consumeLine(line, bytes) {
     if (line.length === 0 || line.length > config.maxLineBytes) return fatal("app_server_protocol_invalid");
     let text;
     try { text = decoder.decode(line); } catch { return fatal("app_server_protocol_invalid"); }
@@ -497,8 +521,11 @@ function createCodexAppServerClient(options, dependencies = {}) {
       // capability mismatch, not a prompt to surface or auto-approve.
       return fatal("app_server_unexpected_server_request");
     }
-    if (Object.prototype.hasOwnProperty.call(message, "id")) return response(message);
-    if (typeof message.method === "string") return notification(message);
+    if (Object.prototype.hasOwnProperty.call(message, "id")) return response(message, bytes);
+    if (typeof message.method === "string") {
+      buckets.notifications += bytes;
+      return notification(message);
+    }
     return fatal("app_server_protocol_invalid");
   }
 
@@ -510,7 +537,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
       let line = stdoutBuffer.subarray(0, newline);
       stdoutBuffer = stdoutBuffer.subarray(newline + 1);
       if (line.at(-1) === 0x0d) line = line.subarray(0, -1);
-      consumeLine(line);
+      consumeLine(line, newline + 1);
       if (closed) return;
     }
     if (stdoutBuffer.length > config.maxLineBytes) fatal("app_server_line_limit");
@@ -545,7 +572,8 @@ function createCodexAppServerClient(options, dependencies = {}) {
       };
       const onAbort = () => settle("app_server_cancelled");
       const timer = setTimeout(() => settle("app_server_request_timeout"), timeoutMs);
-      pending.set(id, { resolve, reject, timer, signal, onAbort });
+      const resumedThreadId = method === "thread/resume" ? params.threadId : null;
+      pending.set(id, { resolve, reject, timer, signal, onAbort, resumedThreadId, method });
       signal?.addEventListener("abort", onAbort, { once: true });
       try { send({ id, method, params }); } catch (error) {
         settle(error instanceof AppServerFailure ? error.code : "app_server_io_error");
@@ -580,7 +608,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
     });
   }
 
-  function terminalOutput(terminal) {
+  function terminalText(terminal) {
     if (!record(terminal) || !record(terminal.turn) || !shortText(terminal.turn.id, 256)) {
       fail("app_server_turn_failed");
     }
@@ -603,8 +631,12 @@ function createCodexAppServerClient(options, dependencies = {}) {
     const messages = [...items.values()];
     const final = messages.filter((item) => item.phase === "final_answer").at(-1)
       ?? messages.filter((item) => item.phase === null).at(-1);
+    return final?.text;
+  }
+
+  function structuredReply(text) {
     let envelope;
-    try { envelope = JSON.parse(final?.text); } catch { fail("app_server_output_invalid"); }
+    try { envelope = JSON.parse(text); } catch { fail("app_server_output_invalid"); }
     if (!record(envelope) || Object.keys(envelope).length !== 1 || !Object.hasOwn(envelope, "decision")) {
       fail("app_server_output_invalid");
     }
@@ -640,7 +672,11 @@ function createCodexAppServerClient(options, dependencies = {}) {
         fail("app_server_start_failed");
       }
       child.stdout.on("data", stdout);
-      child.stderr.on("data", (chunk) => { if (!closed) countOutput(chunk); });
+      child.stderr.on("data", (chunk) => {
+        if (closed) return;
+        buckets.stderr += Buffer.byteLength(chunk);
+        countOutput(chunk);
+      });
       for (const stream of [child.stdin, child.stdout, child.stderr]) {
         stream.on("error", () => fatal("app_server_io_error"));
       }
@@ -664,8 +700,56 @@ function createCodexAppServerClient(options, dependencies = {}) {
     return startPromise;
   }
 
-  async function startThread(input, ephemeral) {
-    if (!record(input) || Object.keys(input).some((key) => key !== "developerInstructions" && key !== "materialize")
+  // Only the locally issued binding can name a source. Keep its display title
+  // separate from all execution settings. Never use the preview or messages.
+  async function readSessionModel({ signal } = {}) {
+    lastSessionModel = undefined;
+    sourceSessionTitle = null;
+    const sessionId = config.sourceThreadId ?? config.adoptedThreadId;
+    if (!sessionId) fail("app_server_invalid_request");
+    await start();
+    let reply;
+    try {
+      reply = await request("thread/read", { threadId: sessionId, includeTurns: false }, { signal });
+    } catch (error) {
+      if (signal?.aborted || error.code !== "app_server_request_rejected") throw error;
+      fail("app_server_session_model_unavailable");
+    }
+    const thread = reply?.thread;
+    if (!record(thread) || thread.id !== sessionId || !Array.isArray(thread.turns) || thread.turns.length
+      || ![thread.model, thread.modelProvider, thread.reasoningEffort].every(value =>
+        typeof value === "string" && value !== "unknown" && /^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127}$/.test(value))) {
+      fail("app_server_session_model_unavailable");
+    }
+    if (config.adoptedThreadId) {
+      adoption.first_status ??= ["idle", "notLoaded", "active"].includes(thread.status?.type) ? thread.status.type : "unknown";
+      const normalize = value => process.platform === "win32" ? path.resolve(value).toLowerCase() : path.resolve(value);
+      if (!absolute(thread.cwd) || ![config.cwd, config.configCwd].some(cwd => normalize(cwd) === normalize(thread.cwd))
+        || !["idle", "notLoaded"].includes(thread.status?.type)) fail("app_server_session_model_unavailable");
+    }
+    sourceSessionTitle = sourceText(thread.name, 160) ? thread.name.trim() || null : null;
+    lastSessionModel = Object.freeze({ model: thread.model, model_provider: thread.modelProvider, reasoning_effort: thread.reasoningEffort });
+    return lastSessionModel;
+  }
+  function requireSelection(selection) {
+    const followsSession = config.sourceThreadId || config.adoptedThreadId;
+    if (followsSession ? (!selection || selection !== lastSessionModel) : selection !== undefined) {
+      fail("app_server_invalid_request");
+    }
+  }
+  function preparedRuntime(result, selection) {
+    const actual = runtimeThread(result);
+    if (selection) {
+      if (actual.thread_id === config.sourceThreadId || Object.keys(selection).some(key => actual[key] !== selection[key])) {
+        fail("app_server_session_model_mismatch");
+      }
+    }
+    return actual;
+  }
+  async function startThread(input, ephemeral, selection) {
+    requireSelection(selection);
+    if ((!ephemeral && config.adoptedThreadId)
+      || !record(input) || Object.keys(input).some((key) => key !== "developerInstructions" && key !== "materialize")
       || (Object.hasOwn(input, "materialize") && (ephemeral || input.materialize !== true))
       || (input.developerInstructions !== undefined && !shortText(input.developerInstructions, 16 * 1024))) {
       fail("app_server_invalid_request");
@@ -677,6 +761,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
       requireAvailable();
       const result = await request("thread/start", {
         cwd: config.cwd,
+        ...(selection && { model: selection.model, modelProvider: selection.model_provider, allowProviderModelFallback: false }),
         approvalPolicy: "never",
         sandbox: "read-only",
         ephemeral,
@@ -686,11 +771,12 @@ function createCodexAppServerClient(options, dependencies = {}) {
         environments: [],
         dynamicTools: [],
         selectedCapabilityRoots: [],
-        config: { ...GAME_TOOL_RESTRICTIONS, ...source?.overrides },
+        config: { ...GAME_TOOL_RESTRICTIONS, ...source?.overrides, ...(selection && { model_reasoning_effort: selection.reasoning_effort }) },
         developerInstructions: input.developerInstructions ?? null,
       });
       requireAvailable();
-      const runtime = runtimeThread(result);
+      const runtime = preparedRuntime(result, selection);
+      if (runtime.thread_id === config.adoptedThreadId) fail("app_server_thread_identity_mismatch");
       guardedThreads.add(runtime.thread_id);
       if (input.materialize === true) {
         // In 0.153.4 legacy naming awaits rollout persistence; paginated naming
@@ -701,17 +787,18 @@ function createCodexAppServerClient(options, dependencies = {}) {
         if (!record(named) || Object.keys(named).length !== 0) fail("app_server_thread_response_invalid");
       }
       rememberSourcePolicy(runtime.thread_id, source);
+      if (selection) boundGameModels.set(runtime.thread_id, selection);
       if (ephemeral) probeThreads.add(runtime.thread_id);
       return runtime;
     });
   }
 
-  async function startDedicatedThread(input = {}) { return startThread(input, false); }
+  async function startDedicatedThread(input = {}, selection) { return startThread(input, false, selection); }
 
   // A no-turn capability probe must not litter the user's task history. This
   // separate method makes the non-persistent semantic explicit and keeps the
   // product game-task path permanently persistent.
-  async function startEphemeralProbeThread(input = {}) { return startThread(input, true); }
+  async function startEphemeralProbeThread(input = {}, selection) { return startThread(input, true, selection); }
 
   async function releaseProbeThread(threadId) {
     return sourcePolicyOperation(async () => {
@@ -726,6 +813,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
         fail("app_server_thread_response_invalid");
       }
       probeThreads.delete(threadId);
+      boundGameModels.delete(threadId);
       preparedSourceTasks.delete(threadId);
       // ACK is subscription release, not proof of immediate thread unload.
       return Object.freeze({ subscription_released: true });
@@ -797,7 +885,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
     });
   }
 
-  async function readExtensionSources({ policy = false, signal, expiresAt = Infinity } = {}) {
+  async function readExtensionSources({ policy = false, readDefaultEffort = false, signal, expiresAt = Infinity } = {}) {
     await start();
     requireAvailable();
     const deadline = Math.min(expiresAt, performance.now() + config.requestTimeoutMs);
@@ -815,10 +903,22 @@ function createCodexAppServerClient(options, dependencies = {}) {
     };
     const params = { cwd: config.cwd, includeLayers: false };
     const configSnapshot = policy ? localSourceConfigSnapshot : extensionConfigSnapshot;
-    const before = configSnapshot(await read("config/read", params));
+    const readConfig = async () => {
+      const result = await read("config/read", params);
+      const snapshot = configSnapshot(result);
+      if (!readDefaultEffort) return snapshot;
+      const defaultEffort = result.config.model_reasoning_effort ?? null;
+      if (defaultEffort !== null && (typeof defaultEffort !== "string" || defaultEffort === "unknown"
+        || !/^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,63}$/.test(defaultEffort))) fail("app_server_default_effort_unconfirmed");
+      return { ...snapshot, defaultEffort };
+    };
+    const before = await readConfig();
     const skills = extensionSkillSnapshot(await read("skills/list", { cwds: [config.cwd], forceReload: true }), config.cwd);
-    const after = configSnapshot(await read("config/read", params));
-    if (before.comparison !== after.comparison || epoch !== skillSourceEpoch) fail("app_server_sources_changed");
+    const after = await readConfig();
+    if (before.defaultEffort !== after.defaultEffort) fail("app_server_default_effort_unconfirmed");
+    if (before.comparison !== after.comparison || epoch !== skillSourceEpoch) {
+      sourceChanged("snapshot", epoch, before.comparison !== after.comparison);
+    }
     const overrides = policy ? localSourceOverrides(after, skills) : null;
     // Only an in-memory digest survives task preparation, not config origins,
     // private paths or raw source records. Never expose it to the driver/UI.
@@ -836,7 +936,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
       configured_plugins: after.configuredPlugins,
       skills: skills.skills,
     });
-    return { report, fingerprint, overrides, epoch, deadline };
+    return { report, fingerprint, overrides, epoch, deadline, defaultEffort: after.defaultEffort };
   }
 
   function inspectExtensionSources(...args) {
@@ -851,7 +951,11 @@ function createCodexAppServerClient(options, dependencies = {}) {
     return inspectionPromise;
   }
 
-  async function resumeThread(threadId, input = {}) {
+  async function resumeThread(threadId, input = {}, selection) {
+    requireSelection(selection);
+    if (threadId === config.sourceThreadId || (config.adoptedThreadId && threadId !== config.adoptedThreadId)) {
+      fail("app_server_invalid_request");
+    }
     if (!shortText(threadId, 256) || !record(input)
       || Object.keys(input).some((key) => key !== "developerInstructions")
       || (input.developerInstructions !== undefined && !shortText(input.developerInstructions, 16 * 1024))) {
@@ -861,40 +965,93 @@ function createCodexAppServerClient(options, dependencies = {}) {
       // A new preparation attempt supersedes the old receipt, including when
       // the host rejects it or its outcome cannot be confirmed.
       if (config.sourcePolicy) preparedSourceTasks.delete(threadId);
+      if (selection) boundGameModels.delete(threadId);
       await start();
       requireAvailable();
-      const source = config.sourcePolicy ? await readExtensionSources({ policy: true }) : null;
+      const source = config.sourcePolicy ? await readExtensionSources({ policy: true, readDefaultEffort: !selection }) : null;
+      // Resuming an empty saved game can lose the host default that a new probe receives.
+      const effort = selection?.reasoning_effort ?? source?.defaultEffort;
       requireAvailable();
+      if (adoption && threadId === config.adoptedThreadId) adoption.direct_resume = "unconfirmed";
       const result = await request("thread/resume", {
         threadId,
+        ...(selection && { model: selection.model, modelProvider: selection.model_provider }),
         cwd: config.cwd,
         approvalPolicy: "never",
         sandbox: "read-only",
         developerInstructions: input.developerInstructions ?? null,
         excludeTurns: true,
-        config: { ...GAME_TOOL_RESTRICTIONS, ...source?.overrides },
+        config: { ...GAME_TOOL_RESTRICTIONS, ...source?.overrides, ...(effort && { model_reasoning_effort: effort }) },
       });
       requireAvailable();
-      const runtime = runtimeThread(result);
+      const runtime = preparedRuntime(result, selection);
       if (runtime.thread_id !== threadId) fail("app_server_thread_identity_mismatch");
+      if (adoption && threadId === config.adoptedThreadId) adoption.direct_resume = "confirmed";
+      if (!selection && effort && runtime.reasoning_effort !== effort) fail("app_server_default_effort_unconfirmed");
+      if (selection) boundGameModels.set(threadId, selection);
       guardedThreads.add(threadId);
       rememberSourcePolicy(threadId, source);
       return runtime;
     });
   }
 
-  async function runStructuredTurnInternal(input) {
+  let desktopRelay;
+  async function connectDesktopRelay(selection, signal) {
+    requireSelection(selection);
+    if (!config.desktopRelay || desktopRelay) fail("app_server_invalid_request");
+    return sourcePolicyOperation(async () => {
+      const { callerId, server } = config.desktopRelay;
+      adoption.relay = "attempted";
+      const worker = await request("thread/read", { threadId: callerId, includeTurns: false }, { signal });
+      if (worker?.thread?.id !== callerId || worker.thread.status?.type !== "notLoaded") fail("app_server_thread_writer_busy");
+      const sources = await readExtensionSources({ policy: true, signal });
+      const connection = await request("thread/resume", {
+        threadId: callerId, cwd: config.configCwd, excludeTurns: true,
+        approvalPolicy: "on-request", sandbox: "read-only",
+        config: { ...GAME_TOOL_RESTRICTIONS, ...sources.overrides, "features.hooks": false,
+          "features.codex_hooks": false, "features.plugin_hooks": false, "features.apps": false,
+          "features.connectors": false, mcp_servers: { ...sources.overrides.mcp_servers, [TOOL_SERVER]: server } },
+      }, { signal });
+      if (connection?.thread?.id !== callerId) fail("app_server_thread_identity_mismatch");
+      const relay = createDesktopSessionRelay({ callerId, targetId: config.adoptedThreadId, request, fail });
+      await relay.connect(signal);
+      desktopRelay = relay;
+      adoption.relay = "connected";
+      return Object.freeze({ thread_id: config.adoptedThreadId, ...selection });
+    });
+  }
+
+  async function runDesktopSessionTest({ message, signal }) {
+    const prompt = sessionTestMessage(message);
+    if (!desktopRelay || prompt === null || !(signal instanceof AbortSignal)) fail("app_server_invalid_request");
+    return sourcePolicyOperation(() => desktopRelay.test(prompt, signal));
+  }
+
+  async function runDesktopGameTurn({ modelContext, signal, preferences }) {
+    if (!desktopRelay || !(signal instanceof AbortSignal)) fail("app_server_invalid_request");
+    return sourcePolicyOperation(async () => {
+      const result = await desktopRelay.play(modelContext, signal, preferences);
+      return result === null ? null : Object.freeze({ turn_id: result.turn_id, output: structuredOutput(result.text) });
+    });
+  }
+
+  async function runTurnInternal(input, sessionTest = false) {
     if (!record(input) || Object.keys(input).some((key) => !["threadId", "prompt", "signal", "timeoutMs"].includes(key))
       || !shortText(input.threadId, 256) || !shortText(input.prompt, 64 * 1024)
       || (input.signal !== undefined && !(input.signal instanceof AbortSignal))) fail("app_server_invalid_request");
-    const timeoutMs = input.timeoutMs ?? config.turnTimeoutMs;
-    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > config.turnTimeoutMs) {
+    const turnLimit = sessionTest ? config.sessionTestTimeoutMs : config.turnTimeoutMs;
+    const timeoutMs = input.timeoutMs ?? turnLimit;
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > turnLimit) {
       fail("app_server_invalid_request");
     }
     if (input.signal?.aborted) fail("app_server_cancelled");
+    const boundModel = boundGameModels.get(input.threadId);
+    if ((config.sourceThreadId || config.adoptedThreadId) && !boundModel) fail("app_server_invalid_request");
+    if (input.threadId === config.sourceThreadId || (sessionTest
+      && (!guardedThreads.has(input.threadId) || probeThreads.has(input.threadId)))) fail("app_server_invalid_request");
     const expectedSources = config.sourcePolicy ? preparedSourceTasks.get(input.threadId) : null;
     if (config.sourcePolicy && !expectedSources) fail("app_server_source_policy_required");
-    if (expectedSources && expectedSources.epoch !== skillSourceEpoch) fail("app_server_sources_changed");
+    if (expectedSources && expectedSources.epoch !== skillSourceEpoch) sourceChanged("before_turn", expectedSources.epoch);
     await start();
     if (input.signal?.aborted) fail("app_server_cancelled");
     const controller = new AbortController();
@@ -915,17 +1072,22 @@ function createCodexAppServerClient(options, dependencies = {}) {
       if (expectedSources) {
         const source = await readExtensionSources({ policy: true, signal: controller.signal, expiresAt });
         requireAvailable();
-        if (source.fingerprint !== expectedSources.fingerprint || source.epoch !== expectedSources.epoch) fail("app_server_sources_changed");
+        // A notification can arrive after the snapshot resolves, before this
+        // continuation runs. Check the live generation before spending a turn.
+        if (source.fingerprint !== expectedSources.fingerprint || skillSourceEpoch !== expectedSources.epoch) {
+          sourceChanged("before_dispatch", expectedSources.epoch, source.fingerprint !== expectedSources.fingerprint);
+        }
         if (controller.signal.aborted || performance.now() >= expiresAt) fail("app_server_turn_timeout");
       }
       turnStartSent = true;
       const startResult = await request("turn/start", {
         threadId: input.threadId,
+        ...(boundModel && { model: boundModel.model, effort: boundModel.reasoning_effort }),
         environments: [],
         approvalPolicy: "never",
         sandboxPolicy: { type: "readOnly", networkAccess: false },
         input: [{ type: "text", text: input.prompt }],
-        outputSchema: AI_TURN_OUTPUT_SCHEMA,
+        ...(!sessionTest && { outputSchema: AI_TURN_OUTPUT_SCHEMA }),
       }, { timeoutMs: Math.max(1, Math.min(config.requestTimeoutMs, timeoutMs,
         expectedSources ? Math.ceil(expiresAt - performance.now()) : timeoutMs)), signal: controller.signal });
       // Fatal output may arrive in the same chunk after the start response.
@@ -943,8 +1105,13 @@ function createCodexAppServerClient(options, dependencies = {}) {
       if (controller.signal.aborted || Date.now() - beganAt >= timeoutMs
         || (expectedSources && performance.now() >= expiresAt)) fail("app_server_turn_timeout");
       if (terminal.threadId !== input.threadId || terminal.turn.id !== turnId) fail("app_server_turn_identity_mismatch");
-      if (expectedSources && expectedSources.epoch !== skillSourceEpoch) fail("app_server_sources_changed");
-      return Object.freeze({ turn_id: turnId, output: terminalOutput(terminal) });
+      if (expectedSources && expectedSources.epoch !== skillSourceEpoch) sourceChanged("terminal", expectedSources.epoch);
+      const text = terminalText(terminal);
+      if (sessionTest) {
+        if (!shortText(text, 4096) || !text.trim()) fail("app_server_output_invalid");
+        return Object.freeze({ turn_id: turnId, text });
+      }
+      return Object.freeze({ turn_id: turnId, output: structuredReply(text) });
     } catch (error) {
       const turnExpired = timedOut || error?.code === "app_server_turn_timeout"
         || (expectedSources && performance.now() >= expiresAt);
@@ -974,7 +1141,18 @@ function createCodexAppServerClient(options, dependencies = {}) {
     }
   }
 
-  function runStructuredTurn(input) { return sourcePolicyOperation(() => runStructuredTurnInternal(input)); }
+  function runStructuredTurn(input) { return sourcePolicyOperation(() => runTurnInternal(input)); }
+  function runSessionTestTurn(input) {
+    return sourcePolicyOperation(() => {
+      if (!record(input) || Object.keys(input).some(key => !["threadId", "signal", "timeoutMs", "message"].includes(key))) {
+        fail("app_server_invalid_request");
+      }
+      const { message, ...turn } = input;
+      const prompt = sessionTestMessage(message);
+      if (prompt === null) fail("app_server_invalid_request");
+      return runTurnInternal({ ...turn, prompt }, true);
+    });
+  }
 
   async function close() {
     if (closePromise !== null) return closePromise;
@@ -1017,6 +1195,7 @@ function createCodexAppServerClient(options, dependencies = {}) {
       probeThreads.clear();
       guardedThreads.clear();
       preparedSourceTasks.clear();
+      boundGameModels.clear();
       return Object.freeze({ cleanup_ok: cleanupOk });
     })();
     return closePromise;
@@ -1024,14 +1203,18 @@ function createCodexAppServerClient(options, dependencies = {}) {
 
   return Object.freeze({
     start,
+    localDiagnostics,
+    readSessionModel,
+    sourceSessionTitle: () => closing || closed ? null : sourceSessionTitle,
     listModels,
     listMcpServers,
     inspectExtensionSources,
     startDedicatedThread,
     startEphemeralProbeThread,
     releaseProbeThread,
-    resumeThread,
+    resumeThread, connectDesktopRelay, runDesktopSessionTest, runDesktopGameTurn,
     runStructuredTurn,
+    runSessionTestTurn,
     close,
   });
 }

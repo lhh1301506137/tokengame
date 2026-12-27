@@ -1,0 +1,210 @@
+{
+  "name": "question-reserve",
+  "note": "本席最后一次评估、决策提示、兼容和持续核对",
+  "test": "test/question-reserve.test.cjs",
+  "mutations": [
+    {
+      "id": "reserve-hand",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "counts.hand_calls + 1 === limits.per_hand || ",
+      "replace": "",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "reserve-session",
+      "file": "src/agent/seat-budget.cjs",
+      "find": " || counts.calls + 1 === limits.per_session",
+      "replace": "",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "reserve-early",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "(reserve && lastCall)",
+      "replace": "reserve",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "reserve-active",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "reserve ? \"standard\" : limits.mode",
+      "replace": "reserve ? \"active\" : limits.mode",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "reserve-eco",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "reserve ? \"standard\" : limits.mode",
+      "replace": "reserve ? \"eco\" : limits.mode",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "reserve-eligibility",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "eligible !== true || ",
+      "replace": "",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "reserve-expired",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "if (!expired) seen.add(id);",
+      "replace": "seen.add(id);",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "badge-deleted",
+      "file": "web/table/ai-usage.mjs",
+      "find": "!cause && same && hand > 0",
+      "replace": "false && same && hand > 0",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "badge-off",
+      "file": "web/table/ai-usage.mjs",
+      "find": "!cause && same && hand > 0",
+      "replace": "same && hand > 0",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "badge-stale",
+      "file": "web/table/ai-usage.mjs",
+      "find": "!cause && same && hand > 0",
+      "replace": "!cause && hand > 0",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "badge-outside",
+      "file": "web/table/ai-usage.mjs",
+      "find": "(!view || view.hand?.status === \"active\")",
+      "replace": "true",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "badge-whole",
+      "file": "web/table/ai-usage.mjs",
+      "find": "session === 1 ? \"session\" : \"hand\"",
+      "replace": "\"hand\"",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "preview-larger",
+      "file": "web/table/ai-usage.mjs",
+      "find": "const limit = Math.min(hand, session);",
+      "replace": "const limit = Math.max(hand, session);",
+      "test": "test/module-exchange.test.cjs"
+    },
+    {
+      "id": "preview-one",
+      "file": "web/table/ai-usage.mjs",
+      "find": "mode === \"reserve\" ? 1 : 0",
+      "replace": "mode === \"reserve\" ? 0 : 0",
+      "test": "test/module-exchange.test.cjs"
+    },
+    {
+      "id": "stale-plot",
+      "file": "web/table/ai-usage.mjs",
+      "find": "    bar.replaceChildren();",
+      "replace": "",
+      "test": "test/module-exchange.test.cjs"
+    },
+    {
+      "id": "save-lock",
+      "file": "web/table/ai-usage.mjs",
+      "find": "if (save.disabled) return;",
+      "replace": "",
+      "test": "test/module-exchange.test.cjs"
+    },
+    {
+      "id": "reset-lock",
+      "file": "web/table/ai-usage.mjs",
+      "find": "if (reset.disabled) return;",
+      "replace": "",
+      "test": "test/module-exchange.test.cjs"
+    },
+    {
+      "id": "no-edit-lock",
+      "file": "web/table/ai-usage.mjs",
+      "find": "field.disabled = !!view.busy || locked;",
+      "replace": "field.disabled = !!view.busy;",
+      "test": "test/module-exchange.test.cjs"
+    },
+    {
+      "id": "require-v1",
+      "file": "web/table/agent-connection.mjs",
+      "find": "response.headers?.get?.(\"X-TokenGold-Question-Reserve\") === \"v1\"",
+      "replace": "!!response.headers?.get?.(\"X-TokenGold-Question-Reserve\")",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "no-support",
+      "file": "web/table/agent-connection.mjs",
+      "find": "if (unsupportedPolicy(preference, this.#usageSupported, this.#capabilities?.reserve))",
+      "replace": "if (false)",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "wrong-receipt",
+      "file": "web/table/agent-connection.mjs",
+      "find": "if (usage?.policy.mode === \"reserve\" && !this.#capabilities.reserve)",
+      "replace": "if (false)",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "policy-poll",
+      "file": "web/table/agent-connection.mjs",
+      "find": "(seat === \"active\" ? this.#seatPolicy : null)",
+      "replace": "null",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "policy-lost",
+      "file": "web/table/agent-connection.mjs",
+      "find": "this.#seatPolicy = policy ?? null;",
+      "replace": "this.#seatPolicy = null;",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "question-cost",
+      "file": "web/table/table-experience.js",
+      "find": "if (allowance?.reserved) return note(\"公开提问",
+      "replace": "if (false) return note(\"公开提问",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "chat-cost",
+      "file": "web/table/table-experience.js",
+      "find": "if (allowance?.reserved) return note((limited",
+      "replace": "if (false) return note((limited",
+      "test": "test/question-reserve.test.cjs"
+    },
+    {
+      "id": "cost-reconfirm",
+      "file": "web/table/table-effects.js",
+      "find": "choose(prompts.some(item => item.value === selected) ? null : selected);",
+      "replace": "choose(selected);",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "after-message",
+      "file": "web/table/table-effects.js",
+      "find": "pending = null;\n        setDisabled(disabled, hand, undefined, reserved);",
+      "replace": "pending = null;\n        setDisabled(disabled, hand);",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "quick-status",
+      "file": "web/table/connection-guide.js",
+      "find": "ready && s.reserved",
+      "replace": "false",
+      "test": "test/first-help.test.cjs"
+    },
+    {
+      "id": "activation-block",
+      "file": "web/table/table.js",
+      "find": "if (!manualDownload && local?.budgetIssue?.()) {",
+      "replace": "if (false) {",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    }
+  ]
+}

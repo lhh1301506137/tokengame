@@ -34,8 +34,7 @@ function createDueWorkDriver(options = {}) {
 
   // 一次到期检查。顺序即因果：先把到期的行动结算掉（可能因此结束这一手），
   // 再释放保留窗到期的席位，最后才看下一手能不能开。反过来会用上一手的席位状态开新手。
-  function tick() {
-    ticks += 1;
+  function tickRoom(orchestrator) {
     const done = {
       settled: null,
       released: [],
@@ -89,6 +88,21 @@ function createDueWorkDriver(options = {}) {
     done.decision = start.decision;
 
     return done;
+  }
+
+  function tick() {
+    ticks += 1;
+    const directory = options.roomDirectory;
+    if (!directory) return tickRoom(orchestrator);
+    const results = [];
+    const errors = [];
+    for (const surface of directory.rooms.values()) {
+      try { results.push(tickRoom(surface.orchestrator)); }
+      catch (error) { errors.push(error); }
+    }
+    directory.retireEmpty();
+    if (errors.length) throw errors[0];
+    return results.length === 1 ? results[0] : { started: results.some(r => r.started), rooms: results };
   }
 
   return {

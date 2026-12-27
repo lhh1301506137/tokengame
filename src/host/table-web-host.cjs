@@ -1,5 +1,7 @@
 "use strict";
 
+const { DEFAULT_GAME_ID, gameCatalog } = require("../game/registry.cjs");
+
 // 浏览器牌桌的本机协调器。宿主中立：不引用 Codex / Claude / MCP。
 //
 // 存在的理由，一句话：核心刻意不能被浏览器直接访问，所以必须有人站在中间。
@@ -21,6 +23,7 @@
 //   3. 不放宽发布门禁。非回环地址直接拒绝，与 command-server 同一条理由。
 
 const fs = require("node:fs");
+const { createHash, randomBytes } = require("node:crypto");
 const http = require("node:http");
 const path = require("node:path");
 
@@ -45,6 +48,21 @@ const MAX_BODY_BYTES = 64 * 1024;
 // TOKENGAME_TABLE_ORIGIN 时打的是同一个地址，两处各写一遍的话改动一侧会表现为
 // 「模型说连不上牌桌，而牌桌明明开着」。
 const { DEFAULT_TABLE_ORIGIN, DEFAULT_TABLE_PORT, MODEL_CONNECTION_SCHEMA } = require("../shared/endpoints.cjs");
+const { DEFAULT_AGENT_PORT } = require("../shared/agent-protocol.cjs");
+
+// 主桌只连接同源协调器和选定的本机助手。练习页及其 Worker 不连接任何服务。
+const PAGE_POLICY = "default-src 'none'; img-src 'self' data:; "
+  + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const PRACTICE_POLICY = PAGE_POLICY + "; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'none'";
+// srcdoc 同时遵守主桌和离线回放策略。这里只许可固定播放器，不含每手数据。
+// 修改播放器后由 test/table-web-headers.test.cjs 对成品脚本和样式逐字节重算。
+const REPLAY_SCRIPT = "'sha256-LHba9pq39pkzE9wPIqezkQ7mRemGpvllAwFDtc28pBQ='";
+const REPLAY_STYLE = "'sha256-WXb6KgkoJKFKkkA1c5M96NeNfkkhM1v39OxK2oKLW7o='";
+function tablePolicy(ports) {
+  const agents = ports.map(port => `http://127.0.0.1:${port}`).join(" ");
+  return PAGE_POLICY + "; script-src 'self' " + REPLAY_SCRIPT + "; style-src 'self' " + REPLAY_STYLE
+    + "; worker-src 'none'; connect-src 'self' " + agents;
+}
 
 // 模型命令路由的令牌头。沿用权威那条 x-tokengame-* 的命名约定，但**不是**同一个令牌：
 // 权威令牌能发任何命令，这一个只能发模型面那五条。共用一个会让「给宿主配置模型接入」
@@ -62,6 +80,9 @@ const MODEL_COMMAND_TOKEN_HEADER = "x-tokengame-model-token";
 // 不行动」的席位。beacon 之类的告别信号在崩溃、断电、拔网线时根本发不出，所以它只能是
 // 加速手段，不能是判定依据——要求里那句「不能作为唯一断线依据」说的就是这件事。
 const CONNECTION_LEASE_MS = 8_000;
+// 只有独立 HTTP 核心会在 Web 进程消失后存活。用已有的视图轮询续约，
+// 无人看桌时，后台驱动和诊断读取都不应该让玩家永久在线。
+const WEB_RENEW_INTERVAL_MS = 3_000;
 
 // 入口键的长度下界。
 //
@@ -72,6 +93,32 @@ const CONNECTION_LEASE_MS = 8_000;
 //
 // 它跟会话令牌同一性质，因此同样不进 URL、不进日志、不进任何视图模型。
 const MIN_ENTRY_KEY_LENGTH = 16;
+const RECEIPT_WINDOW_MS = 120_000;
+
+// A receipt is a short-lived way to recover only the result of an already
+// accepted entry. It grants no new seat, is never valid for anonymous IDs,
+// and is invalid as soon as public scope has been confirmed or leave begins.
+function receiptProof(profileKey, digest) {
+  return require("node:crypto").createHmac("sha256", profileKey)
+    .update("tokengold:entry-receipt:v1:").update(digest).digest("hex");
+}
+
+function rememberReceipt(session, body) {
+  if (!usableEntryKey(body.entry_key) || !body.profile_key) return;
+  const digest = require("node:crypto").createHash("sha256").update(body.entry_key).digest("hex");
+  session.receipt_proof = receiptProof(body.profile_key, digest);
+}
+
+// 与短期回执分开。权威只需识别已完成的买入，不需要也不接收原始入口键。
+function walletEntry(body) {
+  if (body.profile_key === undefined) return {};
+  const entry = { profile_key: body.profile_key };
+  if (usableEntryKey(body.entry_key)) {
+    entry.entry_digest = require("node:crypto").createHash("sha256")
+      .update("tokengold:buy-in:v1:").update(body.entry_key).digest("hex");
+  }
+  return entry;
+}
 const MAX_MODEL_BINDING_REQUESTS = 128;
 const MAX_MODEL_BINDING_KEY_LENGTH = 256;
 
@@ -80,14 +127,35 @@ function usableEntryKey(value) {
   return typeof value === "string" && value.length >= MIN_ENTRY_KEY_LENGTH;
 }
 
+function leaseId(value) {
+  if (typeof value !== "string" || !value.trim()) throw new CoreError("missing_connectionId", 400);
+  if (value.length > 128) throw new CoreError("connectionId_too_long", 400, { max_length: 128 });
+  return value;
+}
+
 // 「这一席已经不在了」的错误码。三者对本层是同一件事：会话指向的席位没了，该清理。
 // 与 driveOnce 里那一组保持同一份定义——分成两份的话，加了新码只改一处会让另一处
 // 把「席位没了」当成故障抛出去。
 const SEAT_GONE_CODES = Object.freeze([
   "seat_credential_revoked",
   "seat_not_found",
+  "seat_released",
+  // 多房目录可能先于租约扫描撤掉最后一席所在的整张桌。
+  "room_not_found",
   "recovery_credential_rejected",
 ]);
+
+// 权威拒绝旧凭据不代表旧连接已经断开。只有明确失效的房间或原席可以免去确认。
+function connectionGone(error) {
+  return error?.code !== "recovery_credential_rejected" && SEAT_GONE_CODES.includes(error?.code);
+}
+
+function checkLeaseReply(ack, session, connectionId, minCount) {
+  if (!ack || ack.seat_id !== session.seat_id || ack.connection_id !== connectionId ||
+      !Number.isSafeInteger(ack.connection_count) || ack.connection_count < minCount) {
+    throw new CoreError("connection_unconfirmed", 503);
+  }
+}
 
 // 浏览器可以发的动作。这是白名单而不是黑名单：新增一条核心命令时，默认对浏览器不可见。
 //
@@ -113,7 +181,46 @@ const BROWSER_ACTIONS = Object.freeze([
   "ai.hide_local",
 ]);
 
+// 两次读之间可能有人换座、准备或行动。房间事件和牌局分别计数，必须同时匹配。
+function sameTableFrame(projection, frame, session) {
+  const seats = projection.room?.seats;
+  // 旧单房调用 openSession 时可以只传座位。仍须由私有快照证明房间、席位和本席身份。
+  return Number.isSafeInteger(projection.table_revision) && frame?.table_revision === projection.table_revision &&
+    typeof frame.room_id === "string" && frame.room_id === projection.room?.room?.room_id &&
+    (session.room_id === undefined || session.room_id === frame.room_id) &&
+    frame.hand_id === (projection.public_hand?.hand_id ?? null) &&
+    frame.hand_revision === (projection.public_hand?.revision ?? null) &&
+    Array.isArray(seats) && seats.some(seat => seat.seat_id === session.seat_id) &&
+    Array.isArray(frame.seats) && frame.seats.length === seats.length &&
+    frame.seats.every((state, i) => state?.seat_id === seats[i].seat_id && typeof state.active === "boolean" &&
+      typeof state.mode === "string" && typeof state.status === "string" &&
+      Number.isSafeInteger(state.ai_hand_quota_remaining) && Number.isFinite(state.cooldown_remaining_ms) &&
+      Object.hasOwn(state, "public_scope_confirmation") === (state.seat_id === session.seat_id));
+}
+
+// 只记上次完整投影的摘要，不保存聊天正文。权威单独复核发言、隐藏和问答依据。
+function chatFrameKey(projection, seatId) {
+  const room = projection.room;
+  const hand = projection.public_hand;
+  return createHash("sha256").update(JSON.stringify([
+    seatId, room?.room?.room_id, room?.room?.max_seats, room?.hand_index, projection.table_revision,
+    hand?.hand_id, hand?.revision, hand?.status, projection.public_step,
+    Array.isArray(room?.seats) && room.seats.map(s => [s?.seat_id, s?.player_id, s?.seat_index, s?.player_identity?.nickname]),
+  ])).digest("hex");
+}
+
 class TableWebHost {
+  #tablePolicy = tablePolicy([DEFAULT_AGENT_PORT, 7811, 7812]);
+
+  // 浏览器验收副本把助手迁到随机回环端口。只接受本进程注入的端口，不读取网页参数。
+  setAgentPortsForTesting(ports) {
+    if (!Array.isArray(ports) || ports.length < 1 || ports.length > 2
+      || Array.from(ports).some(port => !Number.isInteger(port) || port < 1024 || port > 65535)) {
+      throw new TypeError("需要一至两个有效的本机助手端口");
+    }
+    this.#tablePolicy = tablePolicy(ports);
+  }
+
   constructor(options = {}) {
     if (typeof options.core?.dispatch !== "function") {
       throw new CoreError("invalid_field", 400, { field: "core" });
@@ -134,11 +241,17 @@ class TableWebHost {
     // 改的是协调器对重复请求的应答，不是内核的绑定语义——所以这里存的是「上次那份响应」，
     // 而不是放宽下面任何一条检查。
     this.entryKeys = new Map();
+    this.pendingEntries = new Map();
+    this.stopping = false;
+    // 扫描器可能已将一个超时的首连从会话表摘下，权威仍有可能稍后才收到它。
+    this.activeConnects = new Set();
     // 逐席模型绑定是协调器传输能力，不是权威牌局状态；只由真人会话创建/撤销。
     this.modelBindingEnabled = options.modelBindingEnabled === true;
     this.modelBindings = new Map();
     this.tableOrigin = null;
     this.publicOrigin = null;
+    // 公开短码只供两端人工核对是否接入同一个 Web 实例，不参与任何授权。
+    this.invitationSite = randomBytes(6).toString("hex");
     this.publicOriginConfigured = options.publicOrigin !== undefined && options.publicOrigin !== "";
     if (this.publicOriginConfigured) {
       try {
@@ -163,7 +276,7 @@ class TableWebHost {
     // 收敛做的是把重复的那份删掉。
     this.modelSurface = new ModelCommandSurface({
       custody: this.custody,
-      request: (command, params, operation) => this.coreRequest(command, params, operation),
+      request: (command, params, operation, handle) => this.coreRequest(command, params, operation, handle),
       scopeIsCurrent: (scope) => this.modelScopeIsCurrent(scope),
     });
     if (options.remoteWakeEnabled === true && options.wakeQueue != null) {
@@ -277,10 +390,12 @@ class TableWebHost {
     return session;
   }
 
-  modelScopeIsCurrent({ seat_handle: handle, binding_id: bindingId }) {
+  modelScopeIsCurrent({ seat_handle: handle, binding_id: bindingId }, forRevocation = false) {
     const session = [...this.sessions.values()].find((entry) => entry.seat_handle === handle);
     if (session === undefined || session.model_left) return false;
     const binding = this.modelBindings.get(handle);
+    // 撤销结果未知时只允许本人再处理绑定，内部驱动不得接走旧工作。
+    if (bindingId === null && !forRevocation && session.model_cancel_revision !== null) return false;
     if (bindingId === null) return binding === undefined && !session.model_pending;
     return binding !== undefined && binding.binding_id === bindingId
       && binding.generation === session.model_generation;
@@ -322,6 +437,8 @@ class TableWebHost {
     const previousBinding = this.modelBindings.get(session.seat_handle);
     let previousScope = null;
     if (previousBinding !== undefined) {
+      session.model_cancel_revision = previousBinding.work_revision;
+      session.model_cancel_id = null;
       try {
         previousScope = this.modelSurface.captureScope({ seat_handle: session.seat_handle,
           binding_id: previousBinding.binding_id });
@@ -346,10 +463,11 @@ class TableWebHost {
   }
 
   // 资格检查用核心现有授权与席位投影；返回值不出本方法。每个 await 后都要围住世代。
-  async verifyModelSession(session, generation, reauthorize = false) {
+  async verifyModelSession(session, generation, reauthorize = false, creating = false) {
     this.assertModelSessionCurrent(session, generation, reauthorize);
     try {
-      await this.core.dispatch("view.hand", this.injected("view.hand", session, {}));
+      const { work_revision } = await this.core.dispatch("view.hand",
+        this.injected("view.hand", session, creating ? { include_work_revision: true } : {}));
       this.assertModelSessionCurrent(session, generation, reauthorize);
       const { seat } = await this.core.dispatch("view.seat", { seat_id: session.seat_id });
       this.assertModelSessionCurrent(session, generation, reauthorize);
@@ -361,6 +479,7 @@ class TableWebHost {
       // 只有真人新授权能解除「本地已退出、权威尚未确认」状态。失败的离桌不自行回滚，
       // 旧key/令牌不能走这里；新leave会换代，不能被这次资格检查的旧响应撤回。
       if (reauthorize) session.model_left = false;
+      return work_revision;
     } catch (error) {
       if (SEAT_GONE_CODES.includes(error?.code)) {
         session.model_left = true;
@@ -441,9 +560,31 @@ class TableWebHost {
     });
   }
 
+  async cancelModelWork(session, generation, revision, operationId = null) {
+    // 保存本次操作的身份，只有明确再点撤销才能找回丢失的清理回执。
+    session.model_cancel_id = operationId ?? require("node:crypto").randomUUID();
+    session.model_cancel_revision = revision;
+    const result = await this.core.dispatch("ai.cancel_work", this.injected("ai.cancel_work", session, {
+      expected_revision: revision, operation_id: session.model_cancel_id,
+    }));
+    this.assertModelSessionCurrent(session, generation);
+    if (result?.work_revision !== revision + 1) throw new CoreError("model_binding_changed", 409);
+    session.model_work_revision = result.work_revision;
+    session.model_cancel_id = null;
+    session.model_cancel_revision = null;
+    return result.work_revision;
+  }
+
   async createModelBinding(session, generation, reauthorize = false) {
+    let revision;
     try {
-      await this.verifyModelSession(session, generation, reauthorize);
+      revision = await this.verifyModelSession(session, generation, reauthorize, true);
+      this.assertModelSessionCurrent(session, generation);
+      // 首次绑定保留正常领取与租约。替换时还要清掉撤销后、重新同意前积累的工作。
+      // 权威修订随席位保存，避免旧会话的迟到清理碰到新会话。
+      if (session.model_cancel_revision !== null || revision > 0) {
+        revision = await this.cancelModelWork(session, generation, revision);
+      }
     } catch (error) {
       if (session.model_generation === generation) session.model_pending = false;
       throw error;
@@ -452,6 +593,7 @@ class TableWebHost {
     const crypto = require("node:crypto");
     const binding = {
       binding_id: `model-binding-${crypto.randomUUID()}`,
+      work_revision: revision ?? 0,
       token: this.custody.remember(`model-token-${crypto.randomBytes(32).toString("base64url")}`),
       generation,
       session_token: session.token,
@@ -463,10 +605,24 @@ class TableWebHost {
     return binding;
   }
 
-  postModelUnbind(response, body) {
+  async postModelUnbind(response, body) {
     if (!this.modelBindingEnabled) throw new CoreError("model_command_route_disabled", 503);
     const session = this.requireSession(body.session_token);
-    this.revokeModelBinding(session);
+    // Compare and revoke synchronously. Explicit null means the client saw no
+    // binding, not that it may cancel another page's pending activation.
+    // Legacy clients omit the field and can still cancel an in-flight bind.
+    if (Object.hasOwn(body, "expected_binding_id") && !this.modelScopeIsCurrent({
+      seat_handle: session.seat_handle, binding_id: body.expected_binding_id,
+    }, true)) throw new CoreError("model_binding_changed", 403);
+    const generation = this.revokeModelBinding(session);
+    if (session.model_cancel_revision !== null) {
+      session.model_pending = true;
+      try {
+        await this.cancelModelWork(session, generation, session.model_cancel_revision, session.model_cancel_id);
+      } finally {
+        if (session.model_generation === generation) session.model_pending = false;
+      }
+    }
     sendJson(response, 200, { ok: true });
   }
 
@@ -492,7 +648,7 @@ class TableWebHost {
   // 席位授权命令统一由托管层注入 seat_id + recovery_credential。浏览器给的任何
   // seat_id / recovery_credential 都会让 inject 抛错，这正是要的行为。
   injected(command, session, params) {
-    return this.custody.inject(command, { ...params, seat_handle: session.seat_handle });
+    return this.custody.inject(command, { ...params, ...(session.room_id === undefined ? {} : { room_id: session.room_id }), seat_handle: session.seat_handle });
   }
 
   // ------------------------------------------------------------------ 模型命令面
@@ -505,8 +661,17 @@ class TableWebHost {
   //
   // body 是命令服务响应体的形状（{ ok, result } / { ok, code }），与 MCP 进程那条 HTTP
   // 路径同形。不同形的话，同一个模型命令在两种传输下会读到不同的字段。
-  async coreRequest(command, params, operation = {}) {
+  async coreRequest(command, params, operation = {}, handle = undefined) {
     try {
+      // 已发出的旧领取即使晚于换发抵达独立权威，也不能占住新问题的领取租约。
+      const binding = this.modelBindings.get(handle);
+      if (command === "ai.take_intents" && binding) {
+        params = { ...params, expected_work_revision: binding.work_revision };
+      } else if (command === "ai.take_intents" && handle !== undefined) {
+        // 临时由内置助手接手期间发出的领取也可能晚于下一次外部换绑到达。
+        const session = [...this.sessions.values()].find(entry => entry.seat_handle === handle);
+        if (session?.model_work_revision != null) params = { ...params, expected_work_revision: session.model_work_revision };
+      }
       const result = await this.core.dispatch(command, params, operation);
       return { ok: true, status: 200, body: { ok: true, result } };
     } catch (error) {
@@ -561,19 +726,59 @@ class TableWebHost {
 
   // ------------------------------------------------------------------ 视图组装
 
-  async buildView(session, options = {}) {
-    // 读视图即续租。放在最前面而不是最后：视图组装过程中任何一步抛错都不该让这次
-    // 「浏览器还活着」的证据丢掉，否则一个正在报错的页面会被顺带判成掉线。
-    await this.touchConnection(session, options.connectionId);
-    const seatId = session.seat_id;
-    const projection = await this.core.dispatch("view.projection");
-    const privateHand = (await this.core.dispatch(
-      "view.hand",
-      this.injected("view.hand", session, {}),
-    )).hand;
+  // 只重读视图，不重复续租或提交指令。补发复盘时保留原有冲突边界与浏览器游标。
+  async readHandFrame(session, viewer, options) {
+    const after = options.reviewAfter;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const projection = await this.core.dispatch("view.projection", {
+        room_id: session.room_id, omit_public_timeline: true, include_table_revision: true,
+      });
+      const through = projection.room?.hand_index - Number(projection.room?.hand_active);
+      const catchUp = !!options.connectionId && Number.isSafeInteger(after) && after >= 0 &&
+        through > after && projection.room.hand_index > after + 1;
+      const { hand: privateHand, review_window: window } = await this.core.dispatch(
+        "view.hand", { ...viewer, ...(catchUp ? { review_after: after } : {}) },
+      );
+      const changed = privateHand?.hand_id !== projection.public_hand?.hand_id ||
+        privateHand?.revision !== projection.public_hand?.revision ||
+        (catchUp && (projection.room.room?.room_id !== session.room_id || (window && window.through !== through)));
+      if (!changed) {
+        const grouped = Object.hasOwn(projection, "table_revision");
+        const legacyStates = grouped ? null : await this.readLegacyAiStates(projection);
+        const hiddenRevision = session.hidden_revision;
+        const chat = grouped ? options.chat : null;
+        const frame = chat && chatFrameKey(projection, session.seat_id);
+        const previous = chat && chat.previous?.frame === frame ? chat.previous : null;
+        const asOf = chat && this.now();
+        const snapshot = await this.core.dispatch("view.timeline", {
+          ...viewer, viewer_seat_id: session.seat_id, ...(grouped && { include_table_ai: true }),
+          ...(chat && { timeline_check: { since: asOf - viewModel.SEAT_SPEECH_TTL_MS,
+            limit: viewModel.MAX_SEAT_SPEECH, digest: previous?.digest } }),
+        });
+        if (snapshot.timeline_recent !== undefined || snapshot.timeline_digest !== undefined) {
+          if (!chat || !Array.isArray(snapshot.timeline) || typeof snapshot.timeline_recent !== "boolean" ||
+              typeof snapshot.timeline_digest !== "string" || !/^[a-f0-9]{64}$/.test(snapshot.timeline_digest) ||
+              (snapshot.timeline_recent && snapshot.timeline_digest !== previous?.digest)) {
+            throw new CoreError("table_projection_changed", 409);
+          }
+        }
+        if (!grouped || sameTableFrame(projection, snapshot.table_ai, session)) {
+          if (chat && snapshot.timeline_digest) {
+            chat.next = { frame, digest: snapshot.timeline_digest };
+            chat.asOf = asOf;
+            chat.reused = snapshot.timeline_recent;
+          }
+          const aiStates = legacyStates ?? Object.fromEntries(snapshot.table_ai.seats.map(s => [s.seat_id, s]));
+          return { projection, privateHand, window, catchUp, after, through, snapshot, hiddenRevision, aiStates };
+        }
+      }
+      if (catchUp) break;
+    }
+    throw new CoreError("table_projection_changed", 409);
+  }
 
-    // 逐席 AI 状态。view.seat 不需要凭据（mode/status 是公开事实：对手要能看到你的 AI
-    // 是 OFF 还是 THINKING），所以这里可以为所有席位取。
+  // 旧版独立核心不声明房间版本，保持原来逐席读取、最后核验本席时间线的顺序。
+  async readLegacyAiStates(projection) {
     const aiStates = {};
     for (const seat of projection.room?.seats ?? []) {
       try {
@@ -585,19 +790,36 @@ class TableWebHost {
       }
     }
 
-    // 时间线按查看者取：locally_hidden_for_viewer 只有权威能算，因为隐藏名单存在
-    // seat-ai-store 里（规则 7 说它不写权威事件，但它确实是该席自己的状态）。
-    const timeline = (await this.core.dispatch("view.timeline", {
-      viewer_seat_id: seatId,
-    })).timeline;
+    return aiStates;
+  }
 
-    const localHidden = this.localHiddenFor(session);
+  async buildView(session, options = {}) {
+    // 即便重读也只续租一次，按钮与消息来自同一份本席时间线。
+    await this.touchConnection(session, options.connectionId);
+    const seatId = session.seat_id;
+    const viewer = this.injected("view.hand", session, {});
+    const { projection, privateHand, window, catchUp, after, through, snapshot, hiddenRevision, aiStates } =
+      await this.readHandFrame(session, viewer, options);
+    const { timeline, local_hidden: hidden } = snapshot;
+    const legacy = !Object.hasOwn(projection, "table_revision") &&
+      hidden === undefined && snapshot.viewer_seat_id === undefined;
+    if (hiddenRevision !== session.hidden_revision || (!legacy && (
+      snapshot.viewer_seat_id !== seatId ||
+      !Array.isArray(hidden?.players) || !Array.isArray(hidden?.ais) || !Array.isArray(hidden?.seats)
+    ))) {
+      throw new CoreError("table_projection_changed", 409);
+    }
+    const localHidden = legacy ? this.localHiddenFor(session) : hidden;
 
     const view = viewModel.build({
       roomState: projection.room ?? null,
       publicHand: projection.public_hand ?? null,
+      publicStep: projection.public_step,
+      publicActions: projection.public_actions,
       privateHand,
       timeline,
+      timelineViewerSeatId: snapshot.viewer_seat_id,
+      questionProgress: legacy ? undefined : snapshot.question_progress,
       aiStates,
       viewerSeatId: seatId,
       localHidden,
@@ -624,24 +846,31 @@ class TableWebHost {
       currentPolicyEpoch: projection?.policy_epoch ?? null,
       // 座位旁气泡的退出时刻按协调器的时钟算。不传的话 recent_speech 恒为空，
       // 座位旁一条都不显示——测试里注入的假时钟也走这条路，所以退出时刻可判定。
-      now: this.now(),
+      now: options.chat?.asOf ?? this.now(),
     });
 
     // 双保险：视图模型已做结构自检（禁止的键名），这里再按秘密原文扫一遍。两者方向不同，
     // 缺任何一个都留着一条路：结构检查抓不住「凭据被塞进 text 字段」，原文扫描抓不住
     // 「键在但值恰好为空」。
     view.model_connection = this.modelConnection(session);
+    if (Number.isFinite(projection.action_remaining_ms) && view.hand?.hand_id === projection.public_hand?.hand_id
+      && view.action_panel.action_deadline_at === projection.public_hand?.action_deadline_at) {
+      view.action_panel.remaining_ms = projection.action_remaining_ms;
+    }
+    if (projection.last_review?.seats.some(seat => seat.seat_id === seatId)) view.last_review = projection.last_review;
+    if (catchUp && window?.after === after && window.through === projection.last_review?.hand_index &&
+        window.first === Math.max(after + 1, through - 11) && Array.isArray(window.reviews) &&
+        window.reviews.length <= 12 && window.reviews.every((row, i, rows) =>
+          Number.isSafeInteger(row?.hand_index) && row.hand_index >= window.first && row.hand_index <= through &&
+          (!i || row.hand_index > rows[i - 1].hand_index) && row.seats?.some(s => s.seat_id === seatId))) {
+      view.review_window = window;
+    }
     view.model_wake = this.modelWake(session);
     this.assertNoModelLeak(view, "web_view");
     return view;
   }
 
-  // 本地隐藏名单。权威确实存了它（时间线的 locally_hidden_for_viewer 就是它算的），
-  // 但没有任何命令把这份名单整体读回来——时间线只给逐条布尔。UI 需要名单本身：一个从
-  // 未发言的人也可以被隐藏，而它得能显示「已隐藏」并允许取消。
-  //
-  // 所以本进程跟着记一份。它不会与权威分叉，因为写入顺序是「先发命令、成功后才记」
-  // （见 postAction）。反过来先记后发会在命令失败时留下一条只有本进程知道的隐藏。
+  // 仅兼容旧核心只返回逐条布尔的时间线。新核心给出的完整名单优先于会话镜像。
   localHiddenFor(session) {
     return {
       players: [...session.hidden.players],
@@ -762,6 +991,7 @@ class TableWebHost {
   // 直接返回。合成一个表会让「没接模型的桌子永远判不了掉线」，且那件事在有模型的
   // 测试环境里看不出来。
   startSweeper() {
+    if (this.stopping) return;
     if (this.sweepTimer !== null) return;
     this.sweepTimer = setInterval(() => {
       this.sweepConnections().catch((error) => {
@@ -773,6 +1003,7 @@ class TableWebHost {
   }
 
   startDriver() {
+    if (this.stopping) return;
     if (this.driveTimer !== null || this.modelAdapter === null) return;
     this.driveTimer = setInterval(() => {
       this.driveOnce().catch((error) => {
@@ -800,6 +1031,14 @@ class TableWebHost {
   async handle(request, response) {
     const url = new URL(request.url, "http://127.0.0.1");
 
+    if (request.method === "GET" && url.pathname === "/api/games") {
+      sendJson(response, 200, {
+        ok: true, games: await this.core.games(),
+        invitation_site: this.invitationSite,
+        invite_https_configured: this.publicOriginConfigured,
+      });
+      return;
+    }
     if (request.method === "GET" && url.pathname === "/api/health") {
       sendJson(response, 200, {
         ok: true,
@@ -829,6 +1068,15 @@ class TableWebHost {
       sendJson(response, 413, { ok: false, code: "request_body_too_large" });
       return;
     }
+    // A proxy may switch targets between the public check and this request.
+    // Never treat this optional comparison as an invitation or authentication.
+    const expectedSite = request.headers["x-tokengold-invitation-site"];
+    if ((url.pathname === "/api/room/preview" || url.pathname === "/api/room/join")
+        && expectedSite !== undefined && expectedSite !== this.invitationSite) {
+      request.resume();
+      sendJson(response, 409, { ok: false, code: "invite_site_changed" });
+      return;
+    }
     const body = await readJson(request, MAX_BODY_BYTES);
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
       sendJson(response, 400, { ok: false, code: "invalid_field", details: { field: "body" } });
@@ -836,8 +1084,18 @@ class TableWebHost {
     }
 
     switch (url.pathname) {
-      case "/api/room/create": return this.postCreate(response, body);
-      case "/api/room/join": return this.postJoin(response, body);
+      case "/api/player/read":
+      case "/api/player/relief":
+      case "/api/player/save":
+      case "/api/player/partner": {
+        const player = await this.core.playerProfile(url.pathname.slice("/api/player/".length), body);
+        sendJson(response, 200, { ok: true, player });
+        return;
+      }
+      case "/api/room/preview": return this.postInvitePreview(response, body);
+      case "/api/room/receipt": return this.postEntryReceipt(response, body);
+      case "/api/room/create": return this.postRoomEntry("create", response, body);
+      case "/api/room/join": return this.postRoomEntry("join", response, body);
       case "/api/session/resume": return this.postResume(response, body);
       case "/api/session/disconnect": return this.postDisconnect(response, body);
       case "/api/view": return this.postView(response, body);
@@ -857,20 +1115,105 @@ class TableWebHost {
     }
   }
 
-  async postCreate(response, body) {
-    const replay = this.entryReplay("create", body.entry_key, body.player_id);
-    if (replay !== null) {
-      sendJson(response, 200, replay);
-      return;
+  async postRoomEntry(kind, response, body) {
+    const submit = () => kind === "create" ? this.postCreate(response, body) : this.postJoin(response, body);
+    if (!usableEntryKey(body.entry_key)) return submit();
+    const owner = this.entryOwner(kind, body);
+    const pending = this.pendingEntries.get(body.entry_key);
+    if (pending) {
+      if (pending.kind !== kind || pending.owner !== owner) throw new CoreError("entry_key_conflict", 409);
+      await pending.result;
+      return submit();
     }
+    const result = submit();
+    this.pendingEntries.set(body.entry_key, { kind, owner, result });
+    try { await result; } finally { this.pendingEntries.delete(body.entry_key); }
+  }
+
+  // 回执只证明曾经入座。权威可能先于本机租约扫描释放了旧席，不能只看会话缓存。
+  // 复用受凭据保护的读取，不续租、不保存或返回牌面。暂时不可达与已失效必须区分。
+  async entrySeatLive(session) {
+    try {
+      const probe = await this.leaseCommand("view.hand", this.injected("view.hand", session, {}));
+      if (probe?.hand !== null && (typeof probe?.hand?.hand_id !== "string" || !probe.hand.hand_id)) {
+        throw new CoreError("connection_unconfirmed", 503);
+      }
+    } catch (error) {
+      if (SEAT_GONE_CODES.includes(error?.code)) return false;
+      throw error;
+    }
+    return true;
+  }
+
+  async postEntryReceipt(response, body) {
+    const valid = v => typeof v === "string" && /^[a-f0-9]{64}$/u.test(v);
+    if (Object.keys(body).length !== 2 || !valid(body.profile_key) || !valid(body.receipt_ref)) {
+      throw new CoreError("invalid_field", 400);
+    }
+    const proof = receiptProof(body.profile_key, body.receipt_ref);
+    const available = session => {
+      const now = this.now();
+      return !(session.receipt_proof !== proof || session.model_left || now < session.opened_at ||
+        now - session.opened_at >= RECEIPT_WINDOW_MS);
+    };
+    for (const session of this.sessions.values()) {
+      if (!available(session)) continue;
+      if (!await this.entrySeatLive(session) || !available(session) || this.sessions.get(session.token) !== session) break;
+      // The normal resume route must still check and reconnect this seat.
+      // No lease refresh, model calls, room creation or exposure of invites here.
+      return sendJson(response, 200, { ok: true, session_token: session.token });
+    }
+    return sendJson(response, 200, { ok: true, session_token: null });
+  }
+
+  async postInvitePreview(response, body) {
+    if (Object.keys(body).length !== 1 || typeof body.invite_code !== "string"
+        || !/^[a-zA-Z0-9_-]{43}$/.test(body.invite_code)) throw new CoreError("invite_rejected", 403);
+    let snapshot;
+    try {
+      snapshot = await this.core.previewInvite(body.invite_code);
+    } catch (error) {
+      // Never forward a remote error body (it may echo the invitation).
+      if (["invite_rejected", "room_not_found"].includes(error?.code)) throw new CoreError("invite_rejected", 403);
+      throw new CoreError("room_preview_unavailable", 503);
+    }
+    const { game_id, rules_version, occupied, max_seats, hand_active, buy_in } = snapshot ?? {};
+    if (!gameCatalog().some(g => g.id === game_id && g.rules_version === rules_version)
+        || !Number.isSafeInteger(max_seats) || max_seats < 2 || max_seats > 4
+        || !Number.isSafeInteger(occupied) || occupied < 1 || occupied > max_seats
+        || !Number.isSafeInteger(buy_in) || buy_in <= 0 || typeof hand_active !== "boolean") {
+      throw new CoreError("room_preview_unavailable", 503);
+    }
+    sendJson(response, 200, { ok: true, preview: { game_id, rules_version, occupied, max_seats, hand_active, buy_in } });
+  }
+
+  invitationRoute(session) {
+    if (typeof session.invite_code !== "string" || !session.invite_code) return {};
+    return {
+      invitation_site: this.invitationSite,
+      ...(this.configuredPublicOrigin ? { invite_origin: this.configuredPublicOrigin } : {}),
+    };
+  }
+
+  async postCreate(response, body) {
+    const identity = this.entryOwner("create", body);
+    const replay = this.entryReplay("create", body.entry_key, identity);
+    if (replay !== null) return this.replyEntry(response, replay);
+    if (this.core.transport === "http" && body.game_id !== undefined && body.game_id !== DEFAULT_GAME_ID
+        && !(await this.core.games()).some(game => game.id === body.game_id)) throw new CoreError("unknown_game", 400);
     const created = await this.core.dispatch("room.create", {
       player_id: body.player_id,
+      // 由协调器声明，不能被浏览器或旧 MCP 真人入口传来的同名字段关闭。
+      initial_connection_required: true,
+      ...(body.without_ai === true ? { without_ai: true } : {}),
+      ...walletEntry(body),
+      game_id: body.game_id === undefined ? DEFAULT_GAME_ID : body.game_id,
       table_rules_version: body.table_rules_version ?? "table-rules-v1",
       ...(body.max_seats === undefined ? {} : { max_seats: body.max_seats }),
     });
     // 凭据在这里出现一次，立刻换成句柄，之后任何面上都不再出现。
     const bound = this.custody.bindFromResult(created);
-    const session = await this.openSession(bound);
+    const session = this.registerSession(bound, created.room);
     // 邀请码要给浏览器：建房的人必须看得见才能转给朋友（同 F6 对邀请码的判断）。
     // 只随建房者会话保留，供该会话刷新恢复；不进入公共视图或模型面。
     this.custody.remember(created.invite_code);
@@ -885,36 +1228,81 @@ class TableWebHost {
       connection_id: session.first_connection_id,
       // 入口重放保留原响应；刷新另经有效会话恢复，二者都不重签发邀请码。
       invite_code: created.invite_code,
-      room_id: created.room?.room_id ?? null,
+      ...this.invitationRoute(session),
+      room_id: session.room_id,
+      game_id: session.game_id,
     };
-    this.rememberEntry("create", body.entry_key, body.player_id, payload);
-    sendJson(response, 200, payload);
+    rememberReceipt(session, body);
+    this.rememberEntry("create", body.entry_key, identity, payload);
+    return this.replyEntry(response, payload);
   }
 
   async postJoin(response, body) {
-    const replay = this.entryReplay("join", body.entry_key, body.player_id);
-    if (replay !== null) {
-      sendJson(response, 200, replay);
-      return;
-    }
+    const identity = this.entryOwner("join", body);
+    const replay = this.entryReplay("join", body.entry_key, identity);
+    if (replay !== null) return this.replyEntry(response, replay);
     const joined = await this.core.dispatch("room.join", {
       player_id: body.player_id,
+      initial_connection_required: true,
+      ...(body.without_ai === true ? { without_ai: true } : {}),
+      ...walletEntry(body),
       invite_code: body.invite_code,
     });
     const bound = this.custody.bindFromResult(joined);
-    const session = await this.openSession(bound);
+    const session = this.registerSession(bound, joined.room);
     const payload = {
       ok: true,
       session_token: session.token,
       seat_id: session.seat_id,
       connection_id: session.first_connection_id,
-      room_id: joined.room?.room_id ?? null,
+      room_id: session.room_id,
+      game_id: session.game_id,
     };
-    this.rememberEntry("join", body.entry_key, body.player_id, payload);
+    rememberReceipt(session, body);
+    this.rememberEntry("join", body.entry_key, identity, payload);
+    return this.replyEntry(response, payload);
+  }
+
+  // 房间和买入已经成立。先登记原回执，再尝试首连。若首连响应丢失，重试只补这条
+  // 连接，不重做入座。成功交付过的入口照旧只回放原响应，不借重放延长租约。
+  async replyEntry(response, payload) {
+    const session = this.requireSession(payload.session_token);
+    if (session.model_left) throw new CoreError("entry_key_expired", 409);
+    if (!session.first_connected) {
+      try { await this.connect(session, session.first_connection_id); }
+      catch (error) {
+        if (SEAT_GONE_CODES.includes(error?.code)) throw new CoreError("entry_key_expired", 409);
+        throw error;
+      }
+    } else if (!await this.entrySeatLive(session)) {
+      throw new CoreError("entry_key_expired", 409);
+    }
+    if (session.model_left || this.sessions.get(session.token) !== session) {
+      throw new CoreError("entry_key_expired", 409);
+    }
     sendJson(response, 200, payload);
   }
 
-  async openSession(bound) {
+  entryOwner(kind, body) {
+    if (body.without_ai !== undefined && typeof body.without_ai !== "boolean") {
+      throw new CoreError("invalid_field", 400, { field: "without_ai" });
+    }
+    const owner = body.profile_key === undefined ? "guest:" + body.player_id
+      : "profile:" + require("../authority/player-wallet.cjs").keyHash(body.profile_key);
+    // A lost entry response must not silently replay a seat with a different AI choice.
+    const withoutAi = body.without_ai === true;
+    if (kind === "join") return JSON.stringify([owner, body.invite_code, withoutAi]);
+    const game = body.game_id === undefined ? DEFAULT_GAME_ID : body.game_id;
+    return JSON.stringify([owner, game, Object.hasOwn(body, "max_seats"), body.max_seats, withoutAi]);
+  }
+
+  async openSession(bound, room) {
+    const session = this.registerSession(bound, room);
+    await this.connect(session, session.first_connection_id);
+    return session;
+  }
+
+  registerSession(bound, room) {
     if (bound.seat_handle === null) {
       throw new CoreError("seat_handle_missing", 500);
     }
@@ -923,29 +1311,38 @@ class TableWebHost {
       token,
       seat_handle: bound.seat_handle,
       seat_id: bound.seat_id,
+      room_id: room?.room_id,
+      game_id: room?.game_id ?? DEFAULT_GAME_ID,
       // 一个会话可以有多个连接：同一玩家开两个窗口是合法的，而权威的保留窗要求「最后一个
       // 有效连接消失」才起算。把连接 id 收成集合而不是一个字段，正是为了不把两个窗口
       // 中的一个关掉说成掉线。
       connections: new Set(),
+      first_connection_id: token,
+      first_connected: false,
+      // 发出请求后，即使没有收到应答，权威侧也可能已经记为在线。
+      // 这些 ID 只参与到期清理，不能冒充当前已经连通的浏览器。
+      connecting: new Map(),
+      closing: new Map(),
+      webLeases: new Map(),
+      nextWebLease: 0,
       // 连接 id -> 最后一次续租时刻。按连接而不是按会话记：同一玩家开两个窗口时，
       // 关掉一个只该让那一个连接过期，另一个还在轮询就不算掉线。按会话记会把
       // 「关掉其中一个窗口」说成掉线，而那正是 connections 做成集合要避免的事。
       last_seen: new Map(),
       hidden: { players: [], ais: [], seats: [] },
+      hidden_revision: 0,
       opened_at: this.now(),
       model_generation: 0,
+      model_cancel_revision: null,
+      model_cancel_id: null,
+      model_work_revision: null,
       model_left: false,
       model_leave_pending: 0,
       model_pending: false,
       model_requests: new Map(),
     };
     this.sessions.set(token, session);
-    // 建会话就是建连接。不连的话 seat.ready 会被权威以 seat_not_connected 拒绝——
-    // 那条拒绝是对的（掉线席位不能被别处代为 Ready），所以要做的是如实建连接，
-    // 而不是绕过它。
-    session.first_connection_id = await this.connect(session, token);
-    // 适配器驱动只在真的有席位可驱动时才起表。没有会话时空转没有意义。
-    this.startDriver();
+    // 首连也可能只有权威收到请求、协调器收不到确认。
     // 租约扫描同理，但它与有没有适配器无关。
     this.startSweeper();
     return session;
@@ -955,18 +1352,103 @@ class TableWebHost {
     const connectionId = typeof connectionIdValue === "string" && connectionIdValue !== ""
       ? connectionIdValue
       : `conn-${require("node:crypto").randomUUID()}`;
-    await this.core.dispatch(
-      "seat.connect",
-      this.injected("seat.connect", session, { connection_id: connectionId }),
-    );
-    session.connections.add(connectionId);
-    // 建连接即开始计租。不设的话新连接的 last_seen 是 undefined，第一次扫描就把它
-    // 当成过期——刚打开的页面立刻被判掉线。
-    session.last_seen.set(connectionId, this.now());
+    await this.dispatchConnect(session, { connection_id: connectionId });
     return connectionId;
   }
 
-  // 续租。任何一次带 connection_id 的认证请求都算。
+  async dispatchConnect(session, params) {
+    // 代次和续约由托管连接的协调器决定，忽略网页提交的同名字段。
+    const request = { ...this.injected("seat.connect", session, params) };
+    delete request.web_lease;
+    delete request.renew_only;
+    const connectionId = leaseId(request.connection_id);
+    if (session.closing.has(connectionId)) await session.closing.get(connectionId);
+    if (this.stopping) throw new CoreError("connection_unconfirmed", 503);
+    const pending = session.connecting.get(connectionId);
+    if (pending?.running) return pending.running;
+    const attempt = { since: this.now(), running: null };
+    if (this.core.transport === "http") {
+      request.web_lease = ++session.nextWebLease;
+      session.webLeases.set(connectionId, { generation: request.web_lease, since: attempt.since, pending: null });
+    }
+    session.connecting.set(connectionId, attempt);
+    // 已有连接重新 resume 时也以最新一次权威确认作准。
+    session.connections.delete(connectionId);
+    session.last_seen.delete(connectionId);
+    attempt.running = this.confirmConnection(session, request, attempt);
+    this.activeConnects.add(attempt.running);
+    try {
+      return await attempt.running;
+    } catch (error) {
+      // 确切拒绝无需向上游发送无效 ID。传输故障则保留记录，扫表时幂等断开。
+      if (error?.code === "invalid_field" || SEAT_GONE_CODES.includes(error?.code)) {
+        if (session.connecting.get(connectionId) === attempt) {
+          session.connecting.delete(connectionId);
+          session.webLeases.delete(connectionId);
+        }
+      } else if (this.sessions.get(session.token) === session &&
+          !session.connections.has(connectionId) && !session.connecting.has(connectionId)) {
+        // 若旧请求在断开之后才落入权威，成功迟到和确认丢失都要再清理一次。
+        // 新一代同 ID 连接已经存在时，不动它的状态或计时。
+        session.connecting.set(connectionId, { since: attempt.since, running: null });
+      }
+      throw error;
+    } finally {
+      this.activeConnects.delete(attempt.running);
+      attempt.running = null;
+    }
+  }
+
+  async leaseCommand(command, request) {
+    // 远端核心的取消是 409。这里由本机给租约请求设置了时限，超时说明结果
+    // 仍不确定，不能让浏览器当作入座被拒而清除收据，或在重连期间丢掉会话。
+    try {
+      return await this.core.dispatch(command, request, { signal: AbortSignal.timeout(this.connectionLeaseMs) });
+    } catch (error) {
+      if (error?.code === "core_request_cancelled") throw new CoreError("connection_unconfirmed", 503);
+      throw error;
+    }
+  }
+
+  async confirmConnection(session, request, attempt) {
+    const connectionId = request.connection_id;
+    const result = await this.leaseCommand("seat.connect", request);
+    checkLeaseReply(result?.connected, session, connectionId, 1);
+    if (this.sessions.get(session.token) !== session) throw new CoreError("web_session_unknown", 403);
+    if (session.connecting.get(connectionId) !== attempt) {
+      throw new CoreError("connection_superseded", 503);
+    }
+    session.connecting.delete(connectionId);
+    session.connections.add(connectionId);
+    if (connectionId === session.first_connection_id) session.first_connected = true;
+    this.startDriver();
+    // 建连接即开始计租。不设的话新连接的 last_seen 是 undefined，第一次扫描就把它
+    // 当成过期——刚打开的页面立刻被判掉线。
+    session.last_seen.set(connectionId, this.now());
+    return result;
+  }
+
+  async renewWebConnection(session, connectionId, lease, since) {
+    const current = () => !this.stopping && this.sessions.get(session.token) === session &&
+      session.connections.has(connectionId) && session.webLeases.get(connectionId) === lease;
+    const request = this.injected("seat.connect", session, {
+      connection_id: connectionId, web_lease: lease.generation, renew_only: true,
+    });
+    try {
+      const result = await this.leaseCommand("seat.connect", request);
+      checkLeaseReply(result?.connected, session, connectionId, 1);
+    } catch (error) {
+      // 权威已判过期、原席仍在，且发出请求的标签仍然有效，才允许重新登记。
+      // 迟到的旧续约自身绝不能把已经离开的页面重新登记为在线。
+      if (error?.code !== "seat_not_connected" || !current()) throw error;
+      return this.connect(session, connectionId);
+    }
+    if (!current()) throw new CoreError("connection_superseded", 503);
+    lease.since = since;
+    return connectionId;
+  }
+
+  // 续租。只接受带 connection_id 的认证视图轮询。
   //
   // 刻意不新增一条专用心跳路由：浏览器每 700ms 都在读视图，那条请求本身就是最可靠的
   // 存活证据。另发一种心跳意味着页面在后台被浏览器节流时，视图还在轮询而心跳被推迟，
@@ -977,7 +1459,15 @@ class TableWebHost {
       : null;
     if (connectionId === null) return null;
     if (session.connections.has(connectionId)) {
-      session.last_seen.set(connectionId, this.now());
+      const now = this.now();
+      session.last_seen.set(connectionId, now);
+      const lease = session.webLeases.get(connectionId);
+      if (lease?.pending) return lease.pending;
+      if (lease && now - lease.since >= WEB_RENEW_INTERVAL_MS) {
+        lease.pending = this.renewWebConnection(session, connectionId, lease, now);
+        try { return await lease.pending; }
+        finally { lease.pending = null; }
+      }
       return connectionId;
     }
 
@@ -1005,13 +1495,44 @@ class TableWebHost {
     const connectionId = typeof connectionIdValue === "string" && connectionIdValue !== ""
       ? connectionIdValue
       : session.token;
-    await this.core.dispatch(
-      "seat.disconnect",
-      this.injected("seat.disconnect", session, { connection_id: connectionId }),
-    );
+    await this.dispatchDisconnect(session, { connection_id: connectionId });
+    return session.connections.size;
+  }
+
+  async dispatchDisconnect(session, params) {
+    const request = this.injected("seat.disconnect", session, params);
+    const connectionId = leaseId(request.connection_id);
+    if (session.closing.has(connectionId)) return session.closing.get(connectionId);
+    const closing = this.closeConnection(session, request);
+    session.closing.set(connectionId, closing);
+    try { return await closing; }
+    finally { session.closing.delete(connectionId); }
+  }
+
+  async closeConnection(session, request) {
+    const connectionId = request.connection_id;
+    const lease = session.webLeases.get(connectionId);
+    request = { ...request };
+    delete request.web_lease;
+    delete request.renew_only;
+    if (lease) request.web_lease = lease.generation;
+    const since = session.connecting.get(connectionId)?.since ?? session.last_seen.get(connectionId);
+    session.connecting.delete(connectionId);
     session.connections.delete(connectionId);
     session.last_seen.delete(connectionId);
-    return session.connections.size;
+    try {
+      const result = await this.leaseCommand("seat.disconnect", request);
+      checkLeaseReply(result?.disconnected, session, connectionId, 0);
+      session.webLeases.delete(connectionId);
+      return result;
+    } catch (error) {
+      if (connectionGone(error)) session.webLeases.delete(connectionId);
+      // 丢失断开回执时，后续视图必须重新建连，不能只在本机续租。
+      if (since !== undefined && !connectionGone(error)) {
+        session.connecting.set(connectionId, { since, running: null });
+      }
+      throw error;
+    }
   }
 
   // 扫过期连接，并清理已被权威释放的席位。
@@ -1023,20 +1544,27 @@ class TableWebHost {
     const at = this.now();
     const disconnected = [];
     const cleaned = [];
+    let failure;
 
     for (const session of [...this.sessions.values()]) {
-      for (const connectionId of [...session.connections]) {
-        const seen = session.last_seen.get(connectionId) ?? session.opened_at;
-        if (at - seen <= this.connectionLeaseMs) continue;
+      const ids = [...session.connections, ...session.connecting.keys()];
+      for (const connectionId of ids) {
+        if (session.closing.has(connectionId) || this.sessions.get(session.token) !== session) continue;
+        const pending = session.connecting.get(connectionId);
+        if (pending) {
+          if (at - pending.since <= this.connectionLeaseMs) continue;
+        } else {
+          if (!session.connections.has(connectionId)) continue;
+          const seen = session.last_seen.get(connectionId) ?? session.opened_at;
+          if (at - seen <= this.connectionLeaseMs) continue;
+        }
         try {
           await this.disconnect(session, connectionId);
           disconnected.push(connectionId);
         } catch (error) {
           // 席位已经被释放或凭据已吊销时，seat.disconnect 会被拒。那不是故障：
           // 要断的东西已经不存在了。把连接从本层摘掉，剩下的交给下面的清理。
-          if (!SEAT_GONE_CODES.includes(error?.code)) throw error;
-          session.connections.delete(connectionId);
-          session.last_seen.delete(connectionId);
+          if (!SEAT_GONE_CODES.includes(error?.code)) failure ??= error;
         }
       }
     }
@@ -1055,9 +1583,9 @@ class TableWebHost {
         await this.core.dispatch("view.hand", this.injected("view.hand", session, {}));
       } catch (error) {
         gone = SEAT_GONE_CODES.includes(error?.code);
-        if (!gone) throw error;
+        if (!gone) failure ??= error;
       }
-      if (!gone) continue;
+      if (!gone || this.sessions.get(session.token) !== session) continue;
       session.model_left = true;
       this.revokeModelBinding(session);
       this.modelSurface.forgetHandle(session.seat_handle);
@@ -1073,6 +1601,8 @@ class TableWebHost {
       cleaned.push(session.seat_id);
     }
 
+    // 有问题的桌仍然要报告，但不能让后面的房间停止掉线回收。
+    if (failure) throw failure;
     return { disconnected, cleaned };
   }
 
@@ -1222,7 +1752,10 @@ class TableWebHost {
     }
     const { session, binding } = authenticated;
     await this.verifyModelSession(session, binding.generation);
-    sendJson(response, 200, { ok: true, binding: "active" });
+    this.assertModelSessionCurrent(session, binding.generation);
+    const { USAGE_SCOPE_HEADER, usageScopeDigest } = require("../shared/model-connection-file.cjs");
+    const scope = request.headers[USAGE_SCOPE_HEADER] === "v1" ? usageScopeDigest(session.room_id, session.seat_id) : undefined;
+    sendJson(response, 200, { ok: true, binding: "active" }, scope ? { [USAGE_SCOPE_HEADER]: scope } : {});
   }
 
   // 远端模型客户端的入口。MCP 与连接器复用同一鉴权边界，但只有本路由可调用模型命令。
@@ -1250,8 +1783,8 @@ class TableWebHost {
   // 凭据一直在本进程内存里，浏览器只需要证明自己还持有会话令牌。凭据不经浏览器往返，
   // 所以刷新不构成一次泄漏机会（F6 的判断在这里同样成立）。
   //
-  // 协调器自己重启则另一回事：句柄和凭据一起没了，该席只能等 120 秒正常释放。这个代价
-  // 是 seat-custody.cjs 里明确记下来的，不在这里偷偷补一条「让浏览器保存凭据」的后路。
+  // 协调器自己重启则句柄和凭据一起丢失。独立权威判定最后一条连接失效后再保留 120 秒。
+  // 仍遵守 seat-custody.cjs 的约束，不向浏览器下发恢复凭据。
   async postResume(response, body) {
     const session = this.requireSession(body.session_token);
     // 不带 connection_id 时铸一个新的，不回落到会话令牌本身。
@@ -1272,8 +1805,11 @@ class TableWebHost {
       session_token: session.token,
       seat_id: session.seat_id,
       connection_id: connectionId,
+      room_id: session.room_id,
+      game_id: session.game_id,
       connection_count: session.connections.size,
       ...(typeof session.invite_code === "string" ? { invite_code: session.invite_code } : {}),
+      ...this.invitationRoute(session),
     });
   }
 
@@ -1292,7 +1828,29 @@ class TableWebHost {
 
   async postView(response, body) {
     const session = this.requireSession(body.session_token);
-    const view = await this.buildView(session, { connectionId: body.connection_id });
+    const chat = typeof body.chat_cursor === "string" && /^v1(?:\.[a-f0-9]{64})?$/.test(body.chat_cursor)
+      ? { previous: session.chatReceipt?.cursor === body.chat_cursor ? session.chatReceipt : null } : null;
+    const view = await this.buildView(session, {
+      connectionId: body.connection_id, reviewAfter: body.review_after, chat,
+    });
+    // 同一请求锁定原回执，异步返回不能借用其他轮询的游标。局部结果只算气泡和提问进度。
+    if (chat?.reused) {
+      delete view.messages;
+      sendJson(response, 200, { ok: true, view, chat_cursor: chat.previous.cursor, chat_unchanged: true });
+      return;
+    }
+    if (chat && view.messages.length && view.viewer_seat_id && view.room?.room_id) {
+      const digest = createHash("sha256").update(JSON.stringify([
+        view.room.room_id, view.viewer_seat_id, view.messages,
+        view.seats.map(s => [s.seat_id, s.player_identity?.nickname]),
+      ])).digest("hex");
+      const cursor = "v1." + digest;
+      session.chatReceipt = chat.next ? { ...chat.next, cursor } : null;
+      const reuse = cursor === body.chat_cursor;
+      if (reuse) delete view.messages;
+      sendJson(response, 200, { ok: true, view, chat_cursor: cursor, chat_unchanged: reuse });
+      return;
+    }
     sendJson(response, 200, { ok: true, view });
   }
 
@@ -1311,12 +1869,14 @@ class TableWebHost {
       return;
     }
 
+    if (params.room_id !== undefined && params.room_id !== session.room_id) throw new CoreError("room_scope_mismatch", 409);
     const leaving = command === "seat.leave";
     if (command === "ai.set_mode" && params.mode === "OFF") {
       // 停自动通知先于远端 OFF；真正禁止公开仍由原有权威 OFF 完成。
       void this.wakeSessions.stopHandle(session.seat_handle, "seat_ai_off");
     }
     if (leaving) {
+      delete session.receipt_proof;
       // 真人离桌的隐私意图先围住模型权限，不等远端核心往返成功才撤销。
       session.model_left = true;
       this.revokeModelBinding(session);
@@ -1324,15 +1884,20 @@ class TableWebHost {
     }
     let result;
     try {
-      result = await this.core.dispatch(command, this.injected(command, session, params));
+      // 旧客户端也能经动作入口显式连接。必须跟专用路由使用同一套连接租约。
+      if (command === "seat.connect") result = await this.dispatchConnect(session, params);
+      else if (command === "seat.disconnect") result = await this.dispatchDisconnect(session, params);
+      else result = await this.core.dispatch(command, this.injected(command, session, params));
+      if (command === "room.confirm_public_scope") delete session.receipt_proof;
     } finally {
       // 只结清本次在途计数，不按迟到成功/失败恢复任何权限。所有leave结束后，
       // 本人仍须用新key显式授权并重问权威，不能从刷新或旧请求重放恢复。
       if (leaving) session.model_leave_pending -= 1;
+      // 即使回执丢失，权威也可能已经写入。跨过此处的旧读取交给下一轮重取。
+      if (command === "ai.hide_local") session.hidden_revision += 1;
     }
 
-    // 本地隐藏成功后才记账。先记后发会在命令失败时留下一条只有本进程知道的隐藏，
-    // 于是 UI 显示「已隐藏」而权威侧的时间线仍然标记为可见。
+    // 仅为旧核心在成功后保留兼容镜像。
     if (command === "ai.hide_local") {
       this.recordHidden(session, params);
     }
@@ -1359,9 +1924,52 @@ class TableWebHost {
     const files = {
       "/": ["index.html", "text/html; charset=utf-8"],
       "/index.html": ["index.html", "text/html; charset=utf-8"],
+      "/practice": ["practice.html", "text/html; charset=utf-8"],
+      "/practice.html": ["practice.html", "text/html; charset=utf-8"],
+      "/practice.css": ["practice.css", "text/css; charset=utf-8"],
+      "/showdown.css": ["showdown.css", "text/css; charset=utf-8"],
+      "/practice.mjs": ["practice.mjs", "text/javascript; charset=utf-8"],
+      "/rank-guide.js": ["rank-guide.js", "text/javascript; charset=utf-8"],
+      "/practice-worker.mjs": ["practice-worker.mjs", "text/javascript; charset=utf-8"],
+      "/practice-core.mjs": ["practice-core.mjs", "text/javascript; charset=utf-8"],
+      "/practice/cards.mjs": ["../../src/game/playing-cards.cjs", "text/javascript; charset=utf-8"],
+      "/practice/holdem.mjs": ["../../src/game/holdem.cjs", "text/javascript; charset=utf-8"],
+      "/practice/zhajinhua.mjs": ["../../src/game/zhajinhua.cjs", "text/javascript; charset=utf-8"],
       "/table.js": ["table.js", "text/javascript; charset=utf-8"],
+      "/player-panel.mjs": ["player-panel.mjs", "text/javascript; charset=utf-8"],
       "/wake-controls.mjs": ["wake-controls.mjs", "text/javascript; charset=utf-8"],
       "/agent-connection.mjs": ["agent-connection.mjs", "text/javascript; charset=utf-8"],
+      "/ai-usage.mjs": ["ai-usage.mjs", "text/javascript; charset=utf-8"],
+      "/first-play.css": ["first-play.css", "text/css; charset=utf-8"],
+      "/first-play.mjs": ["first-play.mjs", "text/javascript; charset=utf-8"],
+      "/module-exchange.mjs": ["module-exchange.mjs", "text/javascript; charset=utf-8"],
+      "/hand-library.mjs": ["hand-library.mjs", "text/javascript; charset=utf-8"],
+      "/companion-feedback.mjs": ["companion-feedback.mjs", "text/javascript; charset=utf-8"],
+      "/replay-theater.mjs": ["replay-theater.mjs", "text/javascript; charset=utf-8"],
+      "/hand-library.css": ["hand-library.css", "text/css; charset=utf-8"],
+      "/profile-lab.mjs": ["profile-lab.mjs", "text/javascript; charset=utf-8"],
+      "/profile-lab.css": ["profile-lab.css", "text/css; charset=utf-8"],
+      "/game-library.mjs": ["game-library.mjs", "text/javascript; charset=utf-8"],
+      "/hand-insights.mjs": ["hand-insights.mjs", "text/javascript; charset=utf-8"],
+      "/game-library.css": ["game-library.css", "text/css; charset=utf-8"],
+      "/room-tools.js": ["room-tools.js", "text/javascript; charset=utf-8"],
+      "/invitation-ui.js": ["invitation-ui.js", "text/javascript; charset=utf-8"],
+      "/connection-guide.js": ["connection-guide.js", "text/javascript; charset=utf-8"],
+      "/hand-guide.js": ["hand-guide.js", "text/javascript; charset=utf-8"],
+      "/wager-sizing.js": ["wager-sizing.js", "text/javascript; charset=utf-8"],
+      "/table-motion.js": ["table-motion.js", "text/javascript; charset=utf-8"],
+      "/table-foley.js": ["table-foley.js", "text/javascript; charset=utf-8"],
+      "/table-effects.js": ["table-effects.js", "text/javascript; charset=utf-8"],
+      "/table-effects.css": ["table-effects.css", "text/css; charset=utf-8"],
+      "/table-experience.js": ["table-experience.js", "text/javascript; charset=utf-8"],
+      "/review-check.js": ["review-check.js", "text/javascript; charset=utf-8"],
+      "/table-experience.css": ["table-experience.css", "text/css; charset=utf-8"],
+      "/game-catalog.js": ["../../src/shared/game-catalog.js", "text/javascript; charset=utf-8"],
+      "/companion-presets.js": ["../../src/shared/companion-presets.js", "text/javascript; charset=utf-8"],
+      "/card-insight.js": ["../../src/shared/card-insight.js", "text/javascript; charset=utf-8"],
+      "/studio-companion.js": ["studio-companion.js", "text/javascript; charset=utf-8"],
+      "/studio-companion.css": ["studio-companion.css", "text/css; charset=utf-8"],
+      "/ai-profile-rules.js": ["ai-profile-rules.js", "text/javascript; charset=utf-8"],
       "/ai-studio.mjs": ["ai-studio.mjs", "text/javascript; charset=utf-8"],
       "/table.css": ["table.css", "text/css; charset=utf-8"],
     };
@@ -1372,7 +1980,11 @@ class TableWebHost {
     }
     // 白名单映射而不是拼路径：任何形式的 ../ 都到不了这里，因为 pathname 必须精确命中。
     const contents = await fs.promises.readFile(path.join(this.webRoot, entry[0]));
-    response.writeHead(200, { "content-type": entry[1], "cache-control": "no-store" });
+    const practice = entry[0] === "practice.html" || entry[0] === "practice-worker.mjs";
+    const policy = practice ? PRACTICE_POLICY : entry[0] === "index.html" ? this.#tablePolicy : null;
+    response.writeHead(200, { "content-type": entry[1], "cache-control": "no-store",
+      "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer",
+      ...(policy && { "content-security-policy": policy }) });
     response.end(contents);
   }
 
@@ -1421,12 +2033,27 @@ class TableWebHost {
   }
 
   async stop() {
+    this.stopping = true;
     this.stopDriver();
     this.stopSweeper();
     const wakeClosing = this.wakeSessions.close();
     this.remoteWakeBroker?.close();
-    const [wake] = await Promise.all([wakeClosing, closeServer(this.server)]);
-    if (!wake.cleanup_ok) throw new CoreError("wake_cleanup_failed", 500);
+    const [wake, http] = await Promise.allSettled([wakeClosing, closeServer(this.server)]);
+    // 正常关停只断开本协调器的连接。权威照常保留席位，不能直接替玩家离桌。
+    // 先等已有连接请求结束，再处理成功、确认丢失以及已在断开的连接。
+    await Promise.allSettled(this.activeConnects);
+    const closing = [];
+    for (const session of this.sessions.values()) {
+      const ids = new Set([...session.connections, ...session.connecting.keys(), ...session.closing.keys()]);
+      for (const id of ids) closing.push(this.dispatchDisconnect(session, { connection_id: id }));
+    }
+    const results = await Promise.allSettled(closing);
+    if (wake.status === "rejected") throw wake.reason;
+    if (http.status === "rejected") throw http.reason;
+    if (!wake.value.cleanup_ok) throw new CoreError("wake_cleanup_failed", 500);
+    for (const result of results) {
+      if (result.status === "rejected" && !connectionGone(result.reason)) throw result.reason;
+    }
   }
 }
 

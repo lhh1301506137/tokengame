@@ -6,7 +6,8 @@
 const fs = require("node:fs"), path = require("node:path");
 const { localAbsolute, requireDirectory, readManagedHostPackage } = require("./host/managed-host-package.cjs");
 const { configuredDriverFactory } = require("./run-agent.cjs");
-const { parseLaunchArgs, readLaunchEnvironment } = require("./agent/launch-config.cjs");
+const { DRIVER_HOSTS } = require("./host/game-ai-contract.cjs");
+const { parseLaunchArgs, readLaunchEnvironment, agentInstanceOptions } = require("./agent/launch-config.cjs");
 
 const MESSAGES = Object.freeze({
   node_ok: "Node 版本符合要求。", node_unsupported: "需要 Node.js 22 或更新版本。",
@@ -30,8 +31,17 @@ const LIMITATIONS = Object.freeze([
   "未检查端口占用、状态锁、任务恢复、回执容量、Codex版本/登录或宿主运行时模型设置。",
   "配置检查通过不等于AI连接、工具隔离、真实模型或好友验收通过。",
 ]);
+const CLAUDE_CHECK_MESSAGES = Object.freeze({
+  host: "当前 Claude 接入使用 Windows x64 进程管理程序。",
+  opt_in: "Claude Code 启动开关需单独启用。",
+  executable: "请选择 Claude Code 安装目录里的 .exe 程序。",
+  factory: "正式 Agent 已识别 Claude Code 配置。",
+  failed: "当前未通过，请核对 Claude 启动配置。",
+  local_only: "只检查本机配置，未启动 Claude、模型或服务，未读取登录凭据。",
+});
 
 function inspectAgentSetup(environment = process.env, workingDirectory = process.cwd(), runtime = {}) {
+  if (environment?.TOKENGAME_AGENT_HOST === DRIVER_HOSTS.CLAUDE_CODE) return inspectClaudeSetup(environment, workingDirectory, runtime);
   const checks = [];
   const add = (id, status, code) => checks.push({ id, status, code, message: MESSAGES[code] });
   const check = (id, code, action) => { try { action(); add(id, "pass", `${id}_ok`); } catch { add(id, "fail", code); } };
@@ -66,10 +76,35 @@ function inspectAgentSetup(environment = process.env, workingDirectory = process
     checks, limitations: [...LIMITATIONS], read_only: true, codex_started: false, real_model_calls: 0 };
 }
 
+function inspectClaudeSetup(environment, workingDirectory, runtime) {
+  const checks = [];
+  const add = (id, action, message) => {
+    try { action(); checks.push({ id, status: "pass", code: `${id}_ok`, message }); }
+    catch { checks.push({ id, status: "fail", code: "agent_driver_invalid", message: `${message} ${CLAUDE_CHECK_MESSAGES.failed}` }); }
+  };
+  add("node", () => { const version = runtime.nodeVersion ?? process.versions.node;
+    if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version) || Number(version.split(".")[0]) < 22) throw Error(); }, "需要 Node.js 22 或更新版本。");
+  add("host", () => { if ((runtime.platform ?? process.platform) !== "win32" || (runtime.arch ?? process.arch) !== "x64") throw Error(); }, CLAUDE_CHECK_MESSAGES.host);
+  add("opt_in", () => { if (environment.TOKENGAME_AGENT_CLAUDE !== "1" || environment.TOKENGAME_AGENT_CODEX === "1") throw Error(); }, CLAUDE_CHECK_MESSAGES.opt_in);
+  add("executable", () => {
+    const file = localAbsolute(environment.TOKENGAME_CLAUDE_EXECUTABLE); requireDirectory(path.dirname(file));
+    const stat = fs.lstatSync(file);
+    if (path.extname(file).toLowerCase() !== ".exe" || !stat.isFile() || stat.isSymbolicLink() || stat.size === 0) throw Error();
+    fs.accessSync(file, fs.constants.R_OK);
+  }, CLAUDE_CHECK_MESSAGES.executable);
+  add("cwd", () => requireDirectory(environment.TOKENGAME_CLAUDE_CWD || workingDirectory), "独立游戏工作目录需要存在。");
+  add("instance", () => agentInstanceOptions(environment), "第二实例需要独立端口与状态目录。");
+  add("package", () => readManagedHostPackage(environment.TOKENGAME_CLAUDE_MANAGED_PACKAGE), "进程管理程序包应与当前源码一致。");
+  add("factory", () => { if (typeof configuredDriverFactory(environment, workingDirectory) !== "function") throw Error(); }, CLAUDE_CHECK_MESSAGES.factory);
+  return { schema: "tokengold.agent.setup-check.v1", status: checks.every(row => row.status === "pass") ? "configuration_checks_passed" : "not_ready",
+    checks, limitations: [CLAUDE_CHECK_MESSAGES.local_only, "登录、模型、工具限制及牌桌响应仍需实际连接验证。"],
+    read_only: true, codex_started: false, claude_started: false, real_model_calls: 0 };
+}
+
 function main(args = process.argv.slice(2), options = {}) {
   const stdout = options.stdout ?? process.stdout, stderr = options.stderr ?? process.stderr;
   if (Array.isArray(args) && args.length === 1 && args[0] === "--help") {
-    stdout.write("用法：npm run agent:check [-- --json] [-- --config <本机启动配置绝对路径>]\n只读检查启动配置；不启动服务、Codex或模型，不保存或输出本机路径和秘密。\n"); return 0;
+    stdout.write("用法：npm run agent:check [-- --json] [-- --config <本机启动配置绝对路径>]\n只读检查启动配置；不启动服务、Codex、Claude 或模型，不保存或输出本机路径和秘密。\n"); return 0;
   }
   const parsed = parseLaunchArgs(args, true);
   if (!parsed) {

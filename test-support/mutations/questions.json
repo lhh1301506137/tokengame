@@ -1,0 +1,103 @@
+{
+  "name": "questions",
+  "note": "本人请求、上下文合并和预算计数",
+  "mutations": [
+    {
+      "id": "ask-seat",
+      "file": "src/shared/companion-presets.js",
+      "find": "payload?.seat_id !== seat",
+      "replace": "false",
+      "test": "test/companion-questions.test.cjs",
+      "note": "未核对本席标识"
+    },
+    {
+      "id": "ask-owner",
+      "file": "src/shared/companion-presets.js",
+      "find": "payload.player_id !== player",
+      "replace": "false",
+      "test": "test/companion-questions.test.cjs",
+      "note": "只核对座位不核对玩家"
+    },
+    {
+      "id": "ask-hand",
+      "file": "src/shared/companion-presets.js",
+      "find": "payload.hand_index !== hand",
+      "replace": "false",
+      "test": "test/companion-questions.test.cjs",
+      "note": "重新响应上一手"
+    },
+    {
+      "id": "ask-literal",
+      "file": "src/shared/companion-presets.js",
+      "find": "item.text === payload.text",
+      "replace": "payload.text.includes(item.text)",
+      "test": "test/companion-questions.test.cjs",
+      "note": "语义相似但实际不是本人快捷提问"
+    },
+    {
+      "id": "ask-merged",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "context.question_event_id = unstarted.question_event_id;",
+      "replace": "context.question_event_id = undefined;",
+      "test": "test/companion-questions.test.cjs",
+      "note": "合并动作遗漏本席请求"
+    },
+    {
+      "id": "ask-once",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "if (seen.has(id))",
+      "replace": "if (false)",
+      "test": "test/companion-questions.test.cjs",
+      "note": "重新接入时多扣一次"
+    },
+    {
+      "id": "ask-priority",
+      "file": "src/host/desktop-table-prompt.cjs",
+      "find": "return direct ? [...visible.slice(-2), direct]",
+      "replace": "return direct ? visible.slice(-3)",
+      "test": "test/companion-questions.test.cjs",
+      "note": "其他玩家刷屏挤掉本次问题"
+    },
+    {
+      "id": "ask-merged-priority",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "const request = pendingQuestion(context);",
+      "replace": "const request = requestOnly ? pendingQuestion(context) : null;",
+      "test": "test/companion-questions.test.cjs",
+      "note": "标准和节能模式因普通跟注覆盖本人待答问题"
+    },
+    {
+      "id": "ask-online",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "me.connected !== true || ",
+      "replace": "",
+      "test": "test/seat-budget.test.cjs",
+      "note": "仍有授权的掉线席继续消耗次数"
+    },
+    {
+      "id": "ask-playing",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "[\"SEATED\", \"READY\", \"ACTIVE\"].includes(me.state)",
+      "replace": "true",
+      "test": "test/seat-budget.test.cjs",
+      "note": "暂离后继续消耗次数"
+    },
+    {
+      "id": "ask-dealt",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "hand.seats.some(s => s?.seat_id === seat && s.id === player)",
+      "replace": "hand.seats.some(s => s.id === player)",
+      "test": "test/seat-budget.test.cjs",
+      "note": "同一玩家重新入座，错将旧席发牌算到新席"
+    },
+    {
+      "id": "ask-boundary",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "const requestOnly = limits.mode === \"on_request\"",
+      "replace": "const requestOnly = false",
+      "test": "test/companion-questions.test.cjs",
+      "note": "只提问偷偷变成常驻"
+    }
+  ]
+}
+

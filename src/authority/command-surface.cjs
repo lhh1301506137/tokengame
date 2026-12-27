@@ -20,6 +20,7 @@
 
 const { ProbeError } = require("./event-store.cjs");
 const { TableOrchestrator } = require("./table-orchestrator.cjs");
+const { validQuestionFilter, questionOnlyFor, skipWorkFor } = require("../shared/question-claim.cjs");
 
 // 需要凭据授权的命令：任何会改变某一席位状态或以该席位名义说话的操作。
 // 只读投影不在其中；创建与加入房间此时还没有凭据可验。
@@ -38,6 +39,7 @@ const SEAT_AUTHORIZED = Object.freeze([
   "seat.connect",
   "seat.disconnect",
   "chat.say",
+  "ai.cancel_work",
   "ai.configure",
   "ai.set_mode",
   "ai.hide_local",
@@ -79,14 +81,33 @@ class CommandSurface {
     this.handlers = this.buildHandlers();
   }
 
+  games() {
+    return require("../game/registry.cjs").gameCatalog().filter(game => game.id === this.orchestrator.game.id);
+  }
+
+  previewInvite(code) { return this.orchestrator.rooms.previewInvite(code); }
+
   commandNames() {
     return Object.keys(this.handlers).sort();
   }
 
+  playerProfile(action, params) {
+    const rooms = this.orchestrator.rooms;
+    return rooms.playerWallet.profile(action, params, rooms.startingStack);
+  }
+
+  entryIdentity(params) {
+    if (params.without_ai !== undefined && typeof params.without_ai !== "boolean") {
+      throw new ProbeError("invalid_field", 400, { field: "without_ai" });
+    }
+    if (params.profile_key !== undefined) return this.orchestrator.rooms.playerWallet.identity(params.profile_key);
+    if (/^TG-[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(params.player_id)) throw new ProbeError("player_key_required", 403);
+    return null;
+  }
+
   dispatch(command, params = {}) {
     const name = requiredString(command, "command", 64);
-    const handler = this.handlers[name];
-    if (handler === undefined) {
+    if (!Object.hasOwn(this.handlers, name)) {
       throw new ProbeError("unknown_command", 404, {
         command: name,
         known_commands: this.commandNames(),
@@ -95,10 +116,12 @@ class CommandSurface {
     if (params === null || typeof params !== "object" || Array.isArray(params)) {
       throw new ProbeError("invalid_field", 400, { field: "params" });
     }
+    if (name === "view.seat") this.orchestrator.rooms.releaseExpiredSeats();
     if (SEAT_AUTHORIZED.includes(name)) {
-      // 私有读取/模型回路不能在到期 tick 之前偷用已经过期的席位。规则仍由 RoomStore
-      // 结算，本层只在这几条认证边界主动问一次，不复制保留窗的时间判断。
-      if (["ai.configure", "ai.take_intents", "ai.start", "ai.resolve", "view.hand"].includes(name)) {
+      // 公开发言、开关、私有读取与模型回路都不能在到期 tick 前使用过期席位。
+      // 规则仍由 RoomStore 结算，本层只在认证边界主动问一次。
+      if (["room.confirm_public_scope", "chat.say", "ai.set_mode", "ai.configure", "ai.hide_local",
+        "ai.cancel_work", "ai.take_intents", "ai.start", "ai.resolve", "view.hand"].includes(name)) {
         this.orchestrator.rooms.releaseExpiredSeats();
       }
       // 凭据授权。内核在进程内可信，命令面才是信任边界：不验证就等于任何调用者
@@ -108,7 +131,7 @@ class CommandSurface {
         params.recovery_credential,
       );
     }
-    return handler(params);
+    return this.handlers[name](params);
   }
 
   buildHandlers() {
@@ -116,8 +139,14 @@ class CommandSurface {
     return {
       // ------------------------------------------------------------ 房间与席位
       "room.create": (p) => {
+        const playerIdentity = this.entryIdentity(p);
+        if (p.game_id !== undefined && p.game_id !== o.game.id) throw new ProbeError("unknown_game", 400);
         const created = o.createRoom({
-          hostPlayerId: p.player_id,
+          hostPlayerId: playerIdentity?.id ?? p.player_id,
+          entryDigest: p.entry_digest,
+          initialConnectionRequired: p.initial_connection_required === true,
+          withoutAi: p.without_ai === true,
+          playerIdentity,
           tableRulesVersion: p.table_rules_version,
           ...(p.max_seats === undefined ? {} : { maxSeats: p.max_seats }),
         });
@@ -140,8 +169,13 @@ class CommandSurface {
       }),
 
       "room.join": (p) => {
+        const playerIdentity = this.entryIdentity(p);
         const joined = o.joinRoom({
-          playerId: p.player_id,
+          playerId: playerIdentity?.id ?? p.player_id,
+          entryDigest: p.entry_digest,
+          initialConnectionRequired: p.initial_connection_required === true,
+          withoutAi: p.without_ai === true,
+          playerIdentity,
           inviteCode: p.invite_code,
         });
         return {
@@ -164,6 +198,8 @@ class CommandSurface {
         connected: o.rooms.markConnected({
           seatId: p.seat_id,
           connectionId: p.connection_id,
+          webLease: p.web_lease,
+          renewOnly: p.renew_only === true,
         }).payload,
       }),
 
@@ -171,22 +207,31 @@ class CommandSurface {
         disconnected: o.rooms.markDisconnected({
           seatId: p.seat_id,
           connectionId: p.connection_id,
+          webLease: p.web_lease,
         }).payload,
       }),
 
-      "seat.ready": (p) => ({
-        ready: o.setReady({ seatId: p.seat_id, ready: p.ready !== false }).payload,
-      }),
+      "seat.ready": (p) => {
+        const seat = o.setReady({ seatId: p.seat_id, ready: p.ready !== false,
+          expectedParticipation: p.expected_participation });
+        return { ready: { state: seat.state, sit_out_after_hand: seat.sit_out_after_hand } };
+      },
 
       "seat.refill_test_chips": (p) => ({
-        refilled: o.rooms.refillTestChips({ seatId: p.seat_id }),
+        refilled: o.rooms.refillTestChips({ seatId: p.seat_id, expectedHandIndex: p.expected_hand_index }),
       }),
 
-      "seat.sit_out_after_hand": (p) => ({
-        scheduled: o.rooms.requestSitOutAfterHand({ seatId: p.seat_id }).payload,
-      }),
+      "seat.sit_out_after_hand": (p) => {
+        const seat = o.rooms.requestSitOutAfterHand({ seatId: p.seat_id,
+          expectedParticipation: p.expected_participation });
+        return { scheduled: { state: seat.state, sit_out_after_hand: seat.sit_out_after_hand } };
+      },
 
-      "seat.leave": (p) => ({ fenced: o.rooms.leaveTable({ seatId: p.seat_id }).payload }),
+      "seat.leave": (p) => {
+        const left = o.rooms.leaveTable({ seatId: p.seat_id,
+          expectedParticipation: p.expected_participation });
+        return { fenced: left.privacy_fence, ...(left.cash_out && { cash_out: left.cash_out }) };
+      },
 
       // ---------------------------------------------------------------- 牌局
       "hand.evaluate_start": () => o.evaluateStart(),
@@ -213,6 +258,7 @@ class CommandSurface {
         const envelope = o.act({
           playerId,
           type: p.action,
+          targetPlayerId: p.target_player_id,
           ...(p.amount === undefined ? {} : { amount: p.amount }),
           handId: p.hand_id,
           expectedRevision: p.expected_revision,
@@ -263,6 +309,7 @@ class CommandSurface {
           seatId: p.seat_id,
           text: p.text,
           ...(p.channel === undefined ? {} : { channel: p.channel }),
+          ...(p.question_hand_id === undefined ? {} : { questionHandId: p.question_hand_id }),
           idempotencyKey: p.idempotency_key,
         });
         return {
@@ -274,6 +321,8 @@ class CommandSurface {
       },
 
       // ---------------------------------------------------------------- AI
+      "ai.cancel_work": (p) => o.ai.cancelBindingWork(p.seat_id, p.expected_revision, p.operation_id),
+
       // 真人配置只透传本席和内核合同；人格、档案身份与限额判定不进入命令适配层。
       "ai.configure": (p) => o.ai.configureSeatAi({
         seatId: p.seat_id,
@@ -284,7 +333,23 @@ class CommandSurface {
       // 适配器取走意图 -> 自己调模型 -> ai.start + ai.resolve 回填。
       // 命令面不调模型：它跑在权威侧，不该有出网能力。
       // 只取走本席的意图。适配器只该看见自己负责那些席的待办。
-      "ai.take_intents": (p) => ({ intents: o.takeIntents({ seatId: p.seat_id }) }),
+      "ai.take_intents": (p) => {
+        if (p.expected_work_revision !== undefined && p.expected_work_revision !== o.ai.requireSeat(p.seat_id).work_revision) {
+          throw new ProbeError("model_binding_changed", 409);
+        }
+        if (!validQuestionFilter(p)) throw new ProbeError("invalid_field", 400, { field: "question_only" });
+        const skipWork = skipWorkFor(p, o.ai.handIndex);
+        if (!skipWork && !questionOnlyFor(p, o.ai.handIndex)) return { intents: o.takeIntents({ seatId: p.seat_id }) };
+        const room = o.rooms.requireRoom();
+        const { intents, skippedHand } = o.ai.claimWork({ seatId: p.seat_id }, {
+          questionOnly: !skipWork, skipWork, handActive: o.hand?.status === "active",
+        });
+        if (skippedHand === undefined) return { intents };
+        return { intents, skipped: {
+          reason: skipWork ? "not_requested" : "no_pending_question", hand_index: skippedHand, seat_id: p.seat_id,
+          room_id: room.room_id, room_binding_id: room.room_binding_id,
+        } };
+      },
 
       // 只收权威生成的 intent_id（F5 要求 2）。
       //
@@ -324,26 +389,54 @@ class CommandSurface {
       }),
 
       // ------------------------------------------------------------ 只读投影
-      "view.projection": () => o.projection(),
+      "view.projection": (p) => {
+        const result = o.projection({ includeTimeline: p.omit_public_timeline !== true });
+        if (p.include_table_revision === true) result.table_revision = o.rooms.sequence;
+        return result;
+      },
 
-      "view.timeline": (p) => ({
-        timeline: o.ai.publicTimeline(
-          p.viewer_seat_id === undefined ? {} : { viewerSeatId: p.viewer_seat_id },
-        ),
-      }),
+      "view.timeline": (p) => {
+        // 裸读和仅指定公开席位号的旧调用均可读公共发言，不能据此探知谁隐藏了谁。
+        if (p.viewer_seat_id === undefined || p.recovery_credential === undefined) {
+          return { timeline: o.ai.publicTimeline() };
+        }
+        o.rooms.releaseExpiredSeats();
+        const viewer = o.rooms.requireSeatCredential(p.seat_id, p.recovery_credential);
+        if (viewer.seat_id !== p.viewer_seat_id) {
+          throw new ProbeError("recovery_credential_rejected", 403);
+        }
+        const result = o.ai.viewerTimeline(viewer.seat_id, p.include_table_ai === true ? p.timeline_check : undefined);
+        if (p.include_table_ai === true) {
+          result.table_ai = {
+            room_id: viewer.room_id,
+            table_revision: o.rooms.sequence,
+            hand_id: o.hand?.id ?? null,
+            hand_revision: o.hand?.revision ?? null,
+            seats: o.rooms.occupiedSeats().map(seat => o.ai.tableSeatState(seat.seat_id, viewer.seat_id)),
+          };
+        }
+        return result;
+      },
 
       // 私密视图。dispatch 已用 requireSeatCredential 证明调用者拥有该席，这里才敢把
       // seat_id 当 viewerId 用。牌局不存在时返回 null，不是错误——开局前问牌很正常。
-      "view.hand": (p) => ({ hand: o.seatHandView(p.seat_id) }),
+      "view.hand": (p) => {
+        const hand = o.seatHandView(p.seat_id);
+        const result = { hand };
+        if (p.include_work_revision === true) result.work_revision = o.ai.requireSeat(p.seat_id).work_revision;
+        if (!Object.hasOwn(p, "review_after")) return result;
+        const window = o.seatReviewWindow(p.seat_id, p.review_after);
+        return window ? { ...result, review_window: window } : result;
+      },
 
       "view.seat": (p) => ({
         seat: o.rooms.seatState(requiredString(p.seat_id, "seat_id", 64)),
         ai: o.ai.seatState(requiredString(p.seat_id, "seat_id", 64)),
       }),
 
-      "view.room_events": () => ({ events: o.rooms.events.map((event) => ({ ...event })) }),
+      "view.room_events": () => ({ events: structuredClone(o.rooms.events) }),
 
-      "view.ai_events": () => ({ events: o.ai.events.map((event) => ({ ...event })) }),
+      "view.ai_events": () => ({ events: structuredClone(o.ai.events) }),
     };
   }
 }

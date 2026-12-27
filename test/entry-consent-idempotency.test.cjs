@@ -39,6 +39,16 @@ function host() {
   return { web, core, surface, advance: (ms) => { now += ms; }, now: () => now };
 }
 
+test("即使入座身份完全相同，建房键也不能回放加入的回执", () => {
+  // 目前建房与加入的 identity 序列化形状不同。单独验证类型本身也是隔离条件。
+  const { web } = host();
+  const key = "x".repeat(MIN_ENTRY_KEY_LENGTH);
+  const receipt = { session_token: "synthetic-join" };
+  web.rememberEntry("join", key, "same-owner", receipt);
+  assert.equal(web.entryReplay("join", key, "same-owner"), receipt);
+  assert.throws(() => web.entryReplay("create", key, "same-owner"), { code: "entry_key_conflict" });
+});
+
 // postCreate / postJoin 通过 sendJson 回写，这里用一个最小的 response 替身把它接下来。
 // 直接调方法而不起 HTTP：入口幂等是协调器的职责，与传输无关。
 function fakeResponse() {
@@ -67,6 +77,51 @@ async function join(ctx, body) {
 const KEY_A = "entry-key-aaaaaaaaaaaaaaaaaaaa";
 const KEY_B = "entry-key-bbbbbbbbbbbbbbbbbbbb";
 
+test("建房和加入可以从第一条注册就关闭搭档，入口重试不能改变选择或覆盖后来主动开启", async () => {
+  const ctx = host(), { ai } = ctx.surface.orchestrator;
+  const hostEntry = { player_id: "p1", entry_key: KEY_A, without_ai: true };
+  const a = (await create(ctx, hostEntry)).body;
+  const guestEntry = { player_id: "p2", entry_key: KEY_B, without_ai: true, invite_code: a.invite_code };
+  const b = (await join(ctx, guestEntry)).body;
+  const registered = ai.events.filter(e => e.type === "SEAT_AI_REGISTERED").map(e => e.payload);
+  assert.deepEqual(registered.map(e => [e.seat_id, e.mode, e.status]), [[a.seat_id, "OFF", "OFF"], [b.seat_id, "OFF", "OFF"]]);
+  for (const p of [a, b]) {
+    const s = ai.requireSeat(p.seat_id);
+    assert.equal(s.mode, "OFF");
+    assert.equal(s.status, "OFF");
+    assert.equal(s.public_scope_confirmation, null);
+    assert.equal(Object.hasOwn(p, "without_ai"), false);
+    ctx.surface.orchestrator.confirmPublicScope({ seatId: p.seat_id, acknowledged: true });
+    assert.equal(ai.requireSeat(p.seat_id).mode, "OFF");
+  }
+  await assert.rejects(create(ctx, { ...hostEntry, without_ai: false }), { code: "entry_key_conflict" });
+  await assert.rejects(join(ctx, { ...guestEntry, without_ai: undefined }), { code: "entry_key_conflict" });
+  ai.setSeatAiMode({ seatId: b.seat_id, mode: "ON" });
+  ctx.surface.orchestrator.bindSeat(b.seat_id, "p2");
+  assert.equal((await join(ctx, guestEntry)).body.session_token, b.session_token);
+  assert.equal(ai.requireSeat(b.seat_id).mode, "ON");
+  assert.equal(ai.requireSeat(a.seat_id).mode, "OFF");
+  assert.equal((await create(ctx, hostEntry)).body.session_token, a.session_token);
+  assert.equal(ai.events.filter(e => e.type === "SEAT_AI_REGISTERED").length, 2);
+});
+
+test("入口禁用选项严格校验，默认行为不变，拒绝异常值时没有占座", async () => {
+  const ctx = host();
+  for (const without_ai of [1, null, "true", {}, [true]]) {
+    const body = { player_id: "p1", without_ai, entry_key: KEY_A, table_rules_version: RULES };
+    await assert.rejects(create(ctx, body), { code: "invalid_field" });
+    assert.throws(() => ctx.surface.dispatch("room.create", body), { code: "invalid_field" });
+  }
+  assert.equal(ctx.surface.orchestrator.rooms.room, null);
+  const a = (await create(ctx, { player_id: "p1", entry_key: KEY_A })).body;
+  assert.equal(ctx.surface.orchestrator.ai.requireSeat(a.seat_id).mode, "ON");
+  const body = { player_id: "p2", invite_code: a.invite_code, without_ai: 0 };
+  await assert.rejects(join(ctx, body), { code: "invalid_field" });
+  assert.throws(() => ctx.surface.dispatch("room.join", body), { code: "invalid_field" });
+  assert.equal(ctx.web.sessions.size, 1);
+  assert.equal(ctx.surface.orchestrator.rooms.occupiedSeats().length, 1);
+});
+
 // 同意门必须在入口页那一屏就能显示出来，而这取决于它挂在 DOM 的什么位置。
 //
 // 这条测试的由来：#scope-gate 原先嵌在 #table-main 里面，而入口页阶段 #table-main 带着
@@ -76,12 +131,24 @@ const KEY_B = "entry-key-bbbbbbbbbbbbbbbbbbbb";
 //
 // 用文本位置判定而不是起浏览器：这一条问的是「标签的嵌套关系」，那是源文件里就定下来的
 // 事实。放进单元测试意味着它跟着每次 npm test 一起跑，不必等一轮五分钟的验收。
-test("同意门在 DOM 里是两个 main 的兄弟节点，不在任何一个里面", () => {
+test("同意门在入口、个人面板和牌桌等所有 main 之外", () => {
   const file = path.resolve(__dirname, "../web/table/index.html");
-  const html = fs.readFileSync(file, "utf8");
+  const html = fs.readFileSync(file, "utf8").replace(/<!--[\s\S]*?-->/g, "");
 
   const gate = html.indexOf('id="scope-gate"');
   assert.notEqual(gate, -1, "找不到 #scope-gate");
+  // 入口与同意门之间还能新增其他页面。检查所有 main 的闭合，避免只查入口的首个结束标签。
+  let active = null;
+  for (const [tag] of html.slice(0, gate).matchAll(/<\/?main\b[^>]*>/gi)) {
+    if (tag.startsWith("</")) {
+      assert.ok(active, "页面存在多余的 main 结束标记");
+      active = null;
+    } else {
+      assert.equal(active, null, "main 不应互相嵌套");
+      active = tag;
+    }
+  }
+  assert.equal(active, null, "确认框被页面包在了 main 中");
   assert.equal(html.indexOf('id="scope-gate"', gate + 1), -1, "#scope-gate 出现了多次");
 
   const entryMain = html.indexOf('id="entry-view"');

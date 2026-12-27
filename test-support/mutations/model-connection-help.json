@@ -11,8 +11,8 @@
     {
       "id": "host-seen-without-current-local-receipt-shows-success",
       "file": "web/table/table.js",
-      "find": "const connected = available && bound && !state.disconnected && agent.driverReady === true;",
-      "replace": "const connected = available && bound && !state.disconnected;"
+      "find": "const connected = available && bound && agent.driverReady === true;",
+      "replace": "const connected = available && bound;"
     }
   ]
 }

@@ -5,8 +5,8 @@
     {
       "id": "ordinary-entry-bypasses-device-readiness",
       "file": "web/table/table.js",
-      "find": "const deviceReady = () => local !== null && local.snapshot().approved === true && local.snapshot().deviceDriverReady === true;",
-      "replace": "const deviceReady = () => true;",
+      "find": "      return view?.approved === true && view.deviceDriverReady === true && gameSessionFitsTable(view, state.view);",
+      "replace": "      return gameSessionFitsTable(view ?? {}, state.view);",
       "test": "test/table-wake-bootstrap.test.cjs",
       "note": "没有已批准就绪设备时，普通提交不得申请远端授权；禁用按钮之外仍有行为防线。"
     },

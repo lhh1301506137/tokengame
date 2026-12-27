@@ -1,0 +1,146 @@
+{
+  "name": "desktop-turn",
+  "notes": "桌面回桌后采用新视图再开放操作。出牌回执与原手、原版本对应，未知时等待成功核对。",
+  "mutations": [
+    {
+      "id": "window-focus",
+      "file": "web/table/table.js",
+      "needle": "Date.now() - state.lastSyncAt >= 700",
+      "replacement": "Date.now() - state.lastSyncAt > 700",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "repeat-focus",
+      "file": "web/table/table.js",
+      "needle": "event?.type === \"focus\" && !state.checkingTurn",
+      "replacement": "event?.type === \"focus\"",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "fresh-start",
+      "file": "web/table/table.js",
+      "needle": "state.checkingTurn = true;",
+      "replacement": "state.checkingTurn = false;",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "old-within-window",
+      "file": "web/table/table.js",
+      "needle": "void refresh();\n    return;\n  }\n  if (state.view) showChatTurn",
+      "replacement": "void pollIfIdle();\n    return;\n  }\n  if (state.view) showChatTurn",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "wake-expiry",
+      "file": "web/table/table.js",
+      "needle": "if (Date.now() >= state.pollRequests.get(controller))",
+      "replacement": "if (Date.now() > state.pollRequests.get(controller))",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "history-return",
+      "file": "web/table/table.js",
+      "needle": "event?.persisted === true",
+      "replacement": "false",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "close-on-hide",
+      "file": "web/table/table.js",
+      "needle": "if (document.hidden) {\n    actionPrompt?.close();",
+      "replacement": "if (document.hidden) {",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "panel-hand",
+      "file": "web/table/table.js",
+      "needle": "panel.hand_id !== frame.hand.hand_id",
+      "replacement": "false",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "panel-revision",
+      "file": "web/table/table.js",
+      "needle": "panel.expected_revision !== frame.hand.revision",
+      "replacement": "false",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "bad-action",
+      "file": "web/table/table.js",
+      "needle": "panel.legal_actions.some(action => !action || typeof action.type !== \"string\")",
+      "replacement": "false",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "visible-submit",
+      "file": "web/table/table.js",
+      "needle": "!state.pollingStopped && !document.hidden && !state.checkingTurn",
+      "replacement": "!state.pollingStopped && !state.checkingTurn",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "fresh-submit",
+      "file": "web/table/table.js",
+      "needle": "!state.pollingStopped && !document.hidden && !state.checkingTurn",
+      "replacement": "!state.pollingStopped && !document.hidden",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "turn-cue",
+      "file": "web/table/table.js",
+      "needle": "kind !== \"connected\" || state.checkingTurn",
+      "replacement": "kind !== \"connected\"",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "stale-draft",
+      "file": "web/table/table.js",
+      "needle": "!!state.checkingTurn || sending ||",
+      "replacement": "sending ||",
+      "test": "test/table-ui-layout.test.cjs"
+    },
+    {
+      "id": "receipt-ok",
+      "file": "web/table/table.js",
+      "needle": "payload?.ok !== true || receipt?.accepted !== true",
+      "replacement": "receipt?.accepted !== true",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "receipt-accepted",
+      "file": "web/table/table.js",
+      "needle": "receipt?.accepted !== true",
+      "replacement": "!receipt?.accepted",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "receipt-hand",
+      "file": "web/table/table.js",
+      "needle": "receipt.hand_id !== request.hand || receipt.revision !== request.revision + 1",
+      "replacement": "receipt.revision !== request.revision + 1",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "receipt-version",
+      "file": "web/table/table.js",
+      "needle": "receipt.revision !== request.revision + 1",
+      "replacement": "receipt.revision <= request.revision",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "lost-ack",
+      "file": "web/table/table.js",
+      "needle": "!request.accepted && !request.checking",
+      "replacement": "!request.accepted",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "same-recovery",
+      "file": "web/table/table.js",
+      "needle": "handSubmission.checking || panel.hand_id !== handSubmission.hand",
+      "replacement": "panel.hand_id !== handSubmission.hand",
+      "test": "test/turn-handoff.test.cjs"
+    }
+  ]
+}

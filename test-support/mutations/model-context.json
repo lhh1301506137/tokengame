@@ -13,8 +13,8 @@
     {
       "id": "context-returns-live-source-reference",
       "file": "src/authority/seat-ai-store.cjs",
-      "find": "    return clone(seat.active_turn.context);",
-      "replace": "    return seat.active_turn.context;",
+      "find": "    return { ...clone(turn.context), ...(turn.configuration_snapshot === undefined ? {} : {",
+      "replace": "    return { ...turn.context, ...(turn.configuration_snapshot === undefined ? {} : {",
       "note": "进程内调用方修改响应能改掉权威的来源审计事实。"
     },
     {
@@ -33,30 +33,30 @@
     },
     {
       "id": "context-keeps-oldest-not-newest-timeline",
-      "file": "src/authority/table-orchestrator.cjs",
-      "find": "      timeline: timeline.slice(-50),",
-      "replace": "      timeline: timeline.slice(0, 50),",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (this.#recentSpeech.length > MODEL_SPEECH_LIMIT) this.#recentSpeech.shift();",
+      "replace": "if (this.#recentSpeech.length > MODEL_SPEECH_LIMIT) this.#recentSpeech.pop();",
       "note": "超过50条后最新公开发言被排除，模型使用的历史越来越陈旧。"
     },
     {
       "id": "context-lies-about-truncation",
       "file": "src/authority/table-orchestrator.cjs",
-      "find": "      timeline_truncated: timeline.length > 50,",
+      "find": "      timeline_truncated: total > timeline.length,",
       "replace": "      timeline_truncated: false,",
       "note": "历史已截断却声称完整。"
     },
     {
       "id": "context-total-means-returned-count",
       "file": "src/authority/table-orchestrator.cjs",
-      "find": "      timeline_total: timeline.length,",
-      "replace": "      timeline_total: Math.min(50, timeline.length),",
+      "find": "      timeline_total: total,",
+      "replace": "      timeline_total: timeline.length,",
       "note": "total退化成返回条数，丢失真实公开历史总量。"
     },
     {
       "id": "private-context-stored-in-start-event",
       "file": "src/authority/command-surface.cjs",
       "find": "        return { started, model_context: o.modelContext({ seatId: p.seat_id, turnId: started.turn_id }) };",
-      "replace": "        const modelContext = o.modelContext({ seatId: p.seat_id, turnId: started.turn_id });\n        started.model_context = modelContext;\n        return { started, model_context: modelContext };",
+      "replace": "        const modelContext = o.modelContext({ seatId: p.seat_id, turnId: started.turn_id });\n        o.ai.events.find(e => e.type === \"SEAT_AI_EVALUATION_STARTED\" && e.payload.turn_id === started.turn_id).payload.model_context = modelContext;\n        return { started, model_context: modelContext };",
       "note": "把私有上下文塞进started事件payload，权威事件记录于是含本席底牌，而不是仅在私有响应中返回。"
     }
   ],

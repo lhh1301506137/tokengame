@@ -1,0 +1,41 @@
+{
+  "name": "rejoin-hand-isolation",
+  "note": "同一玩家重新入座时，开局座位对私牌、操作和亮牌的约束必须仍然有效。",
+  "mutations": [
+    {
+      "id": "deal-view-by-player-only",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "const inHand = playerId !== undefined && this.#dealtSeat.get(playerId) === seatId;",
+      "replacement": "const inHand = playerId !== undefined;",
+      "test": "test/rejoin-hand-isolation.test.cjs"
+    },
+    {
+      "id": "allow-replacement-reveal",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "    const seat = this.#checkDealtSeat(input.playerId, \"reveal_not_allowed\");",
+      "replacement": "    const seat = this.rooms.seats.get(this.playerToSeat.get(input.playerId));",
+      "test": "test/rejoin-hand-isolation.test.cjs"
+    },
+    {
+      "id": "allow-replacement-action",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "    const seat = this.#checkDealtSeat(input.playerId, \"not_players_turn\");",
+      "replacement": "    const seat = this.rooms.seats.get(this.playerToSeat.get(input.playerId));",
+      "test": "test/rejoin-hand-isolation.test.cjs"
+    },
+    {
+      "id": "link-previous-seat",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "const handSeat = dealt && (dealt.seat_id === undefined || dealt.seat_id === seat.seat_id) ? dealt : null;",
+      "replacement": "const handSeat = dealt ?? null;",
+      "test": "test/rejoin-hand-isolation.test.cjs"
+    },
+    {
+      "id": "reveal-button-for-replacement",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "&& viewerSeat?.in_hand === true\n      && hand.settlement.winner_ids.includes(viewerSeat.player_id),",
+      "replacement": "&& viewerSeat !== null\n      && hand.settlement.winner_ids.includes(viewerSeat.player_id),",
+      "test": "test/rejoin-hand-isolation.test.cjs"
+    }
+  ]
+}

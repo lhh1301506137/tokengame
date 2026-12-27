@@ -122,6 +122,13 @@ const ERROR_CLASSES = Object.freeze({
     "invalid_duration_ms",
     "invalid_expected_revision",
     "invalid_field",
+    "invalid_roster",
+    "invalid_three_cards",
+    "unknown_game",
+    "room_scope_required",
+    "room_scope_mismatch",
+    "player_identity_invalid",
+    "player_partner_invalid",
     "field_too_long",
     "message_too_long",
     "model_connection_invalid",
@@ -131,6 +138,7 @@ const ERROR_CLASSES = Object.freeze({
   ]),
   // 身份或授权不成立。适配器要么补身份，要么走恢复流程；不能靠重试。
   identity: Object.freeze([
+    "agent_session_link_invalid",
     "agent_driver_not_ready",
     "agent_activation_rejected",
     "agent_challenge_rejected",
@@ -165,6 +173,7 @@ const ERROR_CLASSES = Object.freeze({
     "player_token_rejected",
     "recovery_credential_rejected",
     "seat_credential_revoked",
+    "player_key_required",
     "seat_handle_missing",
     "seat_handle_required",
     "seat_handle_unknown",
@@ -180,6 +189,7 @@ const ERROR_CLASSES = Object.freeze({
   // 当前状态下这个动作不成立。牌桌本来就会经过这些状态，UI 该照常显示，不该报错。
   // 这一类最容易被误当成 bug 上报，而那会让正常对局途中弹出一串技术错误。
   state: Object.freeze([
+    "api_input_cancelled",
     "driver_busy",
     "driver_cancelled",
     "driver_closed",
@@ -189,6 +199,7 @@ const ERROR_CLASSES = Object.freeze({
     "agent_pairing_pending",
     "agent_seat_in_use",
     "agent_driver_in_use",
+    "agent_game_session_writer_busy",
     "seat_ai_configuration_busy",
     "app_server_cancelled",
     "app_server_closed",
@@ -196,6 +207,7 @@ const ERROR_CLASSES = Object.freeze({
     "app_server_sources_changed",
     "app_server_source_policy_busy",
     "app_server_source_policy_required",
+    "app_server_thread_writer_busy",
     "app_server_turn_interrupted",
     "cancelled",
     "core_request_cancelled",
@@ -221,11 +233,22 @@ const ERROR_CLASSES = Object.freeze({
     "intent_not_found",
     "intent_seat_mismatch",
     "no_action_window",
+    "action_deadline_expired",
+    "not_players_turn",
+    "illegal_action",
+    "reveal_not_allowed",
     "no_active_hand",
     "player_binding_not_released",
     "request_window_missing",
     "room_already_exists",
+    "wallet_insufficient",
+    "wallet_relief_unavailable",
+    "settlement_invalid",
+    "wallet_store_busy",
+    "room_wallet_mismatch",
+    "player_seat_required",
     "room_full",
+    "room_preview_unavailable",
     "room_not_found",
     "seat_ai_off",
     "seat_already_registered",
@@ -250,6 +273,7 @@ const ERROR_CLASSES = Object.freeze({
   ]),
   // 配额与限流。等一会儿可能就好了，但等多久由权威说，适配器不该自己定重试节奏。
   quota: Object.freeze([
+    "api_rate_limited",
     "agent_capacity",
     "agent_profile_capacity",
     "ai_hand_quota_exhausted",
@@ -269,12 +293,19 @@ const ERROR_CLASSES = Object.freeze({
     "agent_profile_binding_mismatch",
     "seat_ai_configuration_conflict",
     "entry_key_conflict",
+    "entry_key_expired",
+    "invite_site_changed",
+    "test_chip_refill_stale",
+    "seat_participation_changed",
+    "connection_superseded",
     "wake_request_conflict",
     "wake_ack_conflict",
     "model_binding_request_conflict",
     "idempotency_key_conflict",
     "revision_conflict",
     "stale_hand_revision",
+    // 补复盘时公共与本席投影跨过一次行动。下一次只读同步会重取，不重放玩家操作。
+    "table_projection_changed",
   ]),
   // 传输层。核心不可达或答非所问。这一类是唯一「原样重试有意义」的。
   transport: Object.freeze([
@@ -295,9 +326,12 @@ const ERROR_CLASSES = Object.freeze({
   // queue 或 App Server 回合可能已经被宿主接收。即使底层表现为 I/O 错误，也不能按普通
   // 网络错误重发；App Server 的连接实例失效后也不能在同一实例上原样重试。
   execution_uncertain: Object.freeze([
+    "api_timeout", "api_unreachable",
+    // seat.connect 可能已落地。先按原入座回执确认，不能再次扣买入。
+    "connection_unconfirmed",
     "driver_cleanup_unconfirmed",
     "driver_host_failed",
-    "driver_response_timeout",
+    "driver_response_timeout", "agent_game_session_test_timeout",
     "driver_setup_timeout",
     "driver_task_outcome_unknown",
     "agent_cleanup_failed",
@@ -339,12 +373,23 @@ const ERROR_CLASSES = Object.freeze({
   // 两条码分居两侧，刻意不合成一个：协调器没设令牌（路整个关着）与插件没设令牌
   // （路开着但本进程无凭出示）要靠不同的人改不同的配置。合成之后读不出该改哪一边。
   configuration: Object.freeze([
+    "api_cli_args_forbidden", "api_missing_config", "api_tty_required", "api_input_failed", "api_access_denied", "api_request_invalid",
+    "agent_session_binding_unavailable",
+    "agent_session_model_unavailable",
+    "agent_runtime_settings_unconfirmed",
+    "app_server_default_effort_unconfirmed",
+    "app_server_session_model_unavailable",
+    "app_server_session_model_mismatch",
     "agent_driver_failed",
     "agent_driver_invalid",
     "agent_managed_package_unavailable",
     "agent_managed_capacity",
     "agent_maintenance_failed",
     "agent_task_binding_mismatch",
+    "agent_game_sessions_unavailable",
+    "agent_game_session_required",
+    "agent_game_session_game_unsupported",
+    "agent_game_session_not_found", "agent_game_session_already_managed",
     "driver_configuration_invalid",
     "agent_invalid_configuration",
     "agent_listen_failed",
@@ -441,6 +486,9 @@ const ERROR_CLASSES = Object.freeze({
     "ai_receipt_startup_failed",
     "internal_error",
     "invalid_core_response",
+    // The authority answered, but the seat or filtered work receipt was
+    // inconsistent. The claim might already have consumed the event.
+    "invalid_question_receipt",
     "wake_connector_protocol_invalid",
     "wake_connector_failed",
     // 入口接线/兜底错误不改变 HOST_PROFILES 的宿主验证状态。
@@ -455,6 +503,7 @@ const ERROR_CLASSES = Object.freeze({
   // 单列一类而不是并入 invalid_request：后者是「这次调用的参数不对」，可以换参数重来；
   // 这一类是「你我谈的不是同一份合同」，换参数没用，得改代码或改版本。
   contract: Object.freeze([
+    "api_response_invalid", "driver_invalid_output", "driver_response_too_large",
     "driver_response_invalid",
     "driver_runtime_invalid",
     "driver_runtime_mismatch",

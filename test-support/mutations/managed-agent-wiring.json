@@ -50,8 +50,8 @@
     {
       "id": "carrier-environment-not-snapshotted",
       "file": "src/run-agent.cjs",
-      "find": "env: { ...environment },",
-      "replace": "env: environment,",
+      "find": "managedDirectories(environment.TOKENGAME_AGENT_HOST).runs), env: { ...environment },\n",
+      "replace": "managedDirectories(environment.TOKENGAME_AGENT_HOST).runs), env: environment,\n",
       "note": "宿主环境对象原型不同不应误拒绝合法配置；进入工厂前取字符串快照。"
     }
   ],

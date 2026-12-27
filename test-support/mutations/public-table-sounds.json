@@ -1,0 +1,146 @@
+{
+  "name": "public-table-sounds",
+  "note": "公开事件窗口、同帧动作、临期和发言声、练习桌复用。",
+  "mutations": [
+    {
+      "id": "all-in-lost",
+      "file": "src/authority/table-orchestrator.cjs",
+      "test": "test/table-orchestrator.test.cjs",
+      "find": "event.payload.all_in === true && action !== \"all_in\"",
+      "replace": "false"
+    },
+    {
+      "id": "publish-street-as-move",
+      "file": "src/authority/table-orchestrator.cjs",
+      "test": "test/table-orchestrator.test.cjs",
+      "find": "? publicMove(this.game.id, event) : null",
+      "replace": "? publicMove(this.game.id, event) : {seat: 2, action: \"check\"}"
+    },
+    {
+      "id": "no-street-slot",
+      "file": "src/host/table-view-model.cjs",
+      "test": "test/table-orchestrator.test.cjs",
+      "find": "step: through - rows.length + i + 1",
+      "replace": "step: through - rows.length + recent_actions.length + 1"
+    },
+    {
+      "id": "old-hand",
+      "file": "src/host/table-view-model.cjs",
+      "test": "test/table-orchestrator.test.cjs",
+      "find": "hand.hand_id !== publicHand.hand_id ||",
+      "replace": "false ||"
+    },
+    {
+      "id": "over-window",
+      "file": "src/host/table-view-model.cjs",
+      "test": "test/table-orchestrator.test.cjs",
+      "find": "rows.length !== Math.min(RECENT_TABLE_EVENT_LIMIT, through)",
+      "replace": "rows.length !== through && rows.length !== RECENT_TABLE_EVENT_LIMIT"
+    },
+    {
+      "id": "copy-extra-field",
+      "file": "src/game/registry.cjs",
+      "test": "test/table-orchestrator.test.cjs",
+      "find": "return { seat, action, ...(committedAll",
+      "replace": "return { ...entry, seat, action, ...(committedAll"
+    },
+    {
+      "id": "step-replay",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "move.step <= last",
+      "replace": "move.step < last"
+    },
+    {
+      "id": "one-action-per-poll",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "return moves.slice(-3);",
+      "replace": "return moves.slice(-1);"
+    },
+    {
+      "id": "bridge-gap",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "next.step - from > 8",
+      "replace": "false"
+    },
+    {
+      "id": "drop-turn",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "else if (turn) at(\"turn\",",
+      "replace": "else if (turn && !moves.length) at(\"turn\","
+    },
+    {
+      "id": "unmute-hidden-msg",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "message.hidden || !(message.sequence > prev.sequence)",
+      "replace": "!(message.sequence > prev.sequence)"
+    },
+    {
+      "id": "speak-to-yourself",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "!self && chatSound === \"all\"",
+      "replace": "chatSound === \"all\""
+    },
+    {
+      "id": "no-final-warning",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "last ? \"last\" : \"urgent\"",
+      "replace": "\"urgent\""
+    },
+    {
+      "id": "observer-deal",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "deal && view.seats.some(s => s.seat_id === next.viewer && s.in_hand)",
+      "replace": "deal"
+    },
+    {
+      "id": "queue-social-on-mute",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "for (const node of socialVoices) detach(node);",
+      "replace": "void socialVoices;"
+    },
+    {
+      "id": "skip-keeps-delayed",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "for (const [node, start] of delayed) if (start > audio.currentTime) detach(node);",
+      "replace": "void delayed;"
+    },
+    {
+      "id": "all-in-after-board",
+      "file": "web/table/table-effects.js",
+      "test": "test/table-effects.test.cjs",
+      "find": "flips.push(timing.streetAt + revealTime(i)",
+      "replace": "flips.push(revealTime(i)"
+    },
+    {
+      "id": "wrong-variant",
+      "file": "web/table/practice.mjs",
+      "test": "test/practice-feedback.test.cjs",
+      "find": "action.type === \"raise_stake\" ? \"raise\" : action.type",
+      "replace": "action.type"
+    },
+    {
+      "id": "always-two-cards",
+      "file": "web/table/practice.mjs",
+      "test": "test/practice-feedback.test.cjs",
+      "find": "after.config.game === \"zhajinhua\" ? \"dealThree\" : \"deal\"",
+      "replace": "\"deal\""
+    },
+    {
+      "id": "step-as-cards",
+      "file": "web/table/practice.mjs",
+      "test": "test/practice-feedback.test.cjs",
+      "find": "after.hand.round > before.hand.round",
+      "replace": "false"
+    }
+  ]
+}

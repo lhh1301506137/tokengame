@@ -12,12 +12,35 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const {
-  chipConservation, degradationVerdict, handCoverage,
+  chipConservation, degradationVerdict, handCoverage, chipSnapshot,
 } = require("../test-support/acceptance-result.cjs");
 
 const MJS = path.join(__dirname, "..", "test-support", "table-web-acceptance.mjs");
 
 // ---- 筹码守恒 ----
+
+test("同帧金额在派彩前计入底池，派彩后只计筹码，允许非默认买入", () => {
+  const hand = {handIndex: 2, pot: 6, handStatus: "active",
+    seats: [{stack: 377, committed: 2}, {stack: 415, committed: 4}]};
+  assert.equal(chipSnapshot(hand).total, 798);
+  hand.handStatus = "complete";
+  for (const delta of [-1, 0, 1]) {
+    hand.seats[0].stack = 383 + delta;
+    assert.equal(chipSnapshot(hand).total, 798 + delta);
+  }
+  hand.handStatus = "active";
+  assert.equal(chipSnapshot(hand).total, 805);
+});
+
+test("缺少阶段、金额失效或投入不符时拒绝生成守恒凭据", () => {
+  const before = {handIndex: 0, pot: 0, handStatus: null, seats: [{stack: 200, committed: 0}]};
+  assert.equal(chipSnapshot(before).total, 200);
+  for (const invalid of [{handIndex: 1}, {handStatus: undefined}, {seats: []},
+    {handStatus: "complete", pot: 1}, {seats:[{stack: -1, committed: 0}]},
+    {seats:[{stack: 0.5, committed: 0}]}, {seats:[{stack: NaN, committed: 0}]}]) {
+    assert.equal(chipSnapshot({...before, ...invalid}).total, null);
+  }
+});
 
 test("守恒：手内 stack 已扣下注，加上池等于起始总额，两边界都不触发", () => {
   const verdict = chipConservation({
@@ -257,7 +280,7 @@ test("浏览器脚本引入并使用了这三个判定式，而不是自己另�
   // 抽出来又不用，等于测了一份没人跑的代码。这条盯住调用点。
   const source = fs.readFileSync(MJS, "utf8");
   assert.match(source, /chipConservation,\s*degradationVerdict,\s*handCoverage,/);
-  for (const name of ["chipConservation(", "degradationVerdict(", "handCoverage("]) {
+  for (const name of ["chipSnapshot(", "chipConservation(", "degradationVerdict(", "handCoverage("]) {
     assert.ok(source.includes(name), `浏览器脚本应调用 ${name}`);
   }
 });

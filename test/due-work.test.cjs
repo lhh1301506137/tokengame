@@ -221,6 +221,20 @@ test("不吞真错误：no_active_hand 被当作没什么可做，tick 继续走
   assert.equal(released, true, "no_active_hand 之后不得跳过释放与开局");
 });
 
+// 高负载下一个事件循环周期就可能超过 40ms。等待真实的第二次回调，
+// 有界退出，且即使断言失败也不把计时器留给后面的测试。
+async function observeRepeats(driver, count) {
+  const deadline = performance.now() + 1000;
+  try {
+    while (count() < 2 && performance.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return count();
+  } finally {
+    driver.stop();
+  }
+}
+
 test("定时器：start/stop 可重复调用，且 unref 后不持有进程", async () => {
   const ctx = harness();
   const driver = createDueWorkDriver({ orchestrator: ctx.orchestrator, intervalMs: 5 });
@@ -230,10 +244,8 @@ test("定时器：start/stop 可重复调用，且 unref 后不持有进程", as
   driver.start();
   assert.equal(driver.running, true);
 
-  await new Promise((resolve) => setTimeout(resolve, 40));
-  assert.ok(driver.ticks > 1, `定时器应当反复走表，实得 ${driver.ticks}`);
-
-  driver.stop();
+  const observed = await observeRepeats(driver, () => driver.ticks);
+  assert.ok(observed > 1, `定时器应当反复走表，实得 ${observed}`);
   driver.stop();
   assert.equal(driver.running, false);
   const settled = driver.ticks;
@@ -254,8 +266,7 @@ test("定时器：tick 抛错不掀进程、不停表，错误交给 onError", a
   };
 
   driver.start();
-  await new Promise((resolve) => setTimeout(resolve, 40));
-  driver.stop();
+  await observeRepeats(driver, () => seen.length);
 
   assert.ok(seen.length > 1, `应当反复上报而不是停表，实得 ${seen.length} 次`);
   assert.equal(seen[0], "some_real_failure");

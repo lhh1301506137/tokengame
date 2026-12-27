@@ -7,8 +7,8 @@ const { randomUUID, createHash } = require("node:crypto");
 const { types: { isProxy } } = require("node:util");
 const { connectionOrigin } = require("../shared/model-connection-file.cjs");
 const { agentError, AGENT_POLICY_VERSION, UUID } = require("../shared/agent-protocol.cjs");
-const { isGameTaskState } = require("../shared/game-task-state.cjs");
-const { AI_PROFILE_SCHEMA, AI_PROFILE_STORE_SCHEMA, AI_PROFILE_STORE_LIMITS,
+const { isGameTaskState, isGameSessionId } = require("../shared/game-task-state.cjs");
+const { aiProfileSchema, AI_PROFILE_STORE_SCHEMA, AI_PROFILE_STORE_LIMITS,
   validateAiProfileContent } = require("../shared/ai-profile.cjs");
 
 const PRIVATE_FILE_BYTES = 16 * 1024;
@@ -62,9 +62,14 @@ function validateSeatGameTasks(value) {
     || value.schema !== SEAT_GAME_TASK_SCHEMA || Object.keys(value).length !== 2
     || !Array.isArray(value.entries) || value.entries.length > SEAT_GAME_TASK_LIMITS.entries
     || value.entries.some((entry) => !entry || typeof entry !== "object" || Array.isArray(entry)
-      || !Object.hasOwn(entry, "scope") || !Object.hasOwn(entry, "task") || Object.keys(entry).length !== 2
+      || !Object.hasOwn(entry, "scope") || !Object.hasOwn(entry, "task")
+      || Object.keys(entry).some(key => !["scope", "task", "game_origin", "adopted_thread_id"].includes(key))
+      || (Object.hasOwn(entry, "game_origin") && connectionOrigin(entry.game_origin) !== entry.game_origin)
       || typeof entry.scope !== "string" || !/^[a-f0-9]{64}$/.test(entry.scope)
-      || !isGameTaskState(entry.task))
+      || !isGameTaskState(entry.task)
+      || (Object.hasOwn(entry, "adopted_thread_id") && (!entry.game_origin
+        || typeof entry.adopted_thread_id !== "string" || !UUID.test(entry.adopted_thread_id)
+        || (entry.task.runtime !== null && entry.task.runtime.thread_id !== entry.adopted_thread_id))))
     || new Set(value.entries.map((entry) => entry.scope)).size !== value.entries.length) {
     throw agentError("agent_state_unavailable", 503);
   }
@@ -72,7 +77,7 @@ function validateSeatGameTasks(value) {
 }
 
 function assertOtherTasksResolved(registry, scope = null) {
-  if (registry.entries.some((entry) => entry.scope !== scope && entry.task.state !== "owned")) {
+  if (registry.entries.some((entry) => entry.scope !== scope && !["owned", "allocated", "resume_pending"].includes(entry.task.state))) {
     throw agentError("agent_state_unavailable", 503);
   }
 }
@@ -88,11 +93,11 @@ function profileExpectedRevision(options) {
   return field.value;
 }
 
-function profileSnapshot(store) {
+function profileSnapshot(store, revision) {
   if (store === null) return null;
-  const current = store.revisions.at(-1);
-  return { schema: AI_PROFILE_SCHEMA, profile_id: store.profile_id, revision: current.revision,
-    content: validateAiProfileContent(current.content) };
+  const current = revision === undefined ? store.revisions.at(-1) : store.revisions[revision - 1];
+  return { schema: aiProfileSchema(current.content), profile_id: store.profile_id, revision: current.revision,
+    content: validateAiProfileContent(current.content, { stored: true }) };
 }
 
 class DeviceState {
@@ -196,18 +201,93 @@ class DeviceState {
       this.#write("game-task", value);
     } catch { throw agentError("agent_state_unavailable", 503); }
   }
-  seatGameTaskStore(connection) {
+  boundDeviceGameTaskStore(sourceThreadId) {
+    if (typeof sourceThreadId !== "string" || !UUID.test(sourceThreadId)) throw agentError("agent_state_unavailable", 503);
+    return this.#scopedGameTaskStore(createHash("sha256").update(JSON.stringify([
+      "tokengold-bound-device-game-task-v1", sourceThreadId,
+    ])).digest("hex"));
+  }
+  seatGameTaskStore(connection, sourceThreadId) {
     let scope;
     try {
       const origin = connection?.origin, token = connection?.token;
       if (connectionOrigin(origin) !== origin || typeof token !== "string"
-        || !/^[A-Za-z0-9_-]{32,256}$/.test(token)) throw new Error("invalid scope");
+        || !/^[A-Za-z0-9_-]{32,256}$/.test(token)
+        || (sourceThreadId !== undefined && (typeof sourceThreadId !== "string" || !UUID.test(sourceThreadId)))) throw new Error("invalid scope");
       // A local capability index, never a model input or a persistent profile ID.
       // Capture the digest now: later caller mutation cannot redirect this store.
       scope = createHash("sha256").update(JSON.stringify([
-        "tokengold-seat-game-task-v1", origin, token,
+        "tokengold-seat-game-task-v1", origin, token, ...(sourceThreadId ? [sourceThreadId] : []),
       ])).digest("hex");
     } catch { throw agentError("agent_state_unavailable", 503); }
+    return this.#scopedGameTaskStore(scope);
+  }
+  // Legacy entries were never bound to a website. Offer those only through a
+  // granted loopback site and when the configured driver confirms their binding.
+  #selectableTasks(origin, binding) {
+    this.#assertOwned();
+    const legacy = this.#readGameTask(), registry = this.#readSeatGameTasks();
+    assertOtherTasksResolved(registry);
+    if (legacy && legacy.state !== "owned") throw new Error("unresolved legacy task");
+    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname);
+    const entries = [...registry.entries].reverse().filter(entry =>
+      entry.game_origin === origin || (loopback && !Object.hasOwn(entry, "game_origin")));
+    if (legacy && loopback) entries.push({ scope: "device-default", task: legacy });
+    return entries.filter(entry => entry.task.binding === binding && isGameSessionId(entry.task.runtime?.thread_id));
+  }
+  listGameSessions(origin, binding) {
+    try {
+      const seen = new Set();
+      return this.#selectableTasks(origin, binding).flatMap(({ scope, task }) => {
+        const id = task.runtime.thread_id;
+        if (seen.has(id)) return [];
+        seen.add(id);
+        const state = { allocated: "awaiting_first_turn", owned: "saved", resume_pending: "resume_pending" }[task.state];
+        return [{ key: scope, session_id: id, state }];
+      });
+    } catch { throw agentError("agent_state_unavailable", 503); }
+  }
+  desktopRelayCaller(origin, binding, targetId) {
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname)) return undefined;
+    try {
+      return this.#selectableTasks(origin, binding).find(entry => !entry.adopted_thread_id
+        && entry.task.state === "owned" && entry.task.runtime.thread_id !== targetId
+        && UUID.test(entry.task.runtime.thread_id))?.task.runtime.thread_id;
+    } catch { throw agentError("agent_state_unavailable", 503); }
+  }
+  selectedGameTaskStore(origin, binding, key, gameThreadId) {
+    const sessions = this.listGameSessions(origin, binding);
+    if (key === null) {
+      return { store: this.#scopedGameTaskStore(createHash("sha256").update(randomUUID()).digest("hex"), origin) };
+    }
+    if (key === "adopt") {
+      if (typeof gameThreadId !== "string" || !UUID.test(gameThreadId)) throw agentError("agent_game_session_not_found", 404);
+      const existing = sessions.find(session => session.session_id === gameThreadId);
+      if (existing) {
+        const saved = this.selectedGameTaskStore(origin, binding, existing.key);
+        if (!saved.adoptedThreadId) throw agentError("agent_game_session_already_managed", 409);
+        return saved;
+      }
+      const scope = createHash("sha256").update(JSON.stringify(["adopt-game-v1", origin, binding, gameThreadId])).digest("hex");
+      return { store: this.#scopedGameTaskStore(scope, origin, gameThreadId), adoptedThreadId: gameThreadId };
+    }
+    if (!sessions.some(session => session.key === key)) throw agentError("agent_game_session_not_found", 404);
+    let adoptedThreadId;
+    try { adoptedThreadId = this.#selectableTasks(origin, binding).find(entry => entry.scope === key)?.adopted_thread_id; }
+    catch { throw agentError("agent_state_unavailable", 503); }
+    const store = key === "device-default" ? {
+      load: () => this.readGameTask(), save: value => this.saveGameTask(value),
+    } : this.#scopedGameTaskStore(key, origin, adoptedThreadId);
+    return { adoptedThreadId, store: Object.freeze({
+      load: () => {
+        const task = store.load();
+        if (task === null) throw agentError("agent_game_session_not_found", 404);
+        return task;
+      },
+      save: store.save,
+    }) };
+  }
+  #scopedGameTaskStore(scope, gameOrigin = null, adoptedThreadId = undefined) {
     const read = () => {
       this.#assertOwned();
       const legacy = this.#readGameTask();
@@ -236,14 +316,19 @@ class DeviceState {
             ? { ...value, runtime: entry.task.runtime } : value;
           // A stale empty read cannot reserve again after another driver saved.
           // A cleanup fence cannot be cleared by a later write from that driver.
-          if ((!entry && next.state === "owned") || (entry && (next.state === "creating"
+          const startingAllocated = entry?.task.state === "allocated" && next.state === "creating";
+          const confirmedAdoption = adoptedThreadId && next.runtime?.thread_id === adoptedThreadId;
+          if ((adoptedThreadId && next.runtime && !confirmedAdoption)
+            || (!entry && next.state === "owned" && !confirmedAdoption) || (entry && (
+            (next.state === "creating" && !startingAllocated) || next.state === "allocated"
             || next.binding !== entry.task.binding
             || (entry.task.state === "cleanup_unconfirmed" && next.state !== "cleanup_unconfirmed")
-            || (entry.task.runtime && next.runtime?.thread_id !== entry.task.runtime.thread_id)))) {
+            || (!startingAllocated && entry.task.runtime && next.runtime?.thread_id !== entry.task.runtime.thread_id)))) {
             throw new Error("ownership transition rejected");
           }
           if (entry) entry.task = next;
-          else registry.entries.push({ scope, task: next });
+          else registry.entries.push({ scope, task: next, ...(gameOrigin === null ? {} : { game_origin: gameOrigin }),
+            ...(adoptedThreadId && { adopted_thread_id: adoptedThreadId }) });
           this.#write("seat-game-tasks", registry, SEAT_GAME_TASK_LIMITS.bytes);
         } catch { throw agentError("agent_state_unavailable", 503); }
       },
@@ -268,13 +353,27 @@ class DeviceState {
         if (!entry || typeof entry !== "object" || Array.isArray(entry)
           || Object.keys(entry).length !== 2 || entry.revision !== index + 1
           || !Object.hasOwn(entry, "content")) throw new Error("invalid profile revision");
-        entry.content = validateAiProfileContent(entry.content);
+        entry.content = validateAiProfileContent(entry.content, { stored: true });
       }
       return value;
     } catch { throw agentError("agent_state_unavailable", 503); }
   }
   readAiProfile() {
     return profileSnapshot(this.#readAiProfileStore());
+  }
+  // Historical reads are tied to the same head the editor already loaded.
+  // Returning a single snapshot never appends a revision or changes the seat.
+  readAiProfileRevision(profileId, expectedRevision, revision) {
+    if (typeof profileId !== "string" || !UUID.test(profileId)
+      || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1 || expectedRevision > AI_PROFILE_STORE_LIMITS.revisions
+      || !Number.isSafeInteger(revision) || revision < 1 || revision > expectedRevision) {
+      throw agentError("agent_profile_invalid", 400);
+    }
+    const current = this.#readAiProfileStore();
+    if (current?.profile_id !== profileId || current.revisions.length !== expectedRevision) {
+      throw agentError("agent_profile_conflict", 409);
+    }
+    return profileSnapshot(current, revision);
   }
   #appendAiProfile(store, content) {
     const revisions = store?.revisions ?? [];
@@ -293,6 +392,9 @@ class DeviceState {
     const snapshot = validateAiProfileContent(content);
     const current = this.#readAiProfileStore();
     if ((current?.revisions.length ?? 0) !== expected) throw agentError("agent_profile_conflict", 409);
+    const previous = current?.revisions.at(-1).content;
+    if (previous?.global_behavior && !snapshot.global_behavior) throw agentError("agent_profile_conflict", 409);
+    if (previous?.companion && !snapshot.companion) throw agentError("agent_profile_conflict", 409);
     return this.#appendAiProfile(current, snapshot);
   }
   restoreAiProfile(revision, options) {
@@ -302,7 +404,7 @@ class DeviceState {
     if ((current?.revisions.length ?? 0) !== expected) throw agentError("agent_profile_conflict", 409);
     const previous = current?.revisions[revision - 1];
     if (!previous) throw agentError("agent_profile_invalid", 400);
-    return this.#appendAiProfile(current, validateAiProfileContent(previous.content));
+    return this.#appendAiProfile(current, validateAiProfileContent(previous.content, { stored: true }));
   }
   approve(origin) {
     const origins = this.value.policy_version === AGENT_POLICY_VERSION ? this.value.approved_origins : [];

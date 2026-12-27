@@ -21,7 +21,7 @@
     {
       "id": "other-scopes-ignore-unknown-outcomes",
       "file": "src/agent/device-state.cjs",
-      "find": "entry.scope !== scope && entry.task.state !== \"owned\"",
+      "find": "entry.scope !== scope && ![\"owned\", \"allocated\", \"resume_pending\"].includes(entry.task.state)",
       "replace": "false",
       "test": "test/seat-game-task-isolation.test.cjs",
       "note": "未知创建或清理不能通过换授权、恢复已有其他任务或改走旧私测存储绕过。"
@@ -37,7 +37,7 @@
     {
       "id": "agent-reuses-unscoped-store",
       "file": "src/agent/server.cjs",
-      "find": "            taskStore: this.device.seatGameTaskStore(connection),",
+      "find": "            taskStore: this.device.seatGameTaskStore(connection, grant.sourceThreadId),",
       "replace": "            taskStore: { load: () => this.device.readGameTask(), save: (value) => this.device.saveGameTask(value) },",
       "test": "test/local-agent.test.cjs",
       "note": "实际 Agent 激活必须使用已验证绑定的存储，不能只实现一个未调用的隔离 API。"

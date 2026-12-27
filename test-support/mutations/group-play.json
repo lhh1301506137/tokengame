@@ -1,0 +1,70 @@
+{
+  "name": "group-play",
+  "note": "多席牌桌座次、预填金额与首连保留",
+  "mutations": [
+    {
+      "id": "omit-seat-number",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "if (row) seat.table_seat = row.seat;",
+      "replace": "if (row) delete seat.table_seat;",
+      "test": "test/table-orchestrator.test.cjs",
+      "note": "参局顺序被当成真实座位"
+    },
+    {
+      "id": "event-dense-seat",
+      "file": "src/host/desktop-table-prompt.cjs",
+      "find": "isSeat(n, numbers.length) ? numbers[n-1] : null",
+      "replace": "isSeat(n, numbers.length) ? n : null",
+      "test": "test/table-orchestrator.test.cjs",
+      "note": "旧事件未还原原桌座位"
+    },
+    {
+      "id": "mixed-seat-sources",
+      "file": "src/host/desktop-table-prompt.cjs",
+      "find": "source && source.seat_index + 1 !== s.table_seat ? null : s.table_seat",
+      "replace": "s.table_seat",
+      "test": "test/table-orchestrator.test.cjs",
+      "note": "座位号与房间实际座位矛盾时仍发给助手"
+    },
+    {
+      "id": "forget-call",
+      "file": "web/table/wager-sizing.js",
+      "find": "const afterCall = pot + call;",
+      "replace": "const afterCall = pot;",
+      "test": "test/wager-sizing.test.cjs",
+      "note": "预设金额忽略跟注差额"
+    },
+    {
+      "id": "double-blind",
+      "file": "web/table/wager-sizing.js",
+      "find": "const extra = to - committed;",
+      "replace": "const extra = to;",
+      "test": "test/wager-sizing.test.cjs",
+      "note": "重复计入本轮盲注"
+    },
+    {
+      "id": "overdraft",
+      "file": "web/table/wager-sizing.js",
+      "find": "max - committed > stack",
+      "replace": "max - committed > stack + 1",
+      "test": "test/wager-sizing.test.cjs",
+      "note": "允许多花一枚筹码"
+    },
+    {
+      "id": "unconfirmed-seat-no-expiry",
+      "file": "src/authority/room-store.cjs",
+      "find": "retention_expires_at: identity || initialConnectionRequired === true",
+      "replace": "retention_expires_at: identity",
+      "test": "test/room-lease-cleanup.test.cjs",
+      "note": "匿名网页首连失败后永久占座"
+    },
+    {
+      "id": "timed-out-legacy",
+      "file": "src/authority/room-store.cjs",
+      "find": "retention_expires_at: identity || initialConnectionRequired === true",
+      "replace": "retention_expires_at: true",
+      "test": "test/room-lease-cleanup.test.cjs",
+      "note": "误清理直连内核的兼容脚本席位"
+    }
+  ]
+}

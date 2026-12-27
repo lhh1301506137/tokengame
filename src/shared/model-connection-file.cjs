@@ -2,10 +2,18 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { MODEL_CONNECTION_SCHEMA } = require("./endpoints.cjs");
 
 const MODEL_CONNECTION_MAX_BYTES = 16 * 1024;
 const MODEL_CONNECTION_KEYS = Object.freeze(["schema", "table_origin", "model_token"]);
+const USAGE_SCOPE_HEADER = "x-tokengold-usage-scope";
+
+// An optional hint for a previously observed seat. Never used as a credential.
+function usageScopeDigest(roomId, seatId) {
+  if (![roomId, seatId].every(id => typeof id === "string" && id.length > 0 && id.length <= 256)) return undefined;
+  return "v1." + createHash("sha256").update(JSON.stringify(["tokengold-seat-usage-v1", roomId, seatId])).digest("hex");
+}
 
 function connectionError(code) {
   return Object.assign(new Error(code), { code, modelConnectionError: true });
@@ -85,6 +93,8 @@ function readModelConnectionFile(file, options = {}) {
 module.exports = {
   MODEL_CONNECTION_KEYS,
   MODEL_CONNECTION_MAX_BYTES,
+  USAGE_SCOPE_HEADER,
+  usageScopeDigest,
   connectionOrigin,
   connectionError,
   localOrigin,

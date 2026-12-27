@@ -1,0 +1,167 @@
+{
+  "name": "workspace-catchup",
+  "notes": "离开与切回首帧、逐条回看、席位隔离和真实可见性。仅在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "unfocused",
+      "file": "web/table/table.js",
+      "needle": "!followingLatest || document.hidden || document.hasFocus?.() === false ||",
+      "replacement": "!followingLatest || document.hidden ||",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "away-window",
+      "file": "web/table/table.js",
+      "needle": "el(\"table-main\").hidden || document.hasFocus?.() === false || !!prior?.catchUp",
+      "replacement": "el(\"table-main\").hidden || !!prior?.catchUp",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "self-ai",
+      "file": "web/table/table.js",
+      "needle": "missed.set(message.sequence, message.seat_id);",
+      "replacement": "if (message.seat_id !== seatId) missed.set(message.sequence, message.seat_id);",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "visible-ai",
+      "file": "web/table/table.js",
+      "needle": "!reset && !message.hidden && message.speaker_type === \"SEAT_AI\" && typeof message.seat_id",
+      "replacement": "!reset && message.speaker_type === \"SEAT_AI\" && typeof message.seat_id",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "exclude-human",
+      "file": "web/table/table.js",
+      "needle": "!reset && !message.hidden && message.speaker_type === \"SEAT_AI\" && typeof message.seat_id",
+      "replacement": "!reset && !message.hidden && typeof message.seat_id",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "prior-high",
+      "file": "web/table/table.js",
+      "needle": "away && message.sequence > prior.highest",
+      "replacement": "away",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "preserve-unseen",
+      "file": "web/table/table.js",
+      "needle": "prior.missed.get(message.sequence) === message.seat_id",
+      "replacement": "false",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "order",
+      "file": "web/table/table.js",
+      "needle": "chat.missed.entries().next().value",
+      "replacement": "[...chat.missed.entries()].at(-1)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "one-at-once",
+      "file": "web/table/table.js",
+      "needle": "chat.missed.delete(row._seq);",
+      "replacement": "chat.missed.clear();",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "dismiss-only",
+      "file": "web/table/table.js",
+      "needle": "state.timeline.missed.clear();",
+      "replacement": "state.timeline.missed.clear(); state.timeline.unread.clear();",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "owner",
+      "file": "web/table/table.js",
+      "needle": "row.dataset.seatId !== seat || row.dataset.hidden",
+      "replacement": "row.dataset.hidden",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "detached",
+      "file": "web/table/table.js",
+      "needle": "row.dataset.speaker !== (question ? \"PLAYER\" : \"SEAT_AI\") || !el(\"timeline\").contains(row)",
+      "replacement": "row.dataset.speaker !== (question ? \"PLAYER\" : \"SEAT_AI\")",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "speaker",
+      "file": "web/table/table.js",
+      "needle": "row.dataset.speaker !== (question ? \"PLAYER\" : \"SEAT_AI\") || !el(\"timeline\").contains(row)",
+      "replacement": "!el(\"timeline\").contains(row)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "blocked",
+      "file": "web/table/table.js",
+      "needle": "!speechInSight(row, list)) return;",
+      "replacement": "false) return;",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "room",
+      "file": "web/table/table.js",
+      "needle": "chat.roomId !== state.view?.room?.room_id || chat.seatId",
+      "replacement": "chat.seatId",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "viewer",
+      "file": "web/table/table.js",
+      "needle": "chat.seatId !== state.view?.viewer_seat_id) return;",
+      "replacement": "false) return;",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "await-sync",
+      "file": "web/table/table.js",
+      "needle": "state.checkingTurn || el(\"table-main\").dataset.stale === \"true\" || document.hidden ||",
+      "replacement": "el(\"table-main\").dataset.stale === \"true\" || document.hidden ||",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "workspace-snapshot",
+      "file": "web/table/table.js",
+      "needle": "surface === \"game\" && state.workspace !== \"game\" && state.timeline",
+      "replacement": "false && state.timeline",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "tab-snapshot",
+      "file": "web/table/table.js",
+      "needle": "state.timeline && (returning || event?.type === \"focus\")",
+      "replacement": "state.timeline && returning",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "ack-identity",
+      "file": "web/table/table.js",
+      "needle": "if (catchUp && state.timeline?.catchUp === catchUp)",
+      "replacement": "if (catchUp && state.timeline)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "old-frame",
+      "file": "web/table/table.js",
+      "needle": "if (catchUp && state.timeline?.catchUp === catchUp)",
+      "replacement": "if (state.timeline)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "carry-over",
+      "file": "web/table/table.js",
+      "needle": " || !!prior?.catchUp;",
+      "replacement": ";",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "consume-once",
+      "file": "web/table/table.js",
+      "needle": "state.timeline.catchUp = null;",
+      "replacement": "state.timeline.catchUp = catchUp;",
+      "test": "test/table-speech-navigation.test.cjs"
+    }
+  ]
+}

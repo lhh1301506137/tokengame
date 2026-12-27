@@ -1,0 +1,83 @@
+{
+  "name": "question-review-step",
+  "note": "本人提问的真实复盘位置与时间线凭据、可见性、步骤范围和复盘窗口",
+  "mutations": [
+    {
+      "id": "question-trust-client-position",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "      questionPosition,\n      handActive:",
+      "replace": "      questionPosition: input.questionPosition ?? questionPosition,\n      handActive:",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-use-start-position",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "steps.asked = origin.step;",
+      "replace": "steps.asked = steps.start;",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-share-with-peer",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "p.seat_id !== viewer.seat_id || p.player_id !== viewer.player_id || !p.question_sequence",
+      "replace": "!p.question_sequence",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-expose-hidden-player",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (!viewer.local_hidden.players.has(viewer.player_id))",
+      "replace": "if (true)",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-before-zero",
+      "file": "src/host/table-view-model.cjs",
+      "find": "steps.asked >= 0 && steps.asked <= steps.start",
+      "replace": "steps.asked <= steps.start",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-after-start",
+      "file": "src/host/table-view-model.cjs",
+      "find": "steps.asked >= 0 && steps.asked <= steps.start",
+      "replace": "steps.asked >= 0",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-assume-legacy-owner",
+      "file": "src/host/table-web-host.cjs",
+      "find": "timelineViewerSeatId: snapshot.viewer_seat_id,",
+      "replace": "timelineViewerSeatId: seatId,",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-forget-visibility",
+      "file": "src/host/table-view-model.cjs",
+      "find": "!viewer.locally_hidden?.player && ",
+      "replace": "",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-truncated-earlier",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "if (this.review.omitted === 1) this.ai.forgetQuestionSteps(this.review.hand_index);",
+      "replace": "",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-truncated-later",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "review.hand_index === this.rooms.handIndex && review.omitted === 0 &&",
+      "replace": "review.hand_index === this.rooms.handIndex &&",
+      "test": "test/question-review-step.test.cjs"
+    },
+    {
+      "id": "question-out-of-retention",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "this.ai.forgetQuestionSteps(this.#settledReviews.shift().hand_index);",
+      "replace": "this.#settledReviews.shift();",
+      "test": "test/question-review-step.test.cjs"
+    }
+  ]
+}

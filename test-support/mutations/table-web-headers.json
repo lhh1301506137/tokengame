@@ -1,0 +1,54 @@
+{
+  "name": "主桌与离线练习页的静态响应策略",
+  "test": "test/table-web-headers.test.cjs",
+  "mutations": [
+    {
+      "id": "table-index-alias-missing-policy",
+      "file": "src/host/table-web-host.cjs",
+      "find": "entry[0] === \"index.html\" ? this.#tablePolicy",
+      "replace": "url.pathname === \"/\" ? this.#tablePolicy"
+    },
+    {
+      "id": "table-any-loopback-port",
+      "file": "src/host/table-web-host.cjs",
+      "find": "ports.map(port => `http://127.0.0.1:${port}`).join(\" \")",
+      "replace": "\"http://127.0.0.1:*\""
+    },
+    {
+      "id": "table-inline-scripts",
+      "file": "src/host/table-web-host.cjs",
+      "find": "script-src 'self' \" + REPLAY_SCRIPT",
+      "replace": "script-src 'self' 'unsafe-inline' \" + REPLAY_SCRIPT"
+    },
+    {
+      "id": "table-replay-scripts-not-allowed",
+      "file": "src/host/table-web-host.cjs",
+      "find": " + REPLAY_SCRIPT + ",
+      "replace": " + "
+    },
+    {
+      "id": "table-replay-styles-not-allowed",
+      "file": "src/host/table-web-host.cjs",
+      "find": " + REPLAY_STYLE",
+      "replace": ""
+    },
+    {
+      "id": "table-frame-allowed",
+      "file": "src/host/table-web-host.cjs",
+      "find": "frame-ancestors 'none'",
+      "replace": "frame-ancestors 'self'"
+    },
+    {
+      "id": "practice-worker-missing-policy",
+      "file": "src/host/table-web-host.cjs",
+      "find": " || entry[0] === \"practice-worker.mjs\"",
+      "replace": ""
+    },
+    {
+      "id": "table-test-ports-noninteger",
+      "file": "src/host/table-web-host.cjs",
+      "find": "!Number.isInteger(port) || port < 1024",
+      "replace": "port < 1024"
+    }
+  ]
+}

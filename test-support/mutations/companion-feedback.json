@@ -1,0 +1,62 @@
+{
+  "name": "companion-feedback",
+  "note": "仅在临时副本中运行，验证偏好选择、私有边界和新手双视角。",
+  "mutations": [
+    {
+      "id": "inject-room-label",
+      "file": "web/table/hand-library.mjs",
+      "needle": "opening: review.opening,",
+      "replacement": "opening: review.opening, feedback: review.feedback,",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "leak-label-in-replay",
+      "file": "web/table/hand-library.mjs",
+      "needle": "return { game, seats, board:",
+      "replacement": "return { feedback: hand.feedback, game, seats, board:",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "ignore-write-conflict",
+      "file": "web/table/hand-library.mjs",
+      "needle": "if (hand.feedback !== target.feedback)",
+      "replacement": "if (false)",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "rewrite-neighbor",
+      "file": "web/table/hand-library.mjs",
+      "needle": "row === hand ? next : row",
+      "replacement": "true ? next : row",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "wrong-voice",
+      "file": "web/table/companion-feedback.mjs",
+      "needle": "\"style\", \"quiet\"",
+      "replacement": "\"style\", \"witty\"",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "mid-hand-preview",
+      "file": "web/table/companion-feedback.mjs",
+      "needle": "inspect.disabled = active || inspect.hidden;",
+      "replacement": "inspect.disabled = inspect.hidden;",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "leak-demo-cards",
+      "file": "web/table/first-play.mjs",
+      "needle": "faces.map(() => node(\"span\", \"back\", \"◆\"))",
+      "replacement": "faces.map(face => node(\"span\", \"back\", face))",
+      "test": "test/first-play.test.cjs"
+    },
+    {
+      "id": "leak-demo-feedback",
+      "file": "web/table/first-play.mjs",
+      "needle": "example.hidden ?? example.message",
+      "replacement": "example.message",
+      "test": "test/first-play.test.cjs"
+    }
+  ]
+}

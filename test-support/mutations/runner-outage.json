@@ -1,0 +1,61 @@
+{
+  "name": "runner-outage",
+  "notes": "助手通信失联、旧诊断和用量保护。仅在隔离副本执行。",
+  "test": "test/runner-outage.test.cjs",
+  "mutations": [
+    {
+      "id": "missing-seat-diagnosis",
+      "file": "src/agent/server.cjs",
+      "needle": "seat.grant.seatFailure = seatFailureCode(code);",
+      "replacement": "seat.grant.seatFailure = \"agent_driver_failed\";"
+    },
+    {
+      "id": "check-interruption",
+      "file": "src/agent/server.cjs",
+      "needle": "await Promise.race([task, interrupted])",
+      "replacement": "await task"
+    },
+    {
+      "id": "check-deadline",
+      "file": "src/agent/server.cjs",
+      "needle": "bounded.aborted || performance.now() >= deadlineAt",
+      "replacement": "bounded.aborted"
+    },
+    {
+      "id": "stuck-cancel",
+      "file": "src/agent/server.cjs",
+      "needle": "cancel(reader);",
+      "replacement": "await reader?.cancel();"
+    },
+    {
+      "id": "stale-diagnostic-failure",
+      "file": "src/agent/server.cjs",
+      "needle": "this.active === seat && seat.generation === generation && !(await this.clearSeat())",
+      "replacement": "this.active === seat && !(await this.clearSeat())"
+    },
+    {
+      "id": "stale-diagnostic-success",
+      "file": "src/agent/server.cjs",
+      "needle": "!this.seatCurrent(seat) || seat.generation !== generation",
+      "replacement": "!this.seatCurrent(seat)"
+    },
+    {
+      "id": "owner-returns",
+      "file": "src/agent/server.cjs",
+      "needle": "seat.generation = ++this.generation;",
+      "replacement": "seat.generation = this.generation;"
+    },
+    {
+      "id": "failed-runner-still-online",
+      "file": "src/agent/server.cjs",
+      "needle": "onFatal: code => this.failSeat(seat, code)",
+      "replacement": "onFatal: () => {}"
+    },
+    {
+      "id": "lost-turn-false-cleanup",
+      "file": "src/agent/seat-runner.cjs",
+      "needle": "if (startPending || resolveAttempted) cleanupOk = false;",
+      "replacement": "if (startPending || resolveAttempted) cleanupOk = true;"
+    }
+  ]
+}

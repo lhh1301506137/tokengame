@@ -330,6 +330,8 @@ for(const [name,change] of changes) test(`已准备后改变${name}不发模型�
   try {
     await c.startDedicatedThread();change(state);
     await assert.rejects(run(c),{code:"app_server_sources_changed"});
+    assert.deepEqual(c.localDiagnostics().source_change, { phase:"before_dispatch",
+      comparison_changed:true, skill_notifications:0, terminal_received:false });
     assert.equal(state.turns,0);assert.equal(state.created,1);assert.equal(methodCount(f,"thread/resume"),0);
   } finally {await c.close();}
 });
@@ -347,13 +349,107 @@ for(const phase of ["prepare","idle","turn"]) test(`技能变化通知在${phase
       if(m.method!=="thread/start")return false;
       a.respond(m.id,threadResult("game-1"));a.notify("skills/changed",{});return true;
     };
-    if(phase==="prepare") {await assert.rejects(c.startDedicatedThread(),{code:"app_server_sources_changed"});return;}
+    if(phase==="prepare") {
+      await assert.rejects(c.startDedicatedThread(),{code:"app_server_sources_changed"});
+      assert.equal(c.localDiagnostics().source_change.phase,"prepare");
+      return;
+    }
     await c.startDedicatedThread();
     if(phase==="idle") f.notify("skills/changed",{});
     else state.intercept=(m,a)=>{if(m.method==="turn/start")a.notify("skills/changed",{});return false;};
     await assert.rejects(run(c),{code:"app_server_sources_changed"});
     assert.equal(state.turns,phase==="turn"?1:0);
+    assert.deepEqual(c.localDiagnostics().source_change, { phase:phase==="turn"?"terminal":"before_turn",
+      comparison_changed:null, skill_notifications:1, terminal_received:phase==="turn" });
+    assert.equal(c.localDiagnostics().last_skill_signal.cwd_exact,null);
   } finally {await c.close();}
+});
+
+test("技能列表读取时的通知和配置不一致分别计量，不能由相同配置或其他目录放行",async()=>{
+  for(const changed of [false,true]){
+    const {state,c}=setup();
+    try {
+      await c.startDedicatedThread();
+      state.intercept=(m,a)=>{
+        if(m.method==="skills/list"){
+          assert.equal(m.params.forceReload,true);
+          a.notify("skills/changed",{cwd:changed?ROOT:"PRIVATE_OTHER",name:"PRIVATE_NAME"});
+          if(changed)state.config.origins.skills.version="v2";
+        }
+        return false;
+      };
+      await assert.rejects(run(c),{code:"app_server_sources_changed"});
+      const d=c.localDiagnostics();
+      assert.deepEqual(d.source_change,{phase:"snapshot",skill_notifications:1,
+        comparison_changed:changed, terminal_received:false});
+      assert.equal(d.last_skill_signal.cwd_exact,changed);
+      assert.equal(d.last_skill_signal.skills_list_pending,true);
+      assert.ok(d.last_skill_signal.at_ms>0&&d.last_skills_list_ms>=d.last_skill_signal.at_ms);
+      assert.doesNotMatch(JSON.stringify(d),/PRIVATE|SKILL\.md|same|calculator/);
+      assert.equal(state.turns,0);
+    }finally{await c.close();}
+  }
+});
+
+test("快照返回和派发之间收到技能变更时零模型请求",async t=>{
+  const {state,f,c}=setup();
+  try {
+    await c.startDedicatedThread();
+    // Schedule only after the final synchronous snapshot deadline check.
+    let reads=0, checks=0;
+    state.intercept=m=>{if(m.method==="config/read")reads++;return false;};
+    t.mock.method(performance,"now",()=>{
+      if(reads===2&&++checks===2)queueMicrotask(()=>f.notify("skills/changed",{}));
+      return 0;
+    });
+    await assert.rejects(run(c),{code:"app_server_sources_changed"});
+    assert.equal(methodCount(f,"turn/start"),0);
+    assert.equal(methodCount(f,"turn/interrupt"),0);
+    assert.deepEqual(c.localDiagnostics().source_change,{phase:"before_dispatch",
+      skill_notifications:1,comparison_changed:false,terminal_received:false});
+  }finally{await c.close();}
+});
+
+test("累计字节按协议分桶，含分片中文、换行和标准错误；驱动停机保留本地计数",async()=>{
+  const {state,f,c}=setup({turnTimeoutMs:25_000});
+  const driver=createCodexGameDriver({clientOptions:{codexExecutable:EXECUTABLE,cwd:ROOT,sourcePolicy}},{clientFactory:()=>c});
+  let wire=0;
+  for(const stream of [f.child.stdout,f.child.stderr])stream.on("data",chunk=>{wire+=chunk.length;});
+  try {
+    assert.equal(driver.localDiagnostics(),null);
+    await driver.connect();
+    const start=driver.localDiagnostics();
+    assert.equal(start.output_limit_bytes,4194304);
+    assert.equal(start.source_change,null);
+    assert.equal(start.output_bytes,wire);
+    assert.ok(start.bytes.config_read>0&&start.bytes.skills_list>0&&start.bytes.other_responses>0);
+    const line=Buffer.from('{"method":"trace","params":{"text":"秘密"}}\r\n');
+    f.raw(line.subarray(0,-6));
+    assert.equal(driver.localDiagnostics().bytes.unclassified,line.length-6);
+    f.raw(line.subarray(-6));
+    assert.equal(driver.localDiagnostics().bytes.notifications-start.bytes.notifications,line.length);
+    f.child.stderr.write("PRIVATE");
+    await driver.evaluate({modelContext:{}});
+    const first=driver.localDiagnostics();
+    assert.ok(first.bytes.turn_start>0&&first.bytes.skills_list>start.bytes.skills_list);
+    assert.equal(first.bytes.stderr,7);
+    assert.equal(first.output_bytes,wire);
+    state.intercept=(m,a)=>{
+      if(m.method==="turn/start")a.notify("skills/changed",{cwd:"PRIVATE",body:"PRIVATE"});
+      return false;
+    };
+    await assert.rejects(driver.evaluate({modelContext:{}}),{host_code:"app_server_sources_changed"});
+    const end=driver.localDiagnostics();
+    assert.equal(end.source_change.phase,"terminal");
+    assert.equal(end.bytes.unclassified,0);
+    assert.equal(end.output_bytes,wire);
+    assert.equal(Object.values(end.bytes).reduce((a,b)=>a+b,0),wire);
+    assert.ok(Object.isFrozen(end)&&Object.isFrozen(end.bytes)&&Object.isFrozen(end.last_skill_signal));
+    assert.doesNotMatch(JSON.stringify(end),/PRIVATE|秘密|calculator/);
+    assert.doesNotMatch(JSON.stringify(driver.status()),/skill_notifications|source_change|output_bytes/);
+    assert.equal(state.turns,2);
+    assert.equal(f.spawns.length,1);
+  }finally{assert.equal((await driver.close()).cleanup_ok,true);}
 });
 
 test("准备期间互斥，关闭停止后继RPC且释放在途等待",async()=>{

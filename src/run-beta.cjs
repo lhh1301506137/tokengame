@@ -5,7 +5,7 @@
 
 const path = require("node:path");
 
-const { CommandSurface } = require("./authority/command-surface.cjs");
+const { RoomDirectory } = require("./authority/room-directory.cjs");
 const { createDueWorkDriver } = require("./authority/due-work.cjs");
 const { DEFAULT_AUTHORITY_TOKEN } = require("./authority/command-server.cjs");
 const { HttpCoreClient, InProcessCoreClient } = require("./host/core-client.cjs");
@@ -103,7 +103,7 @@ function loadAdapter(spec) {
 }
 
 // 可调用入口与 CLI 共用资源归属/清理路径。surface 只供进程内确定性测试注入；没有调试 HTTP 命令。
-async function startBeta({ env = process.env, surface: suppliedSurface } = {}) {
+async function startBeta({ env = process.env, surface: suppliedSurface, walletFile } = {}) {
   const webPort = readPort(env.TOKENGAME_WEB_PORT, "TOKENGAME_WEB_PORT", DEFAULT_TABLE_PORT);
   const webHost = env.TOKENGAME_WEB_HOST || "127.0.0.1";
   const commandOrigin = env.TOKENGAME_COMMAND_ORIGIN || "";
@@ -135,6 +135,7 @@ async function startBeta({ env = process.env, surface: suppliedSurface } = {}) {
       if (ownedDueWork !== null) ownedDueWork.stop();
       let hostError = null;
       try { if (host !== null) await host.stop(); } catch (error) { hostError = error; }
+      if (!suppliedSurface) surface?.orchestrator.rooms.playerWallet.close();
       // HTTP 排空期间可能收到父通道断开；在捕获结束前取本次最新原因。
       // 已进入 receipts.close 的事实不再改写，后续故障由进程退出单独报告。
       const reason = options.reason ?? "normal_close";
@@ -155,15 +156,16 @@ async function startBeta({ env = process.env, surface: suppliedSurface } = {}) {
         token: env.TOKENGAME_AUTHORITY_TOKEN || DEFAULT_AUTHORITY_TOKEN,
       });
     } else {
-      surface = suppliedSurface ?? new CommandSurface({});
+      surface = suppliedSurface ?? new RoomDirectory({ walletFile: walletFile ?? env.TOKENGAME_WALLET_FILE });
       core = new InProcessCoreClient({ surface });
       receipts = await createAiLifecycleReceipts({
-        store: surface.orchestrator.ai, filePath: receiptFile,
+        store: surface.aiEvents ?? surface.orchestrator.ai, filePath: receiptFile,
         onWarning: (code) => { process.stderr.write(`[ai-receipts] ${code}\n`); },
       });
       // 自带内核时到期驱动必须由本进程跑；远程内核由那边推进，不能再跑一份。
       ownedDueWork = createDueWorkDriver({
         orchestrator: surface.orchestrator,
+        roomDirectory: surface instanceof RoomDirectory ? surface : null,
         onError: (error) => {
           process.stderr.write(`[due-work] tick 失败: ${error.code || error.message}\n`);
         },
@@ -342,7 +344,7 @@ async function main({ env = process.env } = {}) {
     process.on("disconnect", onParentDisconnect);
   }
   // 先注册控制入口，避免父进程在异步启动期间断开后留下孤儿服务。
-  starting = startBeta({ env });
+  starting = startBeta({ env, walletFile: env.TOKENGAME_WALLET_FILE || require("./authority/player-wallet.cjs").DEFAULT_WALLET_FILE });
   if (inheritedIpc && !process.connected) onParentDisconnect();
   try {
     const run = await starting;

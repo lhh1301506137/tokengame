@@ -9,8 +9,8 @@
       "find": "...(typeof session.invite_code === \"string\" ? { invite_code: session.invite_code } : {}),", "replace": "...{},",
       "test": "test/table-web-host.test.cjs", "note": "不能只保存却不在真实恢复响应返回。" },
     { "id": "invite-stale-text-retained", "file": "web/table/table.js",
-      "find": "el(\"invite-code\").textContent = available ? code : \"\";",
-      "replace": "el(\"invite-code\").textContent = available ? code : el(\"invite-code\").textContent;",
+      "find": "el(\"invite-code\").textContent = available ? (tableShield?.enabled ? \"已隐藏\" : code) : \"\";",
+      "replace": "el(\"invite-code\").textContent = available ? (tableShield?.enabled ? \"已隐藏\" : code) : el(\"invite-code\").textContent;",
       "test": "test/table-ui-layout.test.cjs", "note": "离桌与新加入不能残留上一份邀请码。" }
   ]
 }

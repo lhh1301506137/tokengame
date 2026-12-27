@@ -1,0 +1,76 @@
+{
+  "name": "明确撤销和换发助手时的权威工作清理",
+  "test": "test/binding-outage.test.cjs",
+  "mutations": [
+    {
+      "id": "binding-outage-keep-work",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "    this.cancelSeatWork(seatId);\n    seat.work_revision += 1;",
+      "replacement": "    seat.work_revision += 1;",
+      "guards": "只切换修订，未领取的提问和旧回复仍可发布。"
+    },
+    {
+      "id": "binding-outage-drop-new-work",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "if (seat.work_revision !== expectedRevision)",
+      "replacement": "if (false)",
+      "guards": "旧撤销迟到后误删已交给新助手的提问。"
+    },
+    {
+      "id": "binding-outage-replay-gap",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (session.model_cancel_revision !== null || revision > 0)",
+      "replacement": "if (session.model_cancel_revision !== null)",
+      "guards": "重新同意前积累的问题被带入下一次接入。"
+    },
+    {
+      "id": "binding-outage-erase-first-grant",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (session.model_cancel_revision !== null || revision > 0)",
+      "replacement": "if (true)",
+      "guards": "误删首次接入前的合法工作，破坏普通领取恢复。"
+    },
+    {
+      "id": "binding-outage-stale-claim",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "params = { ...params, expected_work_revision: binding.work_revision };",
+      "replacement": "params = { ...params };",
+      "guards": "独立权威收到的旧领取占住新助手的提问。"
+    },
+    {
+      "id": "binding-outage-fallback",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (bindingId === null && !forRevocation && session.model_cancel_revision !== null) return false;",
+      "replacement": "",
+      "guards": "清理回执丢失时内部驱动接走本席工作。"
+    },
+    {
+      "id": "revoke-receipt-key",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "session.model_cancel_revision, session.model_cancel_id);",
+      "replacement": "session.model_cancel_revision);",
+      "guards": "回执丢失后重试生成新编号，持续冲突。"
+    },
+    {
+      "id": "revoke-receipt-owner",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "seat.last_work_cancellation === operationId && expectedRevision === seat.work_revision - 1",
+      "replacement": "expectedRevision === seat.work_revision - 1",
+      "guards": "其他请求误认已经完成的清理。"
+    },
+    {
+      "id": "revoke-receipt-reapply",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "      return { work_revision: seat.work_revision };",
+      "replacement": "      this.cancelSeatWork(seatId); return { work_revision: seat.work_revision };",
+      "guards": "重取回执时误删刚产生的工作。"
+    },
+    {
+      "id": "internal-claim-delay",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (session?.model_work_revision != null) params = { ...params, expected_work_revision: session.model_work_revision };",
+      "replacement": "",
+      "guards": "旧内部领取占用换接后的新问题。"
+    }
+  ]
+}

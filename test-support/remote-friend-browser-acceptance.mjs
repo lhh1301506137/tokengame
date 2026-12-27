@@ -3,6 +3,7 @@
 // node test-support/remote-friend-browser-acceptance.mjs <仓库外的新证据目录>
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { openConnectionDiagnostics as settings } from "./open-connection-diagnostics.mjs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -43,11 +44,6 @@ async function until(predicate, label, duration = 10_000) {
     await new Promise((resolve) => setTimeout(resolve, 35));
   }
   throw new Error(`未观察到：${label}`);
-}
-async function settings(page) {
-  await page.locator("#nav-settings").click();
-  const panel = page.locator("#model-connection-panel");
-  if (!(await panel.evaluate((element) => element.open))) await panel.locator("summary").click();
 }
 async function model(connection, command, params) {
   const response = await fetch(`${connection.origin}/api/model/command`, {
@@ -92,6 +88,7 @@ try {
       await page.locator("#create-player").fill(name);
       await page.locator("#create-form button[type='submit']").click();
     } else {
+      await page.click("#route-join");
       await page.locator("#join-player").fill(name);
       await page.locator("#join-code").fill(await players[0].page.locator("#invite-code").innerText());
       await page.locator("#join-form button[type='submit']").click();
@@ -99,7 +96,7 @@ try {
     await page.locator("#scope-accept").click();
     await until(async () => (await sample(page)).seats.some((seat) => seat.is_viewer), "本人已落座");
     player.seatId = (await sample(page)).seats.find((seat) => seat.is_viewer).seat_id;
-    await settings(page);
+    await settings(page, { seatConsent: true });
     await page.locator("#model-consent").check();
     const downloadReady = page.waitForEvent("download");
     await page.locator("#model-bind-download").click();

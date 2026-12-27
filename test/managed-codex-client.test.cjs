@@ -70,7 +70,10 @@ test("Agent managed setup is inert and never falls back when the package is miss
   });
 });
 test("managed factory runs source checks and structured turns without forwarding Agent variables", { skip: process.platform !== "win32" }, async t => {
-  const h = harness(t); assert.equal(h.calls.length, 0); const client = h.factory(h.options);
+  // This checks the source policy and a complete receipt. Like the two-client
+  // case below, allow time for a Windows filesystem write and both EOF events.
+  const h = harness(t); assert.equal(h.calls.length, 0);
+  const client = h.factory({ ...h.options, cleanupTimeoutMs: 1000 });
   assert.equal(fs.existsSync(h.runs), false);
   try {
     const game = await client.startDedicatedThread(); const result = await client.runStructuredTurn({ threadId: game.thread_id, prompt: "private-fixture" });

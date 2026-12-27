@@ -36,7 +36,7 @@ const SOURCES = walkSources(SRC);
 
 // 宿主专有名字。查可执行部分而不是全文：合同里「不引用 Codex / Claude」这句注释本身
 // 就得写出这两个词。
-const HOST_SPECIFIC = /\b(claude|codex|cowork|anthropic)\b/i;
+const HOST_SPECIFIC = /\b(claude|codex|cowork|anthropic)\b|["'`]claude_code["'`]/i;
 
 function executablePart(source) {
   return source
@@ -99,25 +99,51 @@ const ADAPTER_WIRING = [
   ["src/host/codex-game-driver.cjs", 'const { AppServerFailure, createCodexAppServerClient, structuredOutput } = require("./codex-app-server-client.cjs");'],
   ["src/run-agent.cjs", 'const { createCodexGameDriver, GAME_SOURCE_POLICY } = require("./host/codex-game-driver.cjs");'],
   ["src/run-agent.cjs", 'const { createManagedClientFactory } = require("./host/managed-codex-client.cjs");'],
+  ["src/run-agent.cjs", 'const { createClaudeCodeGameDriver } = require("./host/claude-code-game-driver.cjs");'],
+  ["src/run-agent.cjs", 'const { createClaudeCodeTransport, inspectClaudeHost } = require("./host/claude-code-transport.cjs");'],
+  ["src/host/claude-code-transport.cjs", 'const { buildClaudeRequest } = require("./claude-code-game-driver.cjs");'],
   ["src/host/managed-codex-client.cjs", 'const { createCodexAppServerClient, AppServerFailure, SOURCE_POLICY_APP_SERVER_ARGS } = require("./codex-app-server-client.cjs");'],
   ["src/host/managed-host-package.cjs", 'const { AppServerFailure } = require("./codex-app-server-client.cjs");'],
   ["src/host/windows-managed-transport.cjs", 'const { AppServerFailure } = require("./codex-app-server-client.cjs");'],
+  ["src/run-agent.cjs", 'const { findDesktopTools } = require("./host/codex-desktop-session.cjs");'],
+  ["src/host/codex-app-server-client.cjs", 'const { createDesktopSessionRelay, TOOL_SERVER } = require("./codex-desktop-session.cjs");'],
 ];
 function allowedAdapterImport(file, line) { return ADAPTER_WIRING.some(([source, text]) => source === file && text === line.trim()); }
-// Only two local CLI surfaces may display a host name in a static string.
+const HOST_DATA = new Map([
+  ["src/host/game-ai-contract.cjs", 'const DRIVER_HOSTS = Object.freeze({ CODEX_APP_SERVER: "codex", CLAUDE_CODE: "claude_code" });'],
+  ["src/agent/launch-config.cjs", 'const SECOND_DIRS = Object.freeze({ runs: "claude-runs", archive: "claude-archive" });'],
+]);
+const DESKTOP_BUNDLE_DATA = new Set([
+  'const PLUGIN_NAME = "codex-app-tools";',
+  'const PLUGIN_DESCRIPTOR = ".codex-plugin/plugin.json";',
+  'const DEFAULT_HOME = ".codex";',
+]);
+// Only local setup/build CLIs may display a host name in a static string.
 // No template interpolation, concatenation, condition, or arbitrary expression.
 function allowedHostDisplay(file, line) {
-  if (!["src/check-agent.cjs", "src/build-managed-host.cjs"].includes(file)) return false;
+  if (!["src/check-agent.cjs", "src/build-managed-host.cjs", "src/prepare-agent.cjs"].includes(file)) return false;
   const literal = '"(?:\\\\.|[^"\\\\])*"';
   return new RegExp(`^\\s*(?:(?:[a-z_]+:\\s*${literal})(?:,\\s*[a-z_]+:\\s*${literal})*,?|${literal},?|(?:process\\.)?(?:stdout|stderr)\\.write\\(${literal}\\);(?: return [012];)?)\\s*$`).test(line);
 }
 
-test("专有接线例外只接受八条精确import，不能借此在核心按宿主分支", () => {
-  assert.equal(ADAPTER_WIRING.length, 8);
+test("两种本机驱动只登记精确的 import，核心不能借此按宿主分支", () => {
+  assert.equal(ADAPTER_WIRING.length, 13);
   for (const [file, line] of ADAPTER_WIRING) {
     assert.equal(allowedAdapterImport(file, line), true);
     assert.equal(allowedAdapterImport("src/authority/command-surface.cjs", line), false);
     assert.equal(allowedAdapterImport(file, `if (host === "codex") ${line}`), false);
+  }
+});
+test("宿主标识只在本地启动和驱动中选择，通用 Agent 仅能过滤公开名称", () => {
+  const selectors = new Set(["src/host/game-ai-contract.cjs", "src/host/codex-game-driver.cjs",
+    "src/host/claude-code-game-driver.cjs", "src/run-agent.cjs", "src/check-agent.cjs",
+    "src/prepare-agent.cjs", "src/agent/launch-config.cjs"]);
+  for (const file of SOURCES) {
+    const rel = path.relative(ROOT, file).replace(/\\/g, "/");
+    if (selectors.has(rel)) continue;
+    const source = executablePart(fs.readFileSync(file, "utf8"));
+    assert.doesNotMatch(source, /\bDRIVER_HOSTS\b/, rel);
+    if (rel !== "src/agent/server.cjs") assert.doesNotMatch(source, /\bpublicDriverHost\b/, rel);
   }
 });
 test("CLI宿主说明只允许静态文字，不豁免宿主分支、动态表达式或核心文件", () => {
@@ -151,6 +177,8 @@ test("宿主名字只出现在剖面登记、默认剖面与专有发送器的�
       if (!HOST_SPECIFIC.test(line)) return;
       if (allowedAdapterImport(rel, line)) return;
       if (allowedHostDisplay(rel, line)) return;
+      if (HOST_DATA.get(rel) === line.trim()) return;
+      if (rel === "src/host/codex-desktop-session.cjs" && DESKTOP_BUNDLE_DATA.has(line.trim())) return;
       const permitted = allowed.get(rel);
       if (permitted === undefined) {
         offenders.push(`${rel}:${index + 1} 这个文件不该知道宿主叫什么：${line.trim()}`);

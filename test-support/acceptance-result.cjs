@@ -107,15 +107,29 @@ function validFourSeatBaseline(startingTotal, originalSeatIds, currentSeatIds) {
     && currentSeatIds.every((id) => originalSeatIds.includes(id));
 }
 
-// 筹码守恒：双边界而不是等式。
+// 完成时引擎已派彩或退款，#pot-total 仍保留本手历史底池。无论是否派彩，
+// 逐席投入都应与它相等。金额只取同帧 DOM，阶段不从目标总额或是否碰巧相等猜测。
+function chipSnapshot(table) {
+  const amount = value => Number.isSafeInteger(value) && value >= 0;
+  const stacks = table.seats.reduce((sum, seat) => sum + seat.stack, 0);
+  const committed = table.seats.reduce((sum, seat) => sum + seat.committed, 0);
+  const { handIndex: hand, handStatus: status, pot } = table;
+  const phaseKnown = status === "active" || status === "complete" ||
+    (hand === 0 && status === null && pot === 0);
+  const total = stacks + (status === "active" ? pot : 0);
+  const valid = phaseKnown && amount(pot) && pot === committed && amount(total) &&
+    table.seats.length > 0 && table.seats.every(s => amount(s.stack) && amount(s.committed));
+  return { hand, status, stacks, pot, committed, total: valid ? total : null };
+}
+
+// 阶段无关的保底检查。浏览器还会用同帧手牌状态做上面的精确核算。
 //
 // 等式在这里必然误报，因为 #chips 与 #pot-total 的语义按阶段切换
 // （src/host/table-view-model.cjs:180-192、src/game/holdem.cjs:782）：
 //   手内   —— stack 是引擎值（下注已扣），pot 是争夺中的池，相加守恒。
 //   结算后 —— stack 是账本值（赢的已进账），pot 仍是 settlement.total_pot，
 //             相加等于把池算两遍。
-// DOM 里读不到 in_hand，所以画面上分不清阶段。上界抓凭空产生，下界抓凭空消失，
-// 两个阶段都成立。
+// 上界检查凭空增加，下界检查凭空消失，两个阶段都成立。
 function chipConservation({ seatStacks, pot, startingTotal }) {
   const stacks = Array.isArray(seatStacks) ? seatStacks : [];
   const total = stacks.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0);
@@ -192,5 +206,5 @@ function handCoverage(handsPlayed, { target, headsUp, multiway, allInAction, all
 
 module.exports = {
   buildResult, summarize, redactDetail, CREDENTIAL_KEYS, observedHandIndex,
-  chipConservation, degradationVerdict, handCoverage, validFourSeatBaseline,
+  chipConservation, degradationVerdict, handCoverage, validFourSeatBaseline, chipSnapshot,
 };

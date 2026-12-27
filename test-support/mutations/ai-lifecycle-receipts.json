@@ -77,8 +77,8 @@
     {
       "id": "beta-receipt-disconnected",
       "file": "src/run-beta.cjs",
-      "find": "        store: surface.orchestrator.ai, filePath: receiptFile,",
-      "replace": "        store: surface.orchestrator.ai, filePath: \"\",",
+      "find": "filePath: receiptFile,",
+      "replace": "filePath: \"\",",
       "test": "test/beta-ai-receipts.test.cjs",
       "guards": "真实 beta 的 HTTP 模型命令必须接到同一权威事件订阅，不能只让单测替身记录。"
     },

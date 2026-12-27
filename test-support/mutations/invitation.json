@@ -1,0 +1,132 @@
+{
+  "name": "invitation",
+  "notes": "在独立副本中核对完整邀请、跨址确认、访客地址和服务编号、丢回执以及剪贴板处理。",
+  "mutations": [
+    {
+      "id": "wrong-assigned-https",
+      "file": "web/table/room-tools.js",
+      "needle": "target.origin !== origin",
+      "replacement": "false",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "untrusted-credentials",
+      "file": "web/table/room-tools.js",
+      "needle": "target.origin !== (configured === undefined ? origin : configured)",
+      "replacement": "false",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "wrong-public-id",
+      "file": "web/table/room-tools.js",
+      "needle": "if (site !== currentSite)",
+      "replacement": "if (false)",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "old-code-downgrade",
+      "file": "web/table/room-tools.js",
+      "needle": "if (!validSite(currentSite))",
+      "replacement": "if (false)",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "omit-comparison-code",
+      "file": "web/table/room-tools.js",
+      "needle": "label + \" · 服务编号 \" + id",
+      "replacement": "label",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "approve-before-copy",
+      "file": "web/table/invitation-ui.js",
+      "needle": "full && target.confirm && !approved",
+      "replacement": "false",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "expose-before-confirmation",
+      "file": "web/table/invitation-ui.js",
+      "needle": "manual.value = \"\";",
+      "replacement": "manual.value = code || \"\";",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "expiry-disabled",
+      "file": "web/table/invitation-ui.js",
+      "needle": "setTimeout(hideText, 15_000)",
+      "replacement": "setTimeout(hideText, 90_000)",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "no-blur-clear",
+      "file": "web/table/invitation-ui.js",
+      "needle": "window.addEventListener(\"blur\", hideText);",
+      "replacement": "window.addEventListener(\"blur\", () => {});",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "unlock-mid-write",
+      "file": "web/table/invitation-ui.js",
+      "needle": "fullButton.disabled = codeButton.disabled = true;",
+      "replacement": "fullButton.disabled = codeButton.disabled = false;",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "supply-raw-paste",
+      "file": "web/table/table.js",
+      "needle": "{ error: \"邀请组件未加载，请刷新后重新核对。\" }",
+      "replacement": "{ code: rawInvite }",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "follow-invite-redirect",
+      "file": "web/table/table.js",
+      "needle": "method: \"POST\",\n    redirect: \"error\"",
+      "replacement": "method: \"POST\",\n    redirect: \"follow\"",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "skip-join-target",
+      "file": "web/table/table.js",
+      "needle": "\"x-tokengold-invitation-site\": inviteSite",
+      "replacement": "\"x-tokengold-invitation-site\": \"default\"",
+      "test": "test/invitation.test.cjs"
+    },
+    {
+      "id": "clear-after-unknown",
+      "file": "web/table/table.js",
+      "needle": "sentEntry && !retryingEntry && pending?.inviteSite",
+      "replacement": "sentEntry && pending?.inviteSite",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "wrong-host-reuse",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "this.invitationSite = randomBytes(6).toString(\"hex\")",
+      "replacement": "this.invitationSite = \"000000000000\"",
+      "test": "test/invitation-route.test.cjs"
+    },
+    {
+      "id": "grant-guest-address",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (typeof session.invite_code !== \"string\" || !session.invite_code) return {};",
+      "replacement": "if (false) return {};",
+      "test": "test/invitation-route.test.cjs"
+    },
+    {
+      "id": "ignore-site-header",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "expectedSite !== undefined && expectedSite !== this.invitationSite",
+      "replacement": "false",
+      "test": "test/invitation-route.test.cjs"
+    },
+    {
+      "id": "emit-public-host",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "invite_https_configured: this.publicOriginConfigured,",
+      "replacement": "invite_https_configured: this.publicOriginConfigured, invite_origin: this.configuredPublicOrigin,",
+      "test": "test/invitation-route.test.cjs"
+    }
+  ]
+}

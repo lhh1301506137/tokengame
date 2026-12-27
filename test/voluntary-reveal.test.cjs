@@ -28,13 +28,13 @@ const { confirmAllSeatsViaSurface } = require("../test-support/public-scope.cjs"
 const RULES = "table-rules-v1";
 
 // 四人桌，弃到只剩一个。返回每个人的席位、凭据与这一手的收尾状态。
-function foldedOutTable(playerCount = 4) {
+function foldedOutTable(playerCount = 4, gameId = "holdem") {
   let now = 1_000;
-  const surface = new CommandSurface({ now: () => now });
+  const surface = new CommandSurface({ now: () => now, gameId });
   const advance = (ms) => { now += ms; };
 
   const created = surface.dispatch("room.create", {
-    player_id: "p1", table_rules_version: RULES,
+    player_id: "p1", table_rules_version: surface.orchestrator.game.rules_version,
   });
   const seats = [{
     seat_id: created.seat.seat_id,
@@ -231,12 +231,12 @@ test("亮牌：settlement 畸形时不抛错，只是不给按钮", () => {
       status: "complete",
       finish_reason: "all_others_folded",
       settlement: shape.settlement,
-      seats: [{ seat_id: "seat-1", player_id: "p1", hole_cards: ["As", "Kd"] }],
+      seats: [{ seat_id: "seat-1", id: "p1", hole_cards: ["As", "Kd"] }],
       legal_actions: [],
     };
     let panel;
     assert.doesNotThrow(() => {
-      panel = viewModel.build({
+      const projection = viewModel.build({
         roomState: {
           room_id: "room-1",
           seats: [{ seat_id: "seat-1", player_id: "p1", state: "ACTIVE" }],
@@ -244,7 +244,9 @@ test("亮牌：settlement 畸形时不抛错，只是不给按钮", () => {
         privateHand,
         viewerSeatId: "seat-1",
         now: 1_000,
-      }).action_panel;
+      });
+      assert.equal(projection.seats[0].in_hand, true, "必须验证参与者对畸形结算的处理");
+      panel = projection.action_panel;
     }, `${shape.label}: 投影抛错了，整份视图会 500`);
     assert.equal(panel.can_reveal, false, `${shape.label}: 畸形 settlement 却给了按钮`);
   }
@@ -258,6 +260,28 @@ test("亮牌：全弃牌收尾后赢家的投影里 can_reveal 为真", () => {
   assert.equal(table.panelOf(winner).can_reveal, true,
     "赢家的 can_reveal 为假：按钮永不出现，这个功能有代码但从未成功过一次");
 });
+
+for (const game of ["holdem", "zhajinhua"]) {
+  test(game + " 赢家首次亮牌后即撤下按钮，同键重查不重复公开", () => {
+    const table = foldedOutTable(2, game);
+    const winner = table.seats.find(s => s.player_id === table.winnerPlayerId);
+    const other = table.seats.find(s => s !== winner);
+    const hand = table.handOf(winner);
+    const seenByOther = () => table.handOf(other).seats.find(s => s.id === winner.player_id);
+    assert.equal(table.panelOf(winner).can_reveal, true);
+    assert.equal(seenByOther().hole_cards, null);
+    const reveal = () => table.surface.dispatch("hand.reveal", {
+      seat_id: winner.seat_id, recovery_credential: winner.credential,
+      hand_id: hand.hand_id, expected_revision: hand.revision, idempotency_key: "show-once",
+    });
+    reveal();
+    assert.equal(table.panelOf(winner).can_reveal, false);
+    assert.equal(table.panelOf(other).can_reveal, false);
+    assert.equal(seenByOther().hole_cards.length, game === "holdem" ? 2 : 3);
+    assert.equal(reveal().replay, true);
+    assert.equal(table.handOf(winner).revision, hand.revision + 1);
+  });
+}
 
 test("亮牌：非赢家的 can_reveal 为假", () => {
   const table = foldedOutTable();

@@ -1,0 +1,41 @@
+{
+  "name": "seen-cards",
+  "notes": "炸金花桌面看牌前后固定行尾。短筹码玩家看牌后可能只剩弃牌，不能把它移到上一次点击处。",
+  "mutations": [
+    {
+      "id": "look-not-at-end",
+      "file": "web/table/table.js",
+      "needle": "if (lookButton) nodes.push(lookButton);",
+      "replacement": "if (lookButton) nodes.splice(1, 0, lookButton);",
+      "test": "test/seen-cards.test.cjs"
+    },
+    {
+      "id": "seen-position-collapses",
+      "file": "web/table/table.js",
+      "needle": "nodes.push(seen);",
+      "replacement": "if (nodes.length > 1) nodes.push(seen);",
+      "test": "test/seen-cards.test.cjs"
+    },
+    {
+      "id": "seen-focusable",
+      "file": "web/table/table.js",
+      "needle": "seen.disabled = true;",
+      "replacement": "seen.disabled = false;",
+      "test": "test/seen-cards.test.cjs"
+    },
+    {
+      "id": "seen-still-an-action",
+      "file": "web/table/table.js",
+      "needle": "seen.textContent = \"已看牌\";",
+      "replacement": "seen.textContent = \"已看牌\"; seen.dataset.action = \"look\";",
+      "test": "test/seen-cards.test.cjs"
+    },
+    {
+      "id": "new-quote-locked",
+      "file": "web/table/table.js",
+      "needle": "nodes.push(seen);",
+      "replacement": "nodes.push(seen); row.inert = true;",
+      "test": "test/seen-cards.test.cjs"
+    }
+  ]
+}

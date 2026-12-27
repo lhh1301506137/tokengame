@@ -1,0 +1,111 @@
+{
+  "name": "touch-table",
+  "notes": "触屏可视区、菜单、轮询接替和隐藏请求去重",
+  "mutations": [
+    {
+      "id": "stop-invalid-seat",
+      "file": "web/table/table.js",
+      "needle": "frame.seats.some(seat => !seat || typeof seat !== \"object\" || Array.isArray(seat))",
+      "replacement": "false",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "stop-missing-hand",
+      "file": "web/table/table.js",
+      "needle": "frame.hand === null && frame.room?.hand_active === true",
+      "replacement": "false",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "desktop-menu",
+      "file": "web/table/table.js",
+      "needle": "field.getClientRects().length ? field : menu.closest(\".table-stage\")",
+      "replacement": "field",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "fit-window",
+      "file": "web/table/table.js",
+      "needle": "target.height <= height ? target : input",
+      "replacement": "input",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "offset",
+      "file": "web/table/table.js",
+      "needle": "box.bottom - top - height",
+      "replacement": "box.bottom - height",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "focus-zoom",
+      "file": "web/table/table.js",
+      "needle": "viewport?.scale > 1",
+      "replacement": "false",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "hands",
+      "file": "web/table/table.js",
+      "needle": "[board, hand]",
+      "replacement": "[board]",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "amount-row",
+      "file": "web/table/table.js",
+      "needle": "amount && bounds.height > height",
+      "replacement": "false",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "menu-board",
+      "file": "web/table/table.js",
+      "needle": "(overBoard || below",
+      "replacement": "(below",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "still-open",
+      "file": "web/table/table.js",
+      "needle": "menu && !menu.contains(event.target)",
+      "replacement": "menu",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "privacy",
+      "file": "web/table/table.js",
+      "needle": "seat.locally_hidden.seat ? seatLabel :",
+      "replacement": "false ? seatLabel :",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "raf",
+      "file": "web/table/table.js",
+      "needle": "if (tableViewportFrame !== null) return;",
+      "replacement": "void 0;",
+      "test": "test/table-touch.test.cjs"
+    },
+    {
+      "id": "stop-release",
+      "file": "web/table/table.js",
+      "needle": "for (const pending of pendingVisibility.values()) pending.release();",
+      "replacement": "void 0;",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "avoid-duplicates",
+      "file": "web/table/table.js",
+      "needle": "prior.buttons.add(button);",
+      "replacement": "return false;",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "late-release",
+      "file": "web/table/table.js",
+      "needle": "if (pendingVisibility.get(key) !== request) return;",
+      "replacement": "void 0;",
+      "test": "test/companion-identity-continuity.test.cjs"
+    }
+  ]
+}

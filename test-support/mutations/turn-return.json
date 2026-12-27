@@ -1,0 +1,104 @@
+{
+  "name": "turn-return",
+  "notes": "牌桌轮次提醒共用现有时钟，工作区回桌只定位。隔离副本验证。",
+  "mutations": [
+    {
+      "id": "different-seat",
+      "file": "web/table/table.js",
+      "needle": "state.seatId === state.view?.viewer_seat_id",
+      "replacement": "true",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "missing-seat",
+      "file": "web/table/table.js",
+      "needle": "!!state.seatId && state.seatId === state.view?.viewer_seat_id",
+      "replacement": "state.seatId === state.view?.viewer_seat_id",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "old-session",
+      "file": "web/table/table.js",
+      "needle": "(mode === \"mine\" || mode === \"urgent\") && !!state.sessionToken",
+      "replacement": "(mode === \"mine\" || mode === \"urgent\")",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "offline",
+      "file": "web/table/table.js",
+      "needle": "!state.disconnected && !state.pollingStopped && !seatDeparture",
+      "replacement": "!state.pollingStopped && !seatDeparture",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "stopped",
+      "file": "web/table/table.js",
+      "needle": "!state.disconnected && !state.pollingStopped && !seatDeparture",
+      "replacement": "!state.disconnected && !seatDeparture",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "leaving",
+      "file": "web/table/table.js",
+      "needle": "!state.disconnected && !state.pollingStopped && !seatDeparture",
+      "replacement": "!state.disconnected && !state.pollingStopped",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "on-table",
+      "file": "web/table/table.js",
+      "needle": "[\"library\", \"profile\", \"studio\", \"settings\"].includes(surface)",
+      "replacement": "[\"library\", \"profile\", \"studio\", \"settings\",\"game\"].includes(surface)",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "stale-clock",
+      "file": "web/table/table.js",
+      "needle": "away && seconds !== null ? seconds + \" 秒\" : \"\"",
+      "replacement": "seconds !== null ? seconds + \" 秒\" : time.textContent",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "zero-too-early",
+      "file": "web/table/table.js",
+      "needle": "seconds = Math.ceil(ms / 1000);",
+      "replacement": "seconds = Math.floor(ms / 1000);",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "old-label",
+      "file": "web/table/table.js",
+      "needle": "!away ? \"\" : mode === \"urgent\" ? \"即将超时\" : \"轮到你了\"",
+      "replacement": "!away ? label.textContent : mode === \"urgent\" ? \"即将超时\" : \"轮到你了\"",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "shield-on",
+      "file": "web/table/table.js",
+      "needle": "active && !tableShield?.enabled ?",
+      "replacement": "active ?",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "alarm-title",
+      "file": "web/table/table.js",
+      "needle": "(mode === \"urgent\" ? \"即将超时\" : \"轮到你了\") : base",
+      "replacement": "\"轮到你了\" : base",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "do-not-recheck",
+      "file": "web/table/table.js",
+      "needle": "  if (bar.hidden) return;\n  selectWorkspace(\"game\");",
+      "replacement": "  selectWorkspace(\"game\");",
+      "test": "test/turn-handoff.test.cjs"
+    },
+    {
+      "id": "wrong-focus",
+      "file": "web/table/table.js",
+      "needle": "  selectWorkspace(\"game\");\n  focusTableActions();",
+      "replacement": "  selectWorkspace(\"game\");",
+      "test": "test/turn-handoff.test.cjs"
+    }
+  ]
+}

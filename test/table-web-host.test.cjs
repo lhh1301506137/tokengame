@@ -473,13 +473,19 @@ test("HTTP 传输与进程内传输行为一致，且核心不可达有独立错
   // HTTP 那条路要真起一个命令服务：这是唯一能证明「核心在另一个进程也能用」的形态。
   const service = createCommandServer({ deckFactory: deck, dueWork: false });
   const coreOrigin = await service.start({ port: 0 });
-  t.after(() => service.stop());
+  let host, commandStopped = false;
+  t.after(async () => {
+    try {
+      // 这个用例故意先关闭权威，协调器也不能把尚未确认的断开当作成功。
+      if (commandStopped) await assert.rejects(host.stop(), { code: "core_unreachable" });
+      else await host?.stop();
+    } finally { await service.stop(); }
+  });
 
   const core = new HttpCoreClient({ origin: coreOrigin, token: DEFAULT_AUTHORITY_TOKEN });
   assert.equal(core.transport, "http");
-  const host = new TableWebHost({ core });
+  host = new TableWebHost({ core });
   const origin = await host.start({ port: 0 });
-  t.after(() => host.stop());
   const client = httpClient(origin);
 
   const { a, joined } = await seatTwo(client);
@@ -496,6 +502,7 @@ test("HTTP 传输与进程内传输行为一致，且核心不可达有独立错
 
   // 核心断掉之后必须给出 core_unreachable，而不是把 fetch 的原始报错穿到浏览器。
   await service.stop();
+  commandStopped = true;
   const afterStop = await client.post("/api/view", { session_token: a });
   assert.equal(afterStop.body.code, "core_unreachable");
   assert.equal(afterStop.status, 502);

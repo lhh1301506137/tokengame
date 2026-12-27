@@ -4,6 +4,36 @@
   "test": "test/reveal-scenario.test.cjs",
   "mutations": [
     {
+      "id": "wrong-hand-key",
+      "file": "test-support/reveal-scenario.cjs",
+      "find": "request.idempotency_key === `reveal:${handId}:${revision}`",
+      "replace": "true"
+    },
+    {
+      "id": "repeat-ignores-revision",
+      "file": "test-support/reveal-scenario.cjs",
+      "find": "after.handRevision === revision + 1",
+      "replace": "true"
+    },
+    {
+      "id": "reveal-window-advanced",
+      "file": "test-support/reveal-scenario.cjs",
+      "find": "after?.handId === handId",
+      "replace": "true"
+    },
+    {
+      "id": "reveal-button-stays",
+      "file": "test-support/reveal-scenario.cjs",
+      "find": "after.hidden === true",
+      "replace": "true"
+    },
+    {
+      "id": "reveal-double-submit",
+      "file": "test-support/reveal-scenario.cjs",
+      "find": "after.requests === 1",
+      "replace": "true"
+    },
+    {
       "id": "settled-keeps-waiting-for-actor",
       "file": "test-support/reveal-scenario.cjs",
       "find": "    return { kind: \"settled\" };",

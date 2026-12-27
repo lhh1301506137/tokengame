@@ -1,0 +1,35 @@
+{
+  "name": "双宿主接入",
+  "test": "test/claude-code-transport.test.cjs",
+  "mutations": [
+    {
+      "id": "ignore-request-values",
+      "file": "src/host/claude-code-transport.cjs",
+      "find": "!Object.keys(expected).every(key => JSON.stringify(request[key]) === JSON.stringify(expected[key]))",
+      "replace": "false",
+      "note": "目录、参数和值都应与驱动构造的请求相符。"
+    },
+    {
+      "id": "skip-safe-mode-on-wire",
+      "file": "src/host/claude-code-transport.cjs",
+      "find": "\"--safe-mode\", \"--tools=\"",
+      "replace": "\"--verbose\", \"--tools=\"",
+      "note": "原生参数数量一致也须检查实际发送的选项。"
+    },
+    {
+      "id": "allow-second-port-without-state",
+      "file": "src/agent/launch-config.cjs",
+      "find": " || (port !== 7810 && state === undefined)",
+      "replace": "",
+      "note": "第二实例须显式分配自己的状态目录。"
+    },
+    {
+      "id": "allow-switch-with-grant",
+      "file": "web/table/agent-connection.mjs",
+      "find": "!this.#view.busy && this.#grant === null && this.#pair === null",
+      "replace": "!this.#view.busy && this.#pair === null",
+      "test": "test/agent-connection.test.cjs",
+      "note": "网页持有批准时只能管理当前助手。"
+    }
+  ]
+}

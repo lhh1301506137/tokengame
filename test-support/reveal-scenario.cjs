@@ -66,4 +66,13 @@ function revealFoldVerdict({ before, after, request, status, body }) {
   return { ok: reasons.length === 0, reasons };
 }
 
-module.exports = { revealTurn, revealPrecondition, revealFoldVerdict };
+// 亮牌成功后收起按钮。必须在原手观察，换手后按钮消失不算通过。
+function revealOnce(handId, revision, request, after) {
+  return typeof handId === "string" && handId.length > 0 && Number.isSafeInteger(revision) && revision >= 1
+    && request?.hand_id === handId && request.expected_revision === revision
+    && request.idempotency_key === `reveal:${handId}:${revision}`
+    && after?.handId === handId && after.handRevision === revision + 1
+    && after.hidden === true && after.requests === 1;
+}
+
+module.exports = { revealTurn, revealPrecondition, revealFoldVerdict, revealOnce };

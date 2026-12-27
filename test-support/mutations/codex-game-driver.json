@@ -37,8 +37,8 @@
     {
       "id": "resume-loses-read-only",
       "file": "src/host/codex-app-server-client.cjs",
-      "find": "      approvalPolicy: \"never\",\n      sandbox: \"read-only\",\n      developerInstructions:",
-      "replace": "      approvalPolicy: \"never\",\n      developerInstructions:",
+      "find": "sandbox: \"read-only\",\n        developerInstructions:",
+      "replace": "developerInstructions:",
       "test": "test/codex-app-server-client.test.cjs",
       "note": "恢复路径不能仅靠创建时权限或提示词假定继续只读。"
     },

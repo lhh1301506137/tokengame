@@ -12,6 +12,62 @@ const content = () => ({ global: { name: "全局助手", avatar: "🤖", persona
 const profile = (value = content()) => ({ schema: AI_PROFILE_SCHEMA, profile_id: randomUUID(), revision: 1, content: value });
 const invalid = (run) => assert.throws(run, { code: "agent_profile_invalid", status: 400, message: "agent_profile_invalid" });
 
+test("v3 双游戏继承、启用模块、单字段风格与计算覆盖在浏览器和本机一致", async () => {
+  const shared = require("../src/shared/ai-profile.cjs");
+  const studio = await import("../web/table/ai-studio.mjs");
+  const data = shared.companionProfileContent();
+  data.companion = { style: "witty", insight: "price" };
+  data.global_behavior = { mode: "custom", max_public_speeches_per_round: 5, max_wait_ms: 14500 };
+  data.games.holdem.companion.insight = "equity";
+  const game = data.games.zhajinhua;
+  game.identity.name = "小金花";
+  game.identity.persona = "知道才说话。";
+  game.behavior = { mode: "custom", max_public_speeches_per_hand: 2, max_wait_ms: 17000 };
+  game.companion.style = "coach";
+  data.modules = ["zhajinhua", "holdem", "global"].map(scope => ({ id: randomUUID(), kind: "skill_prompt",
+    scope, name: "练习", enabled: true, config: { text: "分析" } }));
+  const p = { ...profile(data), schema: shared.aiProfileSchema(data) };
+  assert.equal(p.schema, "tokengold.ai.profile.v3");
+  assert.deepEqual(studio.validateProfile(p), p);
+  const a = resolveAiProfile(p, "holdem"), b = resolveAiProfile(p, "zhajinhua");
+  assert.deepEqual(a.companion, { style: "witty", insight: "equity" });
+  assert.equal(a.sources.style, "companion.style");
+  assert.equal(a.sources.insight, "games.holdem.companion.insight");
+  assert.equal(a.behavior.max_public_speeches_per_hand, 5);
+  assert.deepEqual(b.companion, { style: "coach", insight: "price" });
+  assert.equal(b.sources.style, "games.zhajinhua.companion.style");
+  assert.equal(b.sources.insight, "companion.insight");
+  assert.equal(b.identity.persona, "知道才说话。");
+  assert.deepEqual(studio.profileConfiguration(p, "zhajinhua"), {
+    name: "小金花", avatar: "小金花", maxPublicPerHand: 2, responseTimeoutMs: 17000,
+  });
+  for (const resolved of [a, b]) {
+    assert.deepEqual(resolved.modules.map(m => m.scope), ["global", resolved.game_id]);
+    assert.equal(resolved.schema, "tokengold.ai.profile.resolved.v3");
+    const copy = copyResolvedAiProfile(resolved);
+    assert.deepEqual(copy, resolved);
+    copy.companion.style = "quiet";
+    assert.notEqual(resolved.companion.style, "quiet");
+  }
+});
+
+test("内置设置只接收枚举与固定作用域，拒绝未知代码、错版和冒用来源", () => {
+  const { companionProfileContent } = require("../src/shared/ai-profile.cjs");
+  const data = companionProfileContent();
+  for (const companion of [null, {}, {style: "witty"}, { style: null, insight: "off" },
+    { style: "natural", insight: "custom" }, { style: "natural", insight: "price", command: "外部内容" },
+    { style: "constructor", insight: "price" }, { get style() { assert.fail("调用了访问器"); }, insight: "price" }]) {
+    invalid(() => validateAiProfileContent({ ...data, companion }));
+  }
+  invalid(() => validateAiProfileContent({ ...data, games: { holdem: data.games.holdem } }));
+  invalid(() => validateAiProfileContent({ ...data, games: { ...data.games, other: data.games.holdem } }));
+  invalid(() => resolveAiProfile(profile(data), "holdem"));
+  const resolved = resolveAiProfile({ ...profile(data), schema: "tokengold.ai.profile.v3" }, "holdem");
+  invalid(() => copyResolvedAiProfile({ ...resolved, sources: { ...resolved.sources, style: "games.zhajinhua.companion.style" } }));
+  invalid(() => copyResolvedAiProfile({ ...resolved, schema: "tokengold.ai.profile.resolved.v2" }));
+  invalid(() => copyResolvedAiProfile({ ...resolved, companion: data.games.holdem.companion }));
+});
+
 test("解析快照再复制保留来源，拒绝伪版本和可执行对象，不共用嵌套引用", () => {
   const value = resolveAiProfile(profile(), "holdem"), copy = copyResolvedAiProfile(value);
   assert.deepEqual(copy, value);
@@ -77,7 +133,7 @@ test("校验返回独立内容；自然语言路径/命令只作为人格文字�
 
 test("字素边界接受组合字符和emoji，超过昵称/头像/人格上限拒绝", () => {
   const cases = [
-    ["name", "e\u0301", 40], ["avatar", "👨‍👩‍👧‍👦", 4], ["persona", "中", 500],
+    ["name", "e\u0301", 10], ["avatar", "👨‍👩‍👧‍👦", 4], ["persona", "中", 500],
   ];
   for (const [field, grapheme, maximum] of cases) {
     const input = content();
@@ -194,4 +250,57 @@ test("resolve仅接受当前档案信封与holdem，缺少身份/版本或额外
   Object.defineProperty(input, "content", { enumerable: true, get() { read++; return content(); } });
   invalid(() => resolveAiProfile(input, "holdem"));
   assert.equal(read, 0);
+});
+
+function modernProfile() {
+  const { defaultProfileContent } = require("../src/shared/ai-profile.cjs");
+  return { ...profile(defaultProfileContent()), schema: "tokengold.ai.profile.v2" };
+}
+function promptModule(scope = "global", enabled = true) {
+  return { id: randomUUID(), kind: "growth_note", name: "复盘", scope, enabled, config: { text: "先看局势" } };
+}
+
+test("头像跟随最终昵称；可继承固定头像或单独改回自动；组合表情计一个", () => {
+  const p = modernProfile(), game = p.content.games.holdem;
+  game.identity.name = "👩🏽‍💻".repeat(10);
+  assert.equal(resolveAiProfile(p, "holdem").identity.avatar, game.identity.name);
+  p.content.global.avatar = "猫"; assert.equal(resolveAiProfile(p, "holdem").identity.avatar, "猫");
+  game.identity.avatar = ""; const copy = resolveAiProfile(p, "holdem");
+  assert.deepEqual(copyResolvedAiProfile(copy), copy);
+  assert.equal(copy.identity.avatar, game.identity.name);
+  game.identity.name += "甲"; invalid(() => resolveAiProfile(p, "holdem"));
+});
+
+test("全局按轮、德扑按手采用同一限额；只向助手发送已启用的全局及游戏配置", () => {
+  const p = modernProfile(), c = p.content;
+  c.global_behavior = { mode: "custom", max_public_speeches_per_round: 2, max_wait_ms: 3000 };
+  const game = promptModule("holdem"), global = promptModule(), disabled = promptModule("global", false);
+  disabled.config.text = "不应送出"; c.modules = [game, disabled, global];
+  const first = resolveAiProfile(p, "holdem"), copy = copyResolvedAiProfile(first);
+  assert.deepEqual(copy, first);
+  assert.deepEqual(copy.modules, [global, game]); assert.doesNotMatch(JSON.stringify(copy), /不应送出/);
+  copy.modules[0].config.text = "别的内容"; assert.equal(global.config.text, "先看局势");
+  assert.deepEqual(first.behavior, {mode: "custom", max_public_speeches_per_hand: 2, max_wait_ms: 3000});
+  assert.equal(first.sources.max_wait_ms, "global_behavior.max_wait_ms");
+  c.games.holdem.behavior = { mode: "custom", max_public_speeches_per_hand: 5, max_wait_ms: 6000 };
+  const second = resolveAiProfile(p, "holdem");
+  assert.equal(second.behavior.max_public_speeches_per_hand, 5);
+  assert.equal(second.sources.max_wait_ms, "games.holdem.behavior.max_wait_ms");
+  invalid(() => copyResolvedAiProfile({ ...second, modules: [disabled] }));
+});
+
+test("模块严格接受声明的数据；稀疏、访问器、重复 ID、未知范围和超量配置均拒绝", () => {
+  let executed = 0;
+  const item = promptModule();
+  const accessor = []; Object.defineProperty(accessor, 0, { enumerable: true, get() { executed++; return item; } });
+  for (const bag of [Array(1), accessor, [item, item], Array.from({ length: 9 }, () => promptModule()),
+    [{ ...item, scope: "chess" }], [{ ...item, enabled: 1 }], [{ ...item, config: { text: "" } }],
+    [{ ...item, config: { text: "x", command: "x" } }], [new Proxy(item, { getPrototypeOf() { executed++; } })]]) {
+    const c = modernProfile().content; c.modules = bag; invalid(() => validateAiProfileContent(c));
+  }
+  assert.equal(executed, 0);
+  const p = modernProfile(); p.content.modules = Array.from({ length: 8 }, () => {
+    const m = promptModule(); m.config.text = "a" + "\u0301".repeat(2047); return m;
+  });
+  invalid(() => validateAiProfileContent(p.content));
 });

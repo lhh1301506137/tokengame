@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>TokenGold · 桌面体验卡</title>
+<style>
+:root{color-scheme:light;--paper:#f7f2e7;--ink:#242620;--muted:#655f51;--jade:#155644;--line:#dfd6c4;--gold:#ebc679;font:15px/1.56 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(125deg,#f0ebdb90,transparent 70%);min-height:100vh}
+:where(button,select,textarea){font:inherit}
+h1,h2,p{margin:0}
+header{background:linear-gradient(103deg,#191b17 25%,#18362e 78%,#10251e);color:#fcf6e4;border-bottom:3px solid #be9d5b}
+.wrap,main{width:min(1170px,94%);margin:auto}
+.wrap{display:flex;align-items:center;gap:22px;min-height:98px;padding:12px 0}
+.mark{font:bold 29px/1 Georgia,"Times New Roman",serif;letter-spacing:-1.2px;color:var(--gold)}
+.mark i{font-style:normal;font-size:20px;border-radius:10px 3px;padding:8px 9px;margin-right:12px;border:1px solid #ddb465;color:#ebca80;background:#18392e;box-shadow:0 0 0 3px #1b3025,0 0 0 4px #957a47}
+.title{border-left:1px solid #ffffff35;padding-left:23px}
+h1{font-size:22px;letter-spacing:1px}
+header p{font-size:13px;color:#d1cfbd}
+.release{display:grid;justify-items:end;gap:4px;margin-left:auto;color:#dacba9;font-size:13px;font-variant-numeric:tabular-nums}
+.release a{display:inline-block;color:#fff8e6;text-underline-offset:4px}
+.release a+a{margin-left:18px}
+nav{display:flex;gap:4px;border-bottom:1px solid #ded1b4;margin:13px 0 20px}
+button{cursor:pointer;border:0}
+nav button{display:flex;align-items:center;gap:10px;border-bottom:3px solid transparent;text-align:left;background:transparent;color:#575345;padding:12px 19px;white-space:nowrap}
+nav button:is(:hover,[aria-pressed=true]){background:#eee7d5;color:#164b3d}
+nav button[aria-pressed=true]{border-color:var(--jade);font-weight:700}
+nav small{font:13px/1.4 Consolas,monospace;letter-spacing:1.2px}
+:focus-visible{outline:3px solid #b16a12;outline-offset:3px}
+.frame{display:grid;grid-template-columns:minmax(0,1fr) minmax(264px,29%);gap:21px;align-items:start;padding-bottom:12px}
+article,aside{border:1px solid #dcd4c3;background:#fffdf8;border-radius:16px;min-width:0}
+article{padding:20px 23px 3px}
+h2{font-size:21px;line-height:1.35}
+.intro{display:flex;gap:12px;align-items:baseline;justify-content:space-between}
+.intro span{font-weight:700;white-space:nowrap;color:var(--jade);font-size:14px}
+#cost{font-size:14px;color:var(--muted);padding:6px 0 14px}
+#steps{margin:0;padding:0;list-style:none;counter-reset:step}
+li{display:grid;grid-template-columns:28px 1fr minmax(134px,24%);align-items:start;gap:10px;padding:15px 0;border-top:1px solid var(--line);counter-increment:step}
+li:before{content:counter(step,decimal-leading-zero);font:600 14px/28px Consolas,monospace;color:#706956}
+label{display:block;font-weight:700;line-height:1.5;font-size:16px}
+li p,details{color:#615f54;font-size:14px;margin-top:3px}
+code{white-space:nowrap;font:600 13px/1.5 Consolas,monospace;color:#364638}
+select{width:100%;font-size:14px;padding:9px 8px;color:#625d52;border:1px solid #cfc5ad;background:#fffcf6;border-radius:8px;cursor:pointer}
+[data-state=seen] select{color:#114837;background:#e8f4ea;border-color:#89ae99}
+[data-state=issue] select{color:#872c18;background:#ffefe7;border-color:#d09a88}
+[data-state=partial] select{color:#705311;background:#fcf3d9;border-color:#d5be83}
+summary{color:var(--jade);font-weight:600;cursor:pointer;list-style-position:inside}
+details p{border-left:2px solid #d7c59c;margin:6px 0;padding-left:10px}
+aside{background:#17392f;color:#fff9e8;padding:20px;border-color:#23483b;box-shadow:0 8px 20px #3e2c1512;position:sticky;top:14px}
+aside h2{font-weight:600;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+aside h2 span{font:18px/1.4 Consolas,monospace;color:var(--gold)}
+progress{width:100%;height:7px;background:#496357;border:0;border-radius:8px;overflow:hidden;margin-top:12px}
+progress::-webkit-progress-bar{background:#496357}
+progress::-webkit-progress-value{background:#e7c279}
+progress::-moz-progress-bar{background:#e7c279}
+#guide{font-size:14px;color:#e5e8d7;margin:10px 0 15px}
+textarea{color:#f5f0de;background:#0d2b23;border:1px solid #57715d;width:100%;min-height:170px;resize:vertical;display:block;line-height:1.7;font-size:13px;padding:11px;border-radius:9px}
+#copy{font-size:15px;font-weight:bold;background:#ebc373;color:#302914;width:100%;border-radius:9px;padding:10px;margin-top:14px}
+#copy:disabled{cursor:default;opacity:.6}
+#copy:not(:disabled):hover{background:#f4d895}
+#status{margin-top:8px;color:#d4dacb;font-size:13px}
+footer{color:var(--muted);font-size:13px;display:flex;gap:14px;justify-content:space-between;flex-wrap:wrap;padding:0 2px 24px}
+@media(max-width:1000px){.frame{grid-template-columns:1fr}aside{position:static}.title{padding-left:15px}.wrap{gap:14px;flex-wrap:wrap}nav{flex-wrap:wrap}nav button{padding:10px}.release{justify-items:start}article{padding:16px 16px 2px}}
+@media print{aside{position:static;box-shadow:none}.frame{display:block}nav button:not([aria-pressed=true]),#copy,#status,.release a{display:none}aside,li{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="mark"><i aria-hidden="true">TG</i>TokenGold</div>
+<div class="title"><h1>桌面体验卡</h1><p>先打一手。每次只记录你亲眼看到的结果。</p></div>
+<div class="release"><span id="version">Windows · 可信好友内测</span><!-- release-links --></div>
+</div></header>
+<main>
+<nav aria-label="选择试玩方式"></nav>
+<div class="frame">
+<article aria-labelledby="route">
+  <div class="intro"><h2 id="route"></h2><span id="pace"></span></div>
+  <p id="cost"></p>
+  <ol id="steps"></ol>
+</article>
+<aside aria-label="本次反馈">
+  <h2>我的记录 <span id="total"></span></h2>
+  <progress aria-label="已记录步骤" value="0" max="1"></progress>
+  <p id="guide" role="status"></p>
+  <textarea id="result" readonly rows="9" aria-label="可复制的反馈摘要" spellcheck="false"></textarea>
+  <button id="copy" type="button" disabled>复制这份反馈</button>
+  <p id="status" role="status"></p>
+</aside>
+</div>
+<footer><span>卡片只在当前页计数，切换试玩方式可保留，刷新或关闭就清空。</span><span>请保管好邀请码、会话链接和底牌，不要发出整屏截图。</span></footer>
+<noscript>请在允许本地脚本的浏览器打开这张卡，或直接查看解压包里的 00-START-HERE.txt。</noscript>
+</main>
+<script>
+"use strict";
+const dual = {
+  title:"入桌前先认清两席",
+  text:"A 创建双人德扑桌。B 用邀请码加入。核对游戏和房号，两边都能看到对方，再各自点准备。",
+  tip:"两边用不同的浏览器个人资料，确认没有加入另一间房。只看到自己时先看「连接排查」。"
+};
+const balance = {
+  title:"核对这手谁赢了",
+  text:"两页应显示相同的赢家和各席余额。「你的净输赢」按本人计算，双人桌一正一负，相加为 0，平分时可都为 0。默认买入且无人补筹时，两人合计 400。",
+  tip:"在「复盘」打开与好友核对功能，互换核对单。两边先确认房号。核对单不含底牌、聊天和邀请码。"
+};
+const leave = {
+  title:"最后再离桌",
+  text:"先看完复盘，再从两侧离桌。确认钱包收到各自剩余筹码，最后关服务。",
+  tip:"中途掉线先用原页面返回原座。看不到离桌回执时先核对钱包，不要反复买入。"
+};
+const host = {
+  title:"打开两个独立窗口",
+  text:"需要 Node.js 22.13 或更新版。解压后先开 01-Check.cmd，再开 02-Local.cmd，保持服务运行。",
+  detail:"两边怎么打开",
+  more:"用两种浏览器，或两份独立的浏览器个人资料，分别打开服务窗口给出的地址。同一浏览器的普通标签页可能共享钱包。",
+  tip:"先按 01-Check.cmd 的提示处理。若只想练一手，直接打开包内 06-Practice.html。"
+};
+const speech = {
+  title:"分清开口、沉默和迟到",
+  text:"留意同一手内两页是否都出现 A 和 B 的发言。对照署名、原文和出现的时机。静默也计一次。",
+  opts:[["seen","两席当手可见"],["partial","只见一席"],["partial","已确认沉默"],["partial","换手后才看到"],["issue","两页显示不同"],["issue","原因不明"]],
+  tip:"先看「我的搭档」中的本手记录。核对单可以比对发言席号和次序，无法核对原文、模型来源或到达时间。"
+};
+const agent = {
+  title:"分别接入自己的搭档",
+  text:"在两页「设置」分别核对助手和游戏会话。将「调用预算」设为「仅我提问」，每手 1 次、整场 1 次，保存后再入桌。",
+  detail:"怎样绑定两段已有的 Codex 对话",
+  more:"两次打开 05-AI.cmd，首次分别选 2 和 3 准备 A、B，已有配置选 1。接原会话时配置来源选 2，填写所在项目目录。保持助手运行，另开向导选 5，核对 A 或 B 后选 1，按提示在对应的游戏聊天执行指令。待聊天空闲，5 分钟内在相应网页「设置 → 手动连接」粘贴本人链接。恢复的对话在桌面上可能不会即时刷新。",
+  tip:"不要用工作会话。看清链接对应的助手和会话，忙碌时等原任务结束。送达不明时不要连点测试。"
+};
+const paths = [
+  {tab:"同机试打",title:"先和自己打一手",pace:"1 手 · 不带 AI",cost:"两边入座确认时都选「这桌先不带 AI」。只用测试筹码。",steps:[
+    host,dual,
+    {title:"跟注，看完五张公共牌",text:"双方选「本手后暂离」。小盲跟注，大盲过牌。接下来轮到谁就过牌，直到摊牌。看对方行动能否自动更新。",tip:"先看当前行动席和倒计时。若断线，保留原页面等待恢复。"},
+    balance,leave]},
+  {tab:"同机双 AI",title:"让两位搭档同桌",pace:"1 手 · 两个 Codex",cost:"绑定、私测和评估都可能消耗宿主额度。建议先跳过私测。只让游戏专用会话接收本席牌面。",steps:[
+    host,agent,dual,
+    {title:"两边各问一次",text:"发牌后选「本手后暂离」。两边各点一次「问 AI」，选择预设问题并公开发送。继续跟注、过牌，别为了等回复而超时。",tip:"在「我的搭档」核对本席是否已接入、模式和剩余次数。连接测试不算同手公开发言。"},
+    speech,balance,leave]},
+  {tab:"异地好友",title:"两台电脑，两个真人",pace:"10 手 · 可信好友",cost:"两位玩家分别使用自己的登录和授权。只在已有可信 HTTPS 转发时开桌，事先商定各自的调用上限。",steps:[
+    {title:"确认两边访问同一网址",text:"房主将可信 HTTPS 入口转到本机 7802 端口，运行 03-Host.cmd 并填根地址。两边用同一 HTTPS 入口。",tip:"没有可信转发就先选同机试打。不要把本机助手端口转发给对方。"},
+    {title:"各自在本机接入 AI",text:"每人运行自己的 05-AI.cmd，在自己的网页核对会话、模型和调用预算。建议「仅我提问」，每手 1 次、整场最多 10 次。",tip:"真实调用可能消耗额度，私测另计。不要交换助手的配置、链接或凭据。"},
+    dual,
+    {title:"按正常节奏打十手",text:"开局后各自用「问 AI」公开提问。核对按钮位置、盲注轮换、筹码和结算。第十手选「本手后暂离」。",opts:[["seen","已打满十手"],["partial","只打了部分"],["issue","无法继续"]],tip:"双方先核对手号、行动记录和是否自动行动。未满十手可保留部分结果。"},
+    speech,
+    {title:"离桌前互换核对单",text:"从「复盘 → 与好友核对」复制核对单。看十手的起止筹码与发言顺序是否吻合，再离桌看钱包。",tip:"隐藏或掉线可能导致本页少记录发言。核对单只比双方都打过的手，不能证明两人都即时看到了回复。"}
+  ]}
+];
+const $=id=>document.getElementById(id);
+function make(tag,txt){
+  const node=document.createElement(tag);
+  if(tag==="p" && txt){
+    for(const part of txt.split(/(\d{2}-[A-Za-z]+\.cmd)/g))node.append(part.endsWith(".cmd")?make("code",part):part);
+  }else if(txt!==undefined)node.textContent=txt;
+  return node;
+}
+const empty="还没试";
+for(const path of paths){
+  path.rows=path.steps.map(s=>({step:s,index:0,choices:[["",empty],...(s.opts||[["seen","符合预期"],["issue","有问题"]]),["partial","先跳过"]]}));
+  path.action=make("button");
+  path.action.type="button";
+  path.action.append(make("small","0"+(paths.indexOf(path)+1)),make("span",path.tab));
+  path.action.onclick=()=>openRoute(path);
+  document.querySelector("nav").append(path.action);
+}
+let active,revision=0;
+function openRoute(path){
+  active=path;
+  for(const p of paths)p.action.setAttribute("aria-pressed",String(p===path));
+  $("route").textContent=path.title;
+  $("pace").textContent=path.pace;
+  $("cost").textContent=path.cost;
+  $("steps").replaceChildren();
+  path.rows.forEach((row,i)=>{
+    const {step}=row, li=make("li"), body=make("div"), select=make("select");
+    select.id="item-"+i;
+    select.autocomplete="off";
+    const label=make("label",step.title);
+    label.htmlFor=select.id;
+    body.append(label,make("p",step.text));
+    if(step.detail){
+      const details=make("details");
+      details.append(make("summary",step.detail),make("p",step.more));
+      body.append(details);
+    }
+    row.choices.forEach(([,title],index)=>select.options.add(new Option(title,String(index))));
+    select.selectedIndex=row.index;
+    li.dataset.state=row.choices[row.index][0];
+    select.onchange=()=>{
+      row.index=select.selectedIndex;
+      li.dataset.state=row.choices[row.index][0];
+      refresh();
+    };
+    li.append(body,select);
+    $("steps").append(li);
+  });
+  refresh();
+}
+function refresh(){
+  revision++;
+  const done=active.rows.filter(r=>r.index>0);
+  const n=active.rows.length;
+  const first=kind=>active.rows.find(r=>r.choices[r.index][0]===kind);
+  const issue=first("issue");
+  const next=first("");
+  const partial=first("partial");
+  const message=issue ? issue.step.tip :
+    next ? "下一步 · "+next.step.title :
+    partial ? "部分项目未确认。可以先把现有记录发给开发者。" :
+    "已记录这一轮的观察，可以复制给开发者。";
+  $("guide").textContent=message;
+  const count=done.length+" / "+n;
+  $("total").textContent=count;
+  const meter=document.querySelector("progress");
+  meter.max=n;meter.value=done.length;
+  $("result").value=["TokenGold · "+active.tab,$("version").textContent,"已记录 "+count,
+    ...active.rows.map((r,i)=>(i+1)+". "+r.step.title+" · "+r.choices[r.index][1])].join("\n");
+  fitSummary();
+  $("copy").disabled=done.length===0;
+  $("status").textContent="只复制上面的选项，不读取游戏数据，也不会自动发送。";
+}
+function fitSummary(){
+  const box=$("result");
+  box.style.height="auto";
+  box.style.height=box.scrollHeight+2+"px";
+}
+window.addEventListener("resize",fitSummary);
+$("copy").onclick=async()=>{
+  const rev=revision;
+  const text=$("result").value;
+  try{
+    await navigator.clipboard.writeText(text);
+    if(rev===revision)$("status").textContent="已复制。由你决定发给谁。";
+  }catch{
+    if(rev!==revision)return;
+    $("result").focus();
+    $("result").select();
+    $("status").textContent="已选中摘要，按 Ctrl+C 即可复制。";
+  }
+};
+openRoute(paths[0]);
+</script>
+</body>
+</html>

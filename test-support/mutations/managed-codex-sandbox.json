@@ -4,7 +4,7 @@
   "mutations": [
     {"id": "private-history-not-checked", "file": "test-support/managed-codex-sandbox.cjs", "find": "q.has_alpha === (index !== 1)", "replace": "true", "note": "私测不能携带游戏历史。"},
     {"id": "source-body-not-checked", "file": "test-support/managed-codex-sandbox.cjs", "find": "q.skill_body_visible === false", "replace": "true", "note": "正文隔离不能由零工具数替代。"},
-    {"id": "full-cleanup-not-checked", "file": "test-support/managed-codex-sandbox.cjs", "find": "row.cleanup_ok === true && row.receipt_valid === true", "replace": "true", "note": "完整关闭与回执均须验证。"},
+    {"id": "full-cleanup-not-checked", "file": "test-support/managed-codex-sandbox.cjs", "find": "row.close_ms < 2000 && row.cleanup_ok === true && row.receipt_valid === true)", "replace": "row.close_ms < 2000)", "note": "完整关闭与回执均须验证。"},
     {"id": "task-resume-not-checked", "file": "test-support/managed-codex-sandbox.cjs", "find": "result.same_task === true", "replace": "true", "note": "重新建任务不能当恢复。"},
     {"id": "persistent-goals-enabled", "file": "src/host/codex-app-server-client.cjs", "test": "test/codex-tool-isolation.test.cjs", "find": "\"features.goals\": false", "replace": "\"features.goals\": true", "note": "持久任务目标工具必须显式关闭。"}
   ],

@@ -89,8 +89,8 @@
       "id": "beta-drops-polling-fallback",
       "file": "src/run-beta.cjs",
       "test": "test/beta-entry.test.cjs",
-      "find": "      : \"有界自动通知默认关闭；当前可由宿主轮询领取 ai.take_intents。\",",
-      "replace": "      : \"有界自动通知默认关闭。\",",
+      "find": "旧有界自动通知默认关闭；兼容路径可由宿主轮询领取 ai.take_intents。",
+      "replace": "旧有界自动通知默认关闭。",
       "note": "不说兜底是什么。缺主动唤醒时「不静默卡住」的全部内容就是这句话——去掉它，人会以为 AI 会自己醒过来，然后等一个不会到的东西。"
     },
     {

@@ -1,0 +1,34 @@
+{
+  "name": "agent-online",
+  "test": "test/agent-connection.test.cjs",
+  "mutations": [
+    {
+      "id": "slow",
+      "file": "web/table/agent-connection.mjs",
+      "find": "return this.#refreshStatus(this.#epoch, false);",
+      "replace": "return;",
+      "note": "网络恢复后仍需等待旧重试时钟"
+    },
+    {
+      "id": "reanimate",
+      "file": "web/table/agent-connection.mjs",
+      "find": "this.#statusTimer === null || this.#view.state !== \"error\"",
+      "replace": "this.#view.state !== \"error\"",
+      "note": "将已停止的协议错误当作可自动恢复的断网"
+    },
+    {
+      "id": "healthy",
+      "file": "web/table/agent-connection.mjs",
+      "find": "this.#statusTimer === null || this.#view.state !== \"error\"",
+      "replace": "this.#statusTimer === null",
+      "note": "连接正常时因为网络提示重复查询"
+    },
+    {
+      "id": "discover",
+      "file": "web/table/agent-connection.mjs",
+      "find": "return this.#refreshStatus(this.#epoch, false);",
+      "replace": "return this.check();",
+      "note": "错误地发起完整检查，额外探测设备"
+    }
+  ]
+}

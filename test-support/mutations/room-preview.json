@@ -1,0 +1,71 @@
+{
+  "name": "room-preview",
+  "note": "好友入座前确认和只读预览",
+  "mutations": [
+    {
+      "id": "active-state",
+      "file": "src/authority/room-store.cjs",
+      "find": "hand_active: this.handActive,\n      buy_in: this.startingStack,",
+      "replace": "hand_active: false,\n      buy_in: this.startingStack,",
+      "test": "test/room-preview.test.cjs",
+      "note": "中途入座被误报为尚未开局"
+    },
+    {
+      "id": "expire-side-effect",
+      "file": "src/authority/room-store.cjs",
+      "find": "const room = this.requireInvitation(value);",
+      "replace": "const room = this.requireInvitation(value); this.releaseExpiredSeats();",
+      "test": "test/room-preview.test.cjs",
+      "note": "查看邀请意外触发退筹"
+    },
+    {
+      "id": "stale-count",
+      "file": "src/authority/room-store.cjs",
+      "find": "|| expires > now || this.inCurrentHand(seat)",
+      "replace": "|| true || this.inCurrentHand(seat)",
+      "test": "test/room-preview.test.cjs",
+      "note": "已经过期的空房仍然可见"
+    },
+    {
+      "id": "leaky-result",
+      "file": "src/host/table-web-host.cjs",
+      "find": "preview: { game_id, rules_version, occupied, max_seats, hand_active, buy_in }",
+      "replace": "preview: snapshot",
+      "test": "test/room-preview.test.cjs",
+      "note": "错误地把返回的额外信息泄露给访客"
+    },
+    {
+      "id": "omit-http",
+      "file": "src/authority/command-server.cjs",
+      "find": "body.command === \"preview_invite\"",
+      "replace": "false",
+      "test": "test/room-preview.test.cjs",
+      "note": "分离部署错回游戏目录"
+    },
+    {
+      "id": "seat-limit",
+      "file": "web/table/room-tools.js",
+      "find": "full: occupied === max_seats",
+      "replace": "full: false",
+      "test": "test/room-preview.test.cjs",
+      "note": "满桌时依然允许确认"
+    },
+    {
+      "id": "rules-version",
+      "file": "web/table/room-tools.js",
+      "find": "g.id === game_id && g.rules_version === rules_version",
+      "replace": "g.id === game_id",
+      "test": "test/room-preview.test.cjs",
+      "note": "网页接受不同规则版本"
+    },
+    {
+      "id": "wrong-max",
+      "file": "web/table/room-tools.js",
+      "find": "\"本桌 2–\" + maxSeats + \" 人\"",
+      "replace": "\"本桌 2–4 人\"",
+      "test": "test/room-preview.test.cjs",
+      "note": "小桌错误展示四人"
+    }
+  ]
+}
+

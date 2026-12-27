@@ -31,6 +31,7 @@ test("managed pre-spawn diagnoses survive HTTP, while unknown cleanup keeps prec
   for (const [hostCode, agentCode, cleanup] of [
     ["app_server_managed_capacity", "agent_managed_capacity", true],
     ["app_server_managed_package_unavailable", "agent_managed_package_unavailable", true],
+    ["app_server_default_effort_unconfirmed", "agent_runtime_settings_unconfirmed", true],
     ["app_server_managed_capacity", "agent_cleanup_failed", false],
     ["arbitrary-private-value", "agent_driver_failed", true],
   ]) {
@@ -40,6 +41,86 @@ test("managed pre-spawn diagnoses survive HTTP, while unknown cleanup keeps prec
     assert.equal(result.body.code, agentCode); assert.equal(JSON.stringify(result.body).includes("PRIVATE"), false);
     if (cleanup) { const activated = await f.activate(grant); assert.equal(activated.body.code, agentCode); }
   }
+});
+
+test("新网页只读查询不会建游戏会话，确认后本席使用同一个会话", async (t) => {
+  const binding = "a".repeat(64), used = [];
+  let creates = 0, resumes = 0, closes = 0;
+  const factory = ({ taskStore, gameSession }) => {
+    assert.equal(gameSession, true);
+    let task;
+    return fakeDriver({
+      async connect() {
+        task = taskStore.load();
+        if (task) { resumes++; return; }
+        creates++;
+        taskStore.save({ schema: "tokengold.agent.game-task.v1", binding, state: "creating", runtime: null });
+        task = { schema: "tokengold.agent.game-task.v1", binding, state: "owned",
+          runtime: { thread_id: randomUUID(), model: "fake", model_provider: "fake", reasoning_effort: "low" } };
+        taskStore.save(task);
+      },
+      gameSession: () => ({ session_id: task.runtime.thread_id, state: "connected" }),
+      async close() { closes++; return { cleanup_ok: true }; },
+    });
+  };
+  factory.gameSessions = { host: "codex", binding: () => binding };
+  const f = await fixture(t, { driverFactory: factory, runnerFactory: ({ driver }) => {
+    used.push(driver.gameSession().session_id);
+    return fakeRunner();
+  } });
+  const grant = await f.authorize();
+  const list = (owner = grant) => f.send("/v1/game-sessions/list", {
+    schema: "tokengold.agent.game-sessions.list.v1", request_id: randomUUID(),
+  }, owner);
+  const native = (owner = grant) => f.send("/v1/status", {
+    schema: "tokengold.agent.status.request.v2", request_id: randomUUID(),
+  }, owner);
+  assert.equal((await list({ origin: ORIGIN })).status, 403);
+  assert.deepEqual((await list()).body.sessions, []);
+  assert.equal((await f.op(grant, "host.connect")).body.code, "agent_game_session_required");
+  assert.equal((await f.activate(grant)).body.code, "agent_game_session_required");
+  assert.equal((await f.op(grant, "game_session.connect", { selection: "f".repeat(64) })).body.code, "agent_game_session_not_found");
+  assert.equal(creates, 0);
+
+  const operation = await f.request(grant, "game_session.connect", { selection: "new" });
+  const first = await f.send("/v1/game-sessions/connect", operation, grant);
+  assert.deepEqual((await f.send("/v1/game-sessions/connect", operation, grant)).body, first.body);
+  const [saved] = (await list()).body.sessions;
+  assert.equal(creates, 1);
+  assert.deepEqual((await native()).body.game_session, { host: "codex", session_id: saved.session_id, state: "connected" });
+  assert.ok(!JSON.stringify((await f.status(grant)).body).includes(saved.session_id));
+
+  const guest = await f.authorize("https://another-table.example");
+  assert.deepEqual((await list(guest)).body.sessions, []);
+  assert.equal((await native(guest)).body.game_session, null);
+
+  const seat = await f.activate(grant);
+  assert.equal(seat.body.state, "active");
+  assert.deepEqual(used, [saved.session_id]);
+  assert.ok(!JSON.stringify(seat.body).includes(saved.session_id));
+  assert.equal((await f.op(grant, "game_session.connect", { selection: "new" })).body.code, "agent_driver_in_use");
+  assert.equal((await f.op(grant, "seat.revoke", { activation_id: seat.body.activation_id })).status, 200);
+  assert.equal(closes, 0, "idle seat leave keeps the same selected session connected");
+  await f.op(grant, "origin.disconnect");
+  assert.equal(closes, 1);
+
+  const returning = await f.authorize();
+  assert.deepEqual((await list(returning)).body.sessions, [saved]);
+  const retry = { selection: saved.key, retry_session_id: saved.session_id };
+  assert.equal((await f.op(returning, "game_session.connect", { ...retry, selection: "new" })).status, 400);
+  assert.equal((await f.op(returning, "game_session.connect", { ...retry, retry_session_id: null })).status, 400);
+  // A host name alone must never grant a writer retry.
+  assert.equal((await f.op(returning, "game_session.connect", retry)).status, 404);
+  factory.gameSessions.canRetryWriter = true;
+  assert.equal((await f.op(returning, "game_session.connect", { ...retry, retry_session_id: randomUUID() })).status, 404);
+  assert.equal(resumes, 0);
+  assert.equal((await f.op(returning, "game_session.connect", { selection: saved.key })).status, 200);
+  const late = await f.authorize();
+  assert.equal((await f.op(late, "game_session.connect", retry)).body.code, "agent_driver_in_use");
+  assert.equal(closes, 1, "等候时另一页接通了助手，重试不能挤掉它");
+  assert.equal((await native(returning)).body.game_session.session_id, saved.session_id);
+  assert.equal(creates, 1);
+  assert.equal(resumes, 1);
 });
 
 async function fixture(t, dependencies = {}) {
@@ -88,7 +169,8 @@ async function fixture(t, dependencies = {}) {
       challenge_id: c.body.challenge_id, nonce: c.body.nonce, ...extra };
   }
   const routes = { "host.connect": "/v1/host/connect", "ai.test": "/v1/ai/test", "seat.activate": "/v1/seats/activate",
-    "seat.revoke": "/v1/seats/revoke", "origin.disconnect": "/v1/origin/disconnect" };
+    "seat.revoke": "/v1/seats/revoke", "origin.disconnect": "/v1/origin/disconnect",
+    "game_session.connect": "/v1/game-sessions/connect" };
   const op = async (grant, operation, extra) => send(routes[operation], await request(grant, operation, extra), grant);
   const status = (grant) => send("/v1/status", { schema: "tokengold.agent.status.request.v1", request_id: randomUUID() }, grant);
   const activate = (grant) => op(grant, "seat.activate", { connection: {
@@ -264,6 +346,17 @@ test("席位创建/runner忙时设备操作互斥，设备私测同步阻止后�
   assert.equal(state.gates.ai_test, false, "设备结果不升级本席私测");
 });
 
+test("私测发现运行配置不一致时，返回可定位的错误并收回设备连接", async t => {
+  const failure = Object.assign(new Error("PRIVATE_RUNTIME_VALUE"), { driverError: true, code: "driver_runtime_mismatch" });
+  const f = await fixture(t, { driverFactory: () => fakeDriver({ async testAiResponse() { throw failure; } }) });
+  const grant = await f.authorize();
+  assert.equal((await f.op(grant, "host.connect")).status, 200);
+  const reply = await f.op(grant, "ai.test");
+  assert.equal(reply.status, 409);
+  assert.deepEqual(reply.body, { ok: false, code: "agent_runtime_settings_unconfirmed" });
+  assert.equal((await f.status(grant)).body.host_connection.state, "inactive");
+});
+
 test("新私测启动即清旧证明，旧成功不能覆盖当前测试或失败", async (t) => {
   const entered = deferred(), release = deferred();
   let tests = 0;
@@ -323,13 +416,23 @@ test("换grant正在清理旧host时撤销，新连接不得在迟到清理之�
 test("真实runner在设备私测期间不领取，结束后仍只将牌桌上下文给席位driver", async (t) => {
   const entered = deferred(), release = deferred();
   let factoryCount = 0, runner, claims = 0, evaluations = 0, resolves = 0, timerId = 0;
+  // The shared ledger accepts only a turn bound to this seat and hand.
+  const ref = { seat_id: "seat-A", turn_id: "seat-turn", hand_index: 1, source_event_id: "raise-A" };
+  const seatContext = {
+    schema: "tokengame.seat-ai-context.v1", seat_fact: "private-to-seat",
+    player_id: "A", seat_id: ref.seat_id, turn_id: ref.turn_id,
+    source_event: { source_event_type: "RAISE", source_event_id: ref.source_event_id, hand_index: ref.hand_index },
+    room: { room: { room_binding_id: "room-A" }, hand_index: ref.hand_index, hand_active: true,
+      seats: [{ seat_id: ref.seat_id, player_id: "A", connected: true, state: "ACTIVE" }] },
+    hand: { status: "active", seats: [{ seat_id: ref.seat_id, id: "A" }] },
+  };
   const f = await fixture(t, {
     beforeCleanup: () => release.resolve(),
     driverFactory: () => ++factoryCount === 1 ? fakeDriver({ async testAiResponse() {
       entered.resolve(); await release.promise; return privateResult();
     } }) : fakeDriver({ async evaluate(input) {
       evaluations++;
-      assert.deepEqual(input.modelContext, { seat_fact: "private-to-seat" });
+      assert.deepEqual(input.modelContext, seatContext);
       return { output: { kind: "silent" } };
     } }),
     runnerFactory: (input) => {
@@ -344,12 +447,12 @@ test("真实runner在设备私测期间不领取，结束后仍只将牌桌上�
         claims++;
         result = { seats_polled: 1, intents: claims === 1 ? [] : [{ intent_id: "new-intent", accepted: true }] };
       } else if (request.command === "ai.start") {
-        result = { started: { turn_id: "seat-turn" }, model_context: { seat_fact: "private-to-seat" } };
+        result = { started: ref, model_context: seatContext };
       } else {
         assert.equal(request.command, "ai.resolve");
         assert.equal(request.params.decision, "silent");
         resolves++;
-        result = { resolved: { turn_id: "seat-turn" } };
+        result = { resolved: ref };
       }
       return new Response(JSON.stringify({ contract_version: CONTRACT_VERSION, status: 200, ok: true, result }));
     },
@@ -371,6 +474,8 @@ test("真实runner在设备私测期间不领取，结束后仍只将牌桌上�
   assert.equal(claims, 2);
   assert.equal(evaluations, 1);
   assert.equal(resolves, 1);
+  assert.equal(runner.handUsage().silent, 1);
+  assert.equal(runner.usage().unknown, 0);
 });
 
 test("设备与席位分别绑定grant和Origin，撤销其他来源只清理其席位", async (t) => {

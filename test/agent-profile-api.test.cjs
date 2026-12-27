@@ -94,6 +94,29 @@ test("保存和同操作重放只写一版；新保存后旧回执拒收；恢�
   assert.equal(f.calls(), 0);
 });
 
+test("按需只读一版，要求当前档案和来源授权，不恢复、不改账、不触发模型", async t => {
+  const f = await fixture(t), grant = await f.authorize();
+  const one = (await f.save(grant, content("旧搭档"), 0)).body.profile;
+  const two = (await f.save(grant, content("新搭档"), 1)).body.profile;
+  const file = path.join(f.directory, "ai-profile.json"), before = fs.readFileSync(file);
+  const body = { schema: "tokengold.agent.profile.read.v2", request_id: randomUUID(),
+    profile_id: two.profile_id, expected_revision: 2, revision: 1 };
+  const read = (data, auth = grant) => f.send("/v1/profile/read", { ...body, ...data }, auth);
+  assert.deepEqual((await read({})).body.profile, one);
+  for (const revision of [0, -1, 3, 0.2, "1", null]) assert.equal((await read({ revision })).status, 400);
+  for (const extra of [{ profile_id: randomUUID() }, { expected_revision: 1 }]) {
+    assert.deepEqual(await read(extra), { status: 409, body: { ok: false, code: "agent_profile_conflict" } });
+  }
+  assert.equal((await read({ details: true })).status, 400);
+  assert.equal((await read({}, {})).status, 403);
+  assert.equal((await read({}, { ...grant, origin: "https://other.example" })).status, 403);
+  assert.deepEqual((await f.read(grant)).body.profile, two);
+  f.advance(AGENT_LIMITS.grantMs + 1);
+  assert.equal((await read({})).status, 403);
+  assert.deepEqual(fs.readFileSync(file), before);
+  assert.equal(f.calls(), 0);
+});
+
 test("并发相同预期版本只能有一个提交，内容不同的同操作不能覆盖", async (t) => {
   const f = await fixture(t), grant = await f.authorize();
   const a = await f.request(grant, "profile.save", { content: content("甲"), expected_revision: 0 });

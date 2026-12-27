@@ -1,5 +1,8 @@
 "use strict";
 
+const { gameDefinition, publicMove, RECENT_TABLE_EVENT_LIMIT } = require("../game/registry.cjs");
+const { ownQuestion } = require("../shared/companion-presets.js");
+
 // 逐查看者的牌桌视图模型。纯函数，无 IO，无状态；时钟只以 now 入参的形式出现。
 //
 // 存在的理由：MVP 验收里有一条是「每个客户端只能收到公共状态和自己的底牌投影」，另一条是
@@ -202,10 +205,18 @@ function buildSeats({
   const seats = rawSeats.filter(
     (seat) => seat !== null && typeof seat === "object" && typeof seat.seat_id === "string",
   );
+  // 旧内核没有桌内座号，整份旧投影沿用原来的连续编号。
+  const indices = seats.map((seat) => seat.seat_index);
+  const hasSeatNumbers = indices.every((value) => Number.isSafeInteger(value)
+    && value >= 0 && value < (roomState?.room?.max_seats ?? Infinity))
+    && new Set(indices).size === seats.length;
 
   return seats.map((seat, index) => {
     const isViewer = seat.seat_id === viewerSeatId;
-    const handSeat = byPlayer.get(seat.player_id) ?? null;
+    const dealt = byPlayer.get(seat.player_id);
+    // Historical hand projections may predate seat IDs. New ones retain
+    // the original seat even when the room has since reused its player ID.
+    const handSeat = dealt && (dealt.seat_id === undefined || dealt.seat_id === seat.seat_id) ? dealt : null;
     const ai = aiStates?.[seat.seat_id] ?? null;
     const handActive = roomState?.hand_active === true;
 
@@ -216,12 +227,14 @@ function buildSeats({
 
     return {
       seat_id: seat.seat_id,
-      // player_id 是公开事实（公开发言的归属就靠它），但仍然不给昵称之类的本机资料：
-      // 那些不在权威投影里，本模块也就没有它们。
       player_id: seat.player_id,
-      seat_index: index,
+      ...(seat.player_identity ? { player_identity: {
+        nickname: seat.player_identity.nickname, avatar: seat.player_identity.avatar,
+      } } : {}),
+      seat_index: hasSeatNumbers ? seat.seat_index : index,
       is_viewer: isViewer,
       state: seat.state,
+      ...(isViewer && typeof seat.participation_version === "string" ? { participation_version: seat.participation_version } : {}),
       connected: seat.connected === true,
       // 筹码的权威来源按阶段切换，这不是取巧，两个来源各自只在一个阶段成立：
       //
@@ -255,11 +268,13 @@ function buildSeats({
       test_chip_refill_amount: seat.test_chip_refill_amount ?? null,
       // 掉线保留窗剩余毫秒。null = 没在保留窗里。UI 靠它显示 120 秒倒计时。
       retention_remaining_ms: seat.retention_remaining_ms ?? null,
-      is_dealer: hand !== null && hand.dealer_player_id === seat.player_id,
-      is_small_blind: hand !== null && hand.small_blind_player_id === seat.player_id,
-      is_big_blind: hand !== null && hand.big_blind_player_id === seat.player_id,
-      is_actor: hand !== null && hand.actor_player_id === seat.player_id,
+      is_dealer: handSeat !== null && hand.dealer_player_id === seat.player_id,
+      is_small_blind: handSeat !== null && hand.small_blind_player_id === seat.player_id,
+      is_big_blind: handSeat !== null && hand.big_blind_player_id === seat.player_id,
+      is_actor: handSeat !== null && hand.actor_player_id === seat.player_id,
       hole_cards: holeCards,
+      ...(handSeat?.voluntarily_revealed === true && { voluntarily_revealed: true }),
+      ...(handSeat?.looked === undefined ? {} : { looked: handSeat.looked }),
       ai: {
         // 三个状态词直接来自权威：mode 是玩家自己设的（LIVELY / OFF），status 是权威
         // 观察到的（IDLE / THINKING / DEGRADED / OFFLINE）。UI 不合成第三个词。
@@ -268,7 +283,7 @@ function buildSeats({
         hand_quota_remaining: ai?.ai_hand_quota_remaining ?? null,
         configuration: aiConfiguration(ai?.configuration),
         // 本席 AI 是否正有一个回合在跑。UI 用它显示「思考中」的气泡占位。
-        active: ai?.active_turn_id !== null && ai?.active_turn_id !== undefined,
+        active: typeof ai?.active === "boolean" ? ai.active : ai?.active_turn_id != null,
         cooldown_remaining_ms: ai?.cooldown_remaining_ms ?? null,
       },
       // 规则 7：本地隐藏只影响该查看者的渲染。这三个布尔是查看者自己的选择，
@@ -306,22 +321,39 @@ function buildSeats({
 // 隐藏的条目仍然出现在数组里，只是带 hidden: true。验收要求「隐藏/静音只影响本地渲染，
 // 不改变配额」，也要求「聊天时间线、事件日志和回放仍保留原消息」——直接从数组里删掉会让
 // UI 无法显示「此处有 1 条被你隐藏的发言」，而那正是「只影响渲染」与「审查」的区别。
-function buildMessages(timeline, seatIndexById) {
+function buildMessages(timeline, seatIndexById, maxSeats, hidden, viewer, handIndex, questionProgress, timelineViewerSeatId) {
   // 同 buildSeats：形状不对就降级。时间线里混进一条 null 会让整页停更，而丢掉那一条
   // 只是少显示一句话——时间线本来就允许「此处有 1 条被你隐藏的发言」这种不完整。
   const events = Array.isArray(timeline) ? timeline : [];
-  return events.filter((event) => event !== null && typeof event === "object").map((event) => {
+  const latestControl = new Map();
+  const questions = new Map();
+  const messages = events.filter((event) => event !== null && typeof event === "object").map((event) => {
     const p = event.payload ?? {};
     const speakerType = SPEAKER_TYPES.includes(p.speaker_type) ? p.speaker_type : null;
     const identity = speakerType === "SEAT_AI" ? aiIdentity(p.ai_identity) : null;
-    return {
+    const currentIndex = seatIndexById.get(p.seat_id);
+    const departed = typeof p.seat_id === "string" && !!p.seat_id && currentIndex === undefined;
+    const oldIndex = departed && Number.isSafeInteger(p.seat_index) && p.seat_index >= 0
+      && p.seat_index < maxSeats ? p.seat_index : null;
+    // 离席后座位菜单会消失。只恢复命中这句话的偏好，用发言时的身份，不能用桌面位置。
+    const restore = [];
+    if (departed && event.locally_hidden_for_viewer === true) {
+      if (speakerType === "PLAYER" && p.player_id && hidden.players.includes(p.player_id)) restore.push("player");
+      if (speakerType === "SEAT_AI" && hidden.ais.includes(p.seat_id)) restore.push("ai");
+      if (hidden.seats.includes(p.seat_id)) restore.push("seat");
+    }
+    const message = {
       // 用权威的 sequence 做 UI 的 key 与排序依据。UI 自己不重新排序：四个视图必须
       // 「以同一顺序看到合法公开聊天事件」，而唯一的顺序来源是权威的 sequence。
       sequence: event.sequence,
       at: event.at,
+      ...(Number.isSafeInteger(p.hand_index) && { hand_index: p.hand_index }),
       seat_id: p.seat_id ?? null,
-      seat_index: seatIndexById.get(p.seat_id ?? "") ?? null,
+      seat_index: currentIndex ?? oldIndex,
+      ...(departed && { seat_departed: true }),
+      ...(restore.length && { restore_targets: restore }),
       player_id: p.player_id ?? null,
+      ...(typeof p.player_nickname === "string" ? { player_nickname: p.player_nickname } : {}),
       speaker_type: speakerType,
       ...(identity === null ? {} : { ai_identity: identity }),
       text: typeof p.text === "string" ? p.text : "",
@@ -330,9 +362,72 @@ function buildMessages(timeline, seatIndexById) {
       // based_on_street 原样保留；不读取非权威 p.late，也不拿当前街重新比较。
       late: typeof p.late_annotation === "string" && p.late_annotation.trim().length > 0,
       based_on_street: p.based_on_street ?? null,
+      ...(speakerType === "SEAT_AI" && ["wager", "action", "settled"].includes(p.basis_change)
+        && { basis_change: p.basis_change }),
       hidden: event.locally_hidden_for_viewer === true,
     };
+    // 由权威回合给出一对一的关联。隐藏任一端时连入口也不留，不能从引用读到原话。
+    if (!message.hidden && Number.isSafeInteger(message.sequence) && message.sequence > 0) {
+      if (event.type === "PLAYER_PUBLIC_SPEECH" && ownQuestion(p, p.seat_id, p.player_id, p.hand_index)) {
+        questions.set(message.sequence, message);
+      } else if (event.type === "AI_PUBLIC_SPEECH" && speakerType === "SEAT_AI" && p.scope === "TABLE_PUBLIC") {
+        const steps = p.review_steps;
+        if (message.channel === "TABLE_PUBLIC" && typeof steps?.hand_id === "string" && steps.hand_id &&
+            Number.isSafeInteger(steps.start) && steps.start >= 0 &&
+            Number.isSafeInteger(steps.published) && steps.published >= steps.start) {
+          message.review_steps = { hand_id: steps.hand_id, start: steps.start, published: steps.published };
+          if (p.based_on_settlement === true && message.hand_index > 0 && steps.start === steps.published &&
+              !message.late && !message.basis_change) {
+            message.based_on_settlement = true;
+          }
+        }
+        const origin = questions.get(p.question_sequence);
+        if (origin && origin.sequence < message.sequence && origin.hand_index === message.hand_index &&
+            origin.seat_id === message.seat_id && origin.player_id === message.player_id) {
+          origin.reply_sequence = message.sequence;
+          message.question_sequence = origin.sequence;
+          // 普通发言与别席只保留原有的两帧。旧版、截断、缺一端或身份不符时不猜提问落点。
+          if (message.review_steps && timelineViewerSeatId === message.seat_id &&
+              viewer?.seat_id === message.seat_id && viewer.player_id === message.player_id &&
+              !viewer.locally_hidden?.seat && !viewer.locally_hidden?.player && !viewer.locally_hidden?.ai &&
+              origin.channel === "TABLE_PUBLIC" && Number.isSafeInteger(steps.asked) &&
+              steps.asked >= 0 && steps.asked <= steps.start) {
+            message.review_steps.asked = steps.asked;
+            const started = p.question_started_at;
+            if (Number.isSafeInteger(origin.at) && origin.at >= 0 && Number.isSafeInteger(started) &&
+                Number.isSafeInteger(message.at) && origin.at <= started && started <= message.at) {
+              message.question_queue_ms = started - origin.at;
+            }
+          }
+          questions.delete(origin.sequence);
+        }
+      }
+    }
+    // 长局只在每项偏好对应的最后一句保留入口，避免几十条旧话排满相同按钮。
+    for (const target of restore) {
+      const key = target + ":" + (target === "player" ? message.player_id : message.seat_id);
+      const prior = latestControl.get(key);
+      if (prior) {
+        prior.restore_targets = prior.restore_targets.filter(item => item !== target);
+        if (!prior.restore_targets.length) delete prior.restore_targets;
+      }
+      latestControl.set(key, message);
+    }
+    return message;
   });
+  // 评估状态与聊天游标分开，沉默或取消不会生成新的公开聊天事件。
+  const progress = [];
+  if (viewer && Array.isArray(questionProgress)) {
+    for (const item of questionProgress) {
+      const question = questions.get(item?.sequence);
+      if (question && question.seat_id === viewer.seat_id && question.player_id === viewer.player_id &&
+          question.hand_index === handIndex && ["waiting", "active", "replaced", "closed"].includes(item.state)) {
+        progress.push({ sequence: question.sequence, state: item.state });
+        questions.delete(question.sequence);
+      }
+    }
+  }
+  return { messages, progress };
 }
 
 // 气泡 -> 逐席位的座位旁投影。
@@ -342,10 +437,11 @@ function buildMessages(timeline, seatIndexById) {
 //
 // 顺序沿用 messages 的顺序，而 messages 已经是权威 sequence 序（buildMessages 不重排）。
 // 四个视图必须以同一顺序看到同一批发言，唯一的顺序来源是权威。
-function buildSeatSpeech(messages, now, knownSeatIds) {
+function buildSeatSpeech(messages, now, knownSeatIds, handIndex) {
   const bySeat = new Map();
   if (typeof now !== "number" || !Number.isFinite(now)) return bySeat;
   const known = knownSeatIds instanceof Set ? knownSeatIds : new Set();
+  const hasHand = Number.isSafeInteger(handIndex) && handIndex >= 0;
 
   for (const message of messages) {
     // 只挂到这一桌真有的席位上。这一条同时管住四种情形，所以前面不再单独判类型——
@@ -357,6 +453,9 @@ function buildSeatSpeech(messages, now, knownSeatIds) {
     //   - 空串或非字符串：同上，进不了 known。
     //   - 已离桌的席位：它的话留在历史区，不挂在一张已经不存在的卡片旁边。
     if (!known.has(message.seat_id)) continue;
+    // 0 是开局前。已换手的发言只留在历史里，缺少权威手号的旧记录仍按原时限显示。
+    if (hasHand && Number.isSafeInteger(message.hand_index) && message.hand_index >= 0
+        && message.hand_index !== handIndex) continue;
     const age = now - message.at;
     // 未来时间戳（at > now）当作刚发生：时钟回拨不该让气泡提前退出，
     // 而负的 age_ms 会让页面的淡出算出一个越来越不透明的值。
@@ -373,6 +472,8 @@ function buildSeatSpeech(messages, now, knownSeatIds) {
       text: message.text,
       late: message.late,
       based_on_street: message.based_on_street,
+      ...(message.basis_change && { basis_change: message.basis_change }),
+      ...(message.after_publication && { after_publication: message.after_publication }),
       // 隐藏在这里只标不抹。抹掉正文就等于本地隐藏改变了投影事实，而验收要求的是
       // 「只影响渲染」——页面据此显示「此处有 1 条被你隐藏的发言」。
       hidden: message.hidden,
@@ -393,9 +494,12 @@ function buildSeatSpeech(messages, now, knownSeatIds) {
 // 「按钮不可用」，不需要区分。
 function buildActionPanel({ privateHand, viewerSeat, limits }) {
   const hand = privateHand ?? null;
+  // 本人看过底牌不等于已经公开。两种牌局都以权威发出的主动亮牌标记为准。
+  const revealed = Array.isArray(hand?.seats) &&
+    hand.seats.some(s => s?.id === viewerSeat?.player_id && s?.voluntarily_revealed === true);
   const legal = hand?.legal_actions ?? [];
   const isActor = hand !== null
-    && viewerSeat !== null
+    && viewerSeat?.in_hand === true
     && hand.actor_player_id === viewerSeat.player_id;
 
   return {
@@ -431,11 +535,29 @@ function buildActionPanel({ privateHand, viewerSeat, limits }) {
     // 还在跟注的对手。这道闸门让那件事需要同时改两个字段才会发生。
     can_reveal: hand?.status === "complete"
       && hand?.finish_reason === "all_others_folded"
+      && !revealed
       && Array.isArray(hand?.settlement?.winner_ids)
-      && viewerSeat !== null
+      && viewerSeat?.in_hand === true
       && hand.settlement.winner_ids.includes(viewerSeat.player_id),
     max_text_graphemes: limits?.max_text_graphemes ?? null,
   };
+}
+
+// 没有窗口的旧核心仍可正常打牌。只接受与本席视图同版的公开动作，换街在
+// public_step 中占位，牌面与换轮本身仍由 hand.board / hand.round 表达。
+function liveActions(input, hand, gameId) {
+  const { publicHand, publicStep: through, publicActions: rows } = input;
+  if (!publicHand || typeof hand.hand_id !== "string" || !hand.hand_id || hand.hand_id !== publicHand.hand_id ||
+      !["active", "complete"].includes(hand.status) || hand.status !== publicHand.status ||
+      !Number.isSafeInteger(hand.revision) || hand.revision !== publicHand.revision ||
+      !Number.isSafeInteger(through) || through < 0 || !Array.isArray(rows) ||
+      rows.length !== Math.min(RECENT_TABLE_EVENT_LIMIT, through)) return {};
+  const recent_actions = [];
+  for (let i = 0; i < rows.length; i++) {
+    const move = publicMove(gameId, rows[i]);
+    if (move) recent_actions.push({ step: through - rows.length + i + 1, ...move });
+  }
+  return { public_step: through, recent_actions };
 }
 
 function build(input = {}) {
@@ -470,6 +592,7 @@ function build(input = {}) {
     seats: localHidden.seats ?? [],
   };
 
+  const game = gameDefinition(roomState?.room?.game_id);
   const seats = buildSeats({
     roomState,
     publicHand,
@@ -487,8 +610,24 @@ function build(input = {}) {
 
   // 座位旁气泡挂到各席上。先建 messages 再分组：两者必须来自同一份翻译结果，
   // 否则时间线与座位旁会出现两套 late / hidden 判定。
-  const messages = buildMessages(timeline, seatIndexById);
-  const speechBySeat = buildSeatSpeech(messages, now, new Set(seatIndexById.keys()));
+  const { messages, progress } = buildMessages(timeline, seatIndexById, roomState?.room?.max_seats,
+    hidden, viewerSeat, roomState?.hand_index, input.questionProgress, input.timelineViewerSeatId);
+  // 只在同一版牌局上比较已校验的公开复盘位置。聊天与轮询不推进复盘，
+  // 当时已经过时的发言沿用发布时的标记，不修改历史事件。
+  if (hand && publicHand && hand.hand_id === publicHand.hand_id &&
+      Number.isSafeInteger(hand.revision) && hand.revision === publicHand.revision &&
+      hand.status === publicHand.status && ["active", "complete"].includes(hand.status) &&
+      Number.isSafeInteger(input.publicStep) && input.publicStep > 0 &&
+      Number.isSafeInteger(roomState?.hand_index) && roomState.hand_index > 0) {
+    for (const message of messages) {
+      const steps = message.review_steps;
+      if (steps && steps.hand_id === hand.hand_id && message.hand_index === roomState.hand_index &&
+          steps.published < input.publicStep && !message.late && !message.basis_change) {
+        message.after_publication = hand.status === "complete" ? "settled" : "advanced";
+      }
+    }
+  }
+  const speechBySeat = buildSeatSpeech(messages, now, new Set(seatIndexById.keys()), roomState?.hand_index);
   for (const entry of seats) {
     entry.recent_speech = speechBySeat.get(entry.seat_id) ?? [];
   }
@@ -498,6 +637,11 @@ function build(input = {}) {
     viewer_seat_id: viewerSeatId,
     room: roomState === null ? null : {
       room_id: roomState.room?.room_id ?? null,
+      game_id: game.id,
+      game_name: game.name,
+      game_rules: game.rules,
+      board_slots: game.board_slots,
+      private_cards: game.private_cards,
       status: roomState.room?.status ?? null,
       max_seats: roomState.room?.max_seats ?? null,
       table_rules_version: roomState.room?.table_rules_version ?? null,
@@ -514,8 +658,10 @@ function build(input = {}) {
     hand: hand === null ? null : {
       hand_id: hand.hand_id,
       revision: hand.revision,
+      ...liveActions(input, hand, game.id),
       status: hand.status,
       street: hand.street,
+      ...(hand.round === undefined ? {} : { round: hand.round, stake: hand.stake }),
       finish_reason: hand.finish_reason ?? null,
       board: hand.board ?? [],
       pot_total: hand.pot_total ?? 0,
@@ -527,6 +673,7 @@ function build(input = {}) {
     },
     seats,
     messages,
+    ...(progress.length && { question_progress: progress }),
     action_panel: buildActionPanel({ privateHand, viewerSeat, limits }),
     // 模型适配器的真实状态。没有适配器时必须显示 attached: false——把「本地没有模型」
     // 画成 AI 沉默会让「宿主具备主动唤醒能力」变成一句没有证据的话。
@@ -540,7 +687,7 @@ function build(input = {}) {
 
   // actor 的席位。牌局投影只给 actor_player_id，UI 需要的是席位——它按席位渲染。
   if (view.hand !== null && hand.actor_player_id !== null && hand.actor_player_id !== undefined) {
-    const actorSeat = seats.find((seat) => seat.player_id === hand.actor_player_id) ?? null;
+    const actorSeat = seats.find((seat) => seat.is_actor) ?? null;
     view.hand.actor_seat_id = actorSeat?.seat_id ?? null;
   }
 

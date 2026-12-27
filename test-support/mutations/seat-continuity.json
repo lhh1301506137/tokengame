@@ -1,0 +1,195 @@
+{
+  "name": "seat-continuity",
+  "notes": "在隔离副本内验证买入、离桌、身份隔离和异步回执。",
+  "mutations": [
+    {
+      "id": "seat-hand",
+      "file": "src/authority/room-store.cjs",
+      "needle": "input.expectedHandIndex !== this.handIndex",
+      "replacement": "false",
+      "test": "test/wallet-lifecycle.test.cjs"
+    },
+    {
+      "id": "seat-lease",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if ((!seat.player_identity && !seat.requiresConnection) || seat.connections.size > 0) {",
+      "replacement": "if (true) {",
+      "test": "test/wallet-lifecycle.test.cjs"
+    },
+    {
+      "id": "seat-offline",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (seat.player_identity && seat.connections.size === 0) throw new ProbeError(\"seat_not_connected\", 409);",
+      "replacement": "void 0;",
+      "test": "test/wallet-lifecycle.test.cjs"
+    },
+    {
+      "id": "seat-once",
+      "file": "src/authority/player-wallet.cjs",
+      "needle": "if (!recorded.changes) throw new ProbeError(\"entry_key_expired\", 409);",
+      "replacement": "void 0;",
+      "test": "test/wallet-lifecycle.test.cjs"
+    },
+    {
+      "id": "seat-stack",
+      "file": "src/authority/player-wallet.cjs",
+      "needle": "expected.stack !== entry.stack",
+      "replacement": "false",
+      "test": "test/wallet-lifecycle.test.cjs"
+    },
+    {
+      "id": "seat-chat",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "seatIndex: seat?.seat_index",
+      "replacement": "seatIndex: undefined",
+      "test": "test/rejoin-hand-isolation.test.cjs"
+    },
+    {
+      "id": "seat-history",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "currentIndex ?? oldIndex",
+      "replacement": "currentIndex ?? null",
+      "test": "test/rejoin-hand-isolation.test.cjs"
+    },
+    {
+      "id": "seat-names",
+      "file": "web/table/table-experience.js",
+      "needle": "!active ? \"（已离桌）\"",
+      "replacement": "!active ? seat.nickname",
+      "test": "test/rejoin-hand-isolation.test.cjs"
+    },
+    {
+      "id": "seat-debit",
+      "file": "web/table/table.js",
+      "needle": "!canRefill || !!refillRequest || !!funds.insufficient",
+      "replacement": "!canRefill || !!funds.insufficient",
+      "test": "test/test-chip-refill-ui.test.cjs"
+    },
+    {
+      "id": "seat-funds",
+      "file": "web/table/table.js",
+      "needle": "player.id !== me.player_id || player.table_chips !== 0",
+      "replacement": "player.table_chips !== 0",
+      "test": "test/test-chip-refill-ui.test.cjs"
+    },
+    {
+      "id": "seat-cash",
+      "file": "web/table/table.js",
+      "needle": "player.id === receipt?.owner && player.table_chips === null",
+      "replacement": "player.table_chips === null",
+      "test": "test/test-chip-refill-ui.test.cjs"
+    },
+    {
+      "id": "seat-receipt",
+      "file": "web/table/table.js",
+      "needle": "receipt.seat_id !== request.seat || receipt.stack",
+      "replacement": "false || receipt.stack",
+      "test": "test/test-chip-refill-ui.test.cjs"
+    },
+    {
+      "id": "seat-ready",
+      "file": "web/table/table.js",
+      "needle": "if (empty || refillRequest) readyBtn.disabled = true;",
+      "replacement": "if (empty) readyBtn.disabled = true;",
+      "test": "test/test-chip-refill-ui.test.cjs"
+    },
+    {
+      "id": "seat-reload",
+      "file": "web/table/table.js",
+      "needle": "if (!seatDeparture) {\n        reloadPlayer(true);",
+      "replacement": "if (!seatDeparture) {\n        reloadPlayer();",
+      "test": "test/test-chip-refill-ui.test.cjs"
+    },
+    {
+      "id": "seat-replay",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "} else if (!await this.entrySeatLive(session)) {",
+      "replacement": "} else if (false) {",
+      "test": "test/entry-replay-recovery.test.cjs"
+    },
+    {
+      "id": "seat-connect",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "await Promise.allSettled(this.activeConnects);",
+      "replacement": "void 0;",
+      "test": "test/entry-replay-recovery.test.cjs"
+    },
+    {
+      "id": "seat-close",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "ack.connection_id !== connectionId",
+      "replacement": "false",
+      "test": "test/entry-replay-recovery.test.cjs"
+    },
+    {
+      "id": "seat-lost",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "...session.connecting.keys(), ...session.closing.keys()",
+      "replacement": "...session.closing.keys()",
+      "test": "test/entry-replay-recovery.test.cjs"
+    },
+    {
+      "id": "seat-resume",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "this.#pendingSettlement = { hand: this.hand, event };",
+      "replacement": "this.#pendingSettlement = null;",
+      "test": "test/wallet-settlement-recovery.test.cjs"
+    },
+    {
+      "id": "seat-batch",
+      "file": "src/authority/player-wallet.cjs",
+      "needle": "seat.seat_id, this.cashOut(seat.seat_id, seat, db),",
+      "replacement": "seat.seat_id, this.cashOut(seat.seat_id, seat),",
+      "test": "test/wallet-settlement-recovery.test.cjs"
+    },
+    {
+      "id": "seat-tab",
+      "file": "web/table/table.js",
+      "needle": "ticket.connection === state.connectionId;",
+      "replacement": "true;",
+      "test": "test/seat-link-continuity.test.cjs"
+    },
+    {
+      "id": "seat-link",
+      "file": "web/table/table.js",
+      "needle": "if (result.connection_id !== ticket.connection || result.seat_id !== ticket.seat ||",
+      "replacement": "if (result.connection_id !== ticket.connection || false ||",
+      "test": "test/seat-link-continuity.test.cjs"
+    },
+    {
+      "id": "seat-read-pending",
+      "file": "web/table/player-panel.mjs",
+      "needle": "if (initial && !fresh) return initial;",
+      "replacement": "if (initial) return initial;",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "seat-read-overlap",
+      "file": "web/table/player-panel.mjs",
+      "needle": "version !== readVersion && player ? next",
+      "replacement": "false && player ? next",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "seat-stop-read",
+      "file": "web/table/table.js",
+      "needle": "walletReadFailures < 3 && state.sessionToken === null",
+      "replacement": "walletReadFailures < 4 && state.sessionToken === null",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "seat-occupied",
+      "file": "web/table/table.js",
+      "needle": "const occupied = player?.table_chips != null",
+      "replacement": "const occupied = !!player?.table_chips",
+      "test": "test/wallet-read-continuity.test.cjs"
+    },
+    {
+      "id": "seat-read-turn",
+      "file": "web/table/table.js",
+      "needle": "lastPlayerSettlement = settled;\n    reloadPlayer(true);",
+      "replacement": "lastPlayerSettlement = settled;\n    reloadPlayer();",
+      "test": "test/wallet-read-continuity.test.cjs"
+    }
+  ]
+}

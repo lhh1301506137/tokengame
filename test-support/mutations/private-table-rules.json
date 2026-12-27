@@ -1,0 +1,53 @@
+{
+  "name": "私人桌下注、盲注与底池回归",
+  "mutations": [
+    {
+      "id": "PRIVATE-RULE-01-每个投入层独立列池",
+      "file": "src/game/holdem.cjs",
+      "needle": "if (last && last.eligible_player_ids.length === eligibleIds.length) {",
+      "replacement": "if (false) {",
+      "test": "test/holdem-mature-rules.test.cjs",
+      "guards": "两人各投六枚，弃牌者留下一枚，小盲的死钱应进入同一个十三枚底池。"
+    },
+    {
+      "id": "PRIVATE-RULE-02-吞掉短码产生的真实边池",
+      "file": "src/game/holdem.cjs",
+      "needle": "if (last && last.eligible_player_ids.length === eligibleIds.length) {",
+      "replacement": "if (last) {",
+      "test": "test/holdem-mature-rules.test.cjs",
+      "guards": "实际可争夺者变化时，主池和边池必须分别派彩。"
+    },
+    {
+      "id": "PRIVATE-RULE-03-按手数在变动名单上轮庄",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "dealerIndex: this.buttonRotation.dealerIndexFor(roomSeats),",
+      "replacement": "dealerIndex: (started.payload.hand_index - 1) % roster.length,",
+      "test": "test/cross-hand-stacks.test.cjs",
+      "guards": "三人转双人时仍在座的最近大盲应拿到按钮。"
+    },
+    {
+      "id": "PRIVATE-RULE-04-贴盲全下直到主动操作才同步",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "// 贴盲本身也可能耗尽筹码。先同步，再派发开手事件或处理已自动完成的结算。\n    this.syncAllIn();",
+      "replacement": "// 只在后续行动同步。",
+      "test": "test/table-orchestrator.test.cjs",
+      "guards": "耗尽筹码的大盲在首个自愿行动前离桌仍保有摊牌资格。"
+    },
+    {
+      "id": "PRIVATE-RULE-05-截取下注金额前缀",
+      "file": "web/table/table.js",
+      "needle": "const to = input.valueAsNumber;",
+      "replacement": "const to = Number.parseInt(input.value, 10);",
+      "test": "test/table-ui-layout.test.cjs",
+      "guards": "浏览器合法读为二十的 2e1 必须提交二十。"
+    },
+    {
+      "id": "PRIVATE-RULE-06-允许范围外的整数",
+      "file": "web/table/table.js",
+      "needle": "if (!input.reportValidity() || !Number.isSafeInteger(to)) return;",
+      "replacement": "if (!Number.isSafeInteger(to)) return;",
+      "test": "test/table-ui-layout.test.cjs",
+      "guards": "超出当前行动最小或最大下注额的整数应在发请求前被拦下。"
+    }
+  ]
+}

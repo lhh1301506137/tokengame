@@ -1,0 +1,190 @@
+{
+  "name": "companion-visibility",
+  "notes": "本手回执、发布后提示与公私投影一致性。仅在隔离副本运行。",
+  "mutations": [
+    {
+      "id": "visibility-1",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "public_step: step",
+      "replacement": "public_step: 0",
+      "guards": "公牌进度缺失",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-2",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "steps.published < input.publicStep",
+      "replacement": "steps.published <= input.publicStep",
+      "guards": "同一位置误报",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-3",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "steps.hand_id === hand.hand_id &&",
+      "replacement": "true &&",
+      "guards": "上一手记录被重标",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-4",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "hand.revision === publicHand.revision &&",
+      "replacement": "true &&",
+      "guards": "混用不同版本",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-5",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "Number.isSafeInteger(input.publicStep) &&",
+      "replacement": "true &&",
+      "guards": "接受非法位置",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-6",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "message.hand_index === roomState.hand_index &&",
+      "replacement": "true &&",
+      "guards": "跨手误标",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-7",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "steps.published < input.publicStep && !message.late && !message.basis_change",
+      "replacement": "steps.published < input.publicStep",
+      "guards": "覆盖发布时效",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-8",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "hand.status === \"complete\" ? \"settled\" : \"advanced\"",
+      "replacement": "\"advanced\"",
+      "guards": "结算后误报",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-9",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "after_publication: message.after_publication",
+      "replacement": "after_publication: undefined",
+      "guards": "座位遗漏",
+      "test": "test/late-speech-projection.test.cjs"
+    },
+    {
+      "id": "visibility-10",
+      "file": "web/table/table-experience.js",
+      "needle": "if (basis || message.hidden || message.speaker_type !== \"SEAT_AI\")",
+      "replacement": "if (basis)",
+      "guards": "隐藏内容仍显示",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "visibility-11",
+      "file": "web/table/table-experience.js",
+      "needle": "message.after_publication === \"advanced\"",
+      "replacement": "false",
+      "guards": "聊天标记丢失",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "visibility-12",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "if (!receipt || visible !== 0 ||",
+      "replacement": "if (!receipt ||",
+      "guards": "看得到发言仍报沉默",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "visibility-13",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "if (receipt.unknown) return \"待核实\";",
+      "replacement": "if (receipt.unknown) return \"本手沉默\";",
+      "guards": "把未知当沉默",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "visibility-14",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "if (budget && !mode && !expired)",
+      "replacement": "if (budget)",
+      "guards": "把混合跳过全归为预算",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "visibility-15",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "if (receipt.silent === receipt.calls) return \"本手沉默\";",
+      "replacement": "if (receipt.silent) return \"本手沉默\";",
+      "guards": "部分沉默当成全手沉默",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "visibility-16",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "me.locally_hidden?.seat ||\n      me.locally_hidden?.ai ||",
+      "replacement": "false ||",
+      "guards": "隐藏后泄漏原因",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "visibility-17",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "result.hidden = !allowance?.result;",
+      "replacement": "result.hidden = false;",
+      "guards": "空结果未隐藏",
+      "test": "test/ai-usage-hand.test.cjs"
+    },
+    {
+      "id": "visibility-18",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "put(\"companion-result\", allowance?.result ?? \"\");",
+      "replacement": "if (allowance?.result) put(\"companion-result\", allowance.result);",
+      "guards": "撤销后保留旧状态",
+      "test": "test/ai-usage-hand.test.cjs"
+    },
+    {
+      "id": "visibility-19",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (catchUp) break;",
+      "replacement": "break;",
+      "guards": "普通混版不读第二次",
+      "test": "test/host-review-window.test.cjs"
+    },
+    {
+      "id": "visibility-20",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "attempt < 2; attempt++) {",
+      "replacement": "attempt < 3; attempt++) {",
+      "guards": "连续混版还继续重读",
+      "test": "test/host-review-window.test.cjs"
+    },
+    {
+      "id": "mixed-receipt-counts",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "\"沉默 \" + receipt.silent + \" · 未采用 \" + receipt.discarded",
+      "replacement": "\"沉默 \" + receipt.discarded + \" · 未采用 \" + receipt.silent",
+      "guards": "沉默和未采用的次数互换",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "mixed-receipt-budget",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "advice: explanation + advice()",
+      "replacement": "advice: explanation || advice()",
+      "guards": "本手有两种结果时漏掉预算或提问保留提醒",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "mixed-receipt-pending",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "if (receipt.unknown) return \"待核实\";",
+      "replacement": "if (receipt.unknown && !receipt.silent) return \"待核实\";",
+      "guards": "有已知沉默就把尚待核对的本手结果当作已确定",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    }
+  ]
+}

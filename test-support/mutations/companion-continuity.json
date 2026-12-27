@@ -1,0 +1,279 @@
+{
+  "name": "companion-continuity",
+  "notes": "在隔离副本内验证本手用量、同席授权、离桌、跨手回执和本地隐藏。",
+  "mutations": [
+    {
+      "id": "dealt",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "return this.#dealtSeat.get(seat.player_id) === seatId;",
+      "replacement": "return true;",
+      "test": "test/companion-seat-continuity.test.cjs"
+    },
+    {
+      "id": "last-connection",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "event.type === \"SEAT_CONNECTION_CLOSED\" && event.payload.retention_started === true",
+      "replacement": "event.type === \"SEAT_CONNECTION_CLOSED\"",
+      "test": "test/companion-seat-continuity.test.cjs"
+    },
+    {
+      "id": "leaving-speech",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "input.channel !== \"LOCAL_CONTROL\" && this.rooms.seats.get(input.seatId)?.privacy_fence",
+      "replacement": "false",
+      "test": "test/companion-seat-continuity.test.cjs"
+    },
+    {
+      "id": "leaving-restart",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "input.mode === \"ON\" && this.rooms.seats.get(input.seatId)?.privacy_fence",
+      "replacement": "false",
+      "test": "test/companion-seat-continuity.test.cjs"
+    },
+    {
+      "id": "late-status",
+      "file": "src/authority/seat-ai-store.cjs",
+      "needle": "if (seat.mode === \"OFF\" || detached !== null) {",
+      "replacement": "if (seat.mode === \"OFF\" || detached !== null) { seat.status = \"IDLE\";",
+      "test": "test/companion-seat-continuity.test.cjs"
+    },
+    {
+      "id": "late-debit",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "const { current } = pending;",
+      "replacement": "const current = handCounts.get(counts);",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "double-debit",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "pending = null;\n    counts.unknown--;",
+      "replacement": "counts.unknown--;",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "skip",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "if (current) current[reason]++;",
+      "replacement": "void 0;",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "origin",
+      "file": "src/agent/seat-runner.cjs",
+      "needle": "origin: connectionOrigin(connection.origin)",
+      "replacement": "origin: connection.origin",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "context",
+      "file": "src/agent/seat-runner.cjs",
+      "needle": "if (started.body.result.started.context_mismatch)",
+      "replacement": "if (false)",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "binding",
+      "file": "src/agent/seat-runner.cjs",
+      "needle": "usagePolicy !== undefined || usageSessions !== undefined",
+      "replacement": "usagePolicy !== undefined",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "seat-mismatch",
+      "file": "src/agent/table-model-client.cjs",
+      "needle": "started.seat_id !== context.seat_id",
+      "replacement": "false",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "receipt-hand",
+      "file": "src/agent/table-model-client.cjs",
+      "needle": "receipt.current_hand_index > receipt.started_hand_index",
+      "replacement": "true",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "hide-poll",
+      "file": "web/table/table.js",
+      "needle": "polling === state.polling && !seatDeparture",
+      "replacement": "!seatDeparture",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "hidden-name",
+      "file": "web/table/table.js",
+      "needle": "seat.locally_hidden?.seat ? \"第 \" + (seat.seat_index + 1)",
+      "replacement": "false ? \"第 \" + (seat.seat_index + 1)",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "hide-button",
+      "file": "web/table/table.js",
+      "needle": "current() && button.isConnected",
+      "replacement": "button.isConnected",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "separate-model",
+      "file": "web/table/player-panel.mjs",
+      "needle": "pendingSeatModels.has(id)",
+      "replacement": "pendingSeatModels.size",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "retry-model",
+      "file": "web/table/player-panel.mjs",
+      "needle": "retryModelAfter.has(id)",
+      "replacement": "retryModelAfter.size",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "prior-player",
+      "file": "web/table/player-panel.mjs",
+      "needle": "player && next.id === player.id",
+      "replacement": "player",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "model-notice",
+      "file": "web/table/player-panel.mjs",
+      "needle": "current() && feedback.textContent === before",
+      "replacement": "current()",
+      "test": "test/companion-identity-continuity.test.cjs"
+    },
+    {
+      "id": "activation",
+      "file": "web/table/agent-connection.mjs",
+      "needle": "result.seat.activation_id !== this.#activationId",
+      "replacement": "false",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "lost-activation",
+      "file": "web/table/agent-connection.mjs",
+      "needle": "this.#activationId !== null && result.seat.activation_id !== undefined",
+      "replacement": "result.seat.activation_id !== undefined",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "inactive",
+      "file": "web/table/agent-connection.mjs",
+      "needle": "result.seat.activation_id !== undefined && result.seat.activation_id !== this.#activationId",
+      "replacement": "result.seat.activation_id !== this.#activationId",
+      "test": "test/agent-activation-continuity.test.cjs"
+    },
+    {
+      "id": "hand-match",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "hand.hand_index !== value.hand_index",
+      "replacement": "false",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "receipt-upper",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "hand[key] > value[key]",
+      "replacement": "false",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "receipt-sum",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "hand.calls !== hand.published + hand.silent + hand.discarded + hand.unknown",
+      "replacement": "false",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "hand-lag",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "dealt && same && u.outcomes?.hand_index === hand",
+      "replacement": "dealt",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "old-unknown",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "if (receipt?.unknown)",
+      "replacement": "if (u.unknown)",
+      "test": "test/companion-hand-outcomes.test.cjs"
+    },
+    {
+      "id": "disclosure",
+      "file": "src/agent/server.cjs",
+      "needle": "usage && includeHand && { hand_usage:",
+      "replacement": "usage && { hand_usage:",
+      "test": "test/seat-budget.test.cjs"
+    },
+    {
+      "id": "note-switch",
+      "file": "web/table/table-experience.js",
+      "needle": "pendingNote = null;\n      selected = picker.value;",
+      "replacement": "selected = picker.value;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "note-reopen",
+      "file": "web/table/table-experience.js",
+      "needle": "if (dlg.open) return;\n      pendingNote = null;",
+      "replacement": "pendingNote = null;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "note-ticket",
+      "file": "web/table/table-experience.js",
+      "needle": "pendingNote === ticket && selected === key",
+      "replacement": "selected === key",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "note-button",
+      "file": "web/table/table-experience.js",
+      "needle": "if (pendingNote === ticket) {",
+      "replacement": "if (true) {",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "note-next",
+      "file": "web/table/table-experience.js",
+      "needle": "if (next.hand?.status === \"active\" || next.action_panel.is_actor) pendingNote = null;",
+      "replacement": "void 0;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "departure-first",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "const departure = this.#applyPendingActorFold();",
+      "replacement": "const departure = null;",
+      "test": "test/departure-actions.test.cjs"
+    },
+    {
+      "id": "departure-expired",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "this.rooms.releaseSeatIfExpired(seat);\n      if (seat.credential_revoked)",
+      "replacement": "if (seat.credential_revoked)",
+      "test": "test/departure-actions.test.cjs"
+    },
+    {
+      "id": "departure-act",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "if (seat?.leave_requested) throw new ProbeError(\"seat_leaving\", 409);\n    const result = hand.act({",
+      "replacement": "const result = hand.act({",
+      "test": "test/departure-actions.test.cjs"
+    },
+    {
+      "id": "departure-reveal",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "if (seat?.leave_requested) throw new ProbeError(\"seat_leaving\", 409);\n    const result = hand.revealCards(input.playerId);",
+      "replacement": "const result = hand.revealCards(input.playerId);",
+      "test": "test/departure-actions.test.cjs"
+    },
+    {
+      "id": "departure-expired-actor",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "this.rooms.releaseSeatIfExpired(seat);\n    return seat.pending_fold",
+      "replacement": "return seat.pending_fold",
+      "test": "test/departure-actions.test.cjs"
+    }
+  ]
+}

@@ -38,6 +38,7 @@ async function enter(page, kind, { playerId, inviteCode = null }) {
     await page.fill("#create-player", playerId);
     await page.click("#create-form button[type=submit]");
   } else {
+    await page.click("#route-join");
     await page.fill("#join-player", playerId);
     await page.fill("#join-code", inviteCode);
     await page.click("#join-form button[type=submit]");
@@ -105,8 +106,15 @@ async function main() {
     const caller = actor === alice ? bob : alice;
     await actor.waitForSelector('[data-action="all_in"]');
     await actor.click('[data-action="all_in"]');
+    await actor.click("#risk-cancel");
+    check("返回后仍由本人行动，没有提前全下", (await machineState(actor)).action_panel.is_actor);
+    await actor.click('[data-action="all_in"]');
+    await actor.click("#risk-confirm");
     await caller.waitForSelector('[data-action="call"]');
+    check("全下跟注只提供一个明确入口", !await caller.locator('[data-action="all_in"]').count()
+      && (await caller.textContent('[data-action="call"]')).includes("全下"));
     await caller.click('[data-action="call"]');
+    await caller.click("#risk-confirm");
 
     await alice.waitForFunction(() => {
       const state = JSON.parse(window.render_game_to_text());

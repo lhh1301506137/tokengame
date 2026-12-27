@@ -25,6 +25,7 @@
 // 对应命令加进白名单，并让授权状态参与解析。本轮不实现，但不必为此重排真人面。
 
 const { MODEL_COMMANDS } = require("../authority/host-surface.cjs");
+const { validQuestionFilter, validQuestionSkip } = require("../shared/question-claim.cjs");
 
 // 模型不得自带的身份字段。seat_id 与 recovery_credential 由托管层注入；
 // viewer_seat_id 同属席位身份——静默忽略会让模型以为过滤生效了，所以报错而不是丢弃。
@@ -371,6 +372,10 @@ class ModelCommandSurface {
   // 远端调用只取可信绑定指定的一席；无 scope 的调用是受控进程内驱动，排除外部绑定席。
   async takeIntents(params, trustedScope, operation = {}) {
     const externalScope = trustedScope === undefined ? null : this.captureScope(trustedScope);
+    if (!validQuestionFilter(params) || (externalScope === null &&
+        (params.question_only === true || params.question_only_hand !== undefined || params.skip_work !== undefined))) {
+      throw new ModelSurfaceError("invalid_field", { field: "question_only" });
+    }
     const handles = externalScope === null
       ? this.#custody.handles().filter((handle) => this.#scopeIsCurrent({ seat_handle: handle, binding_id: null }))
       : [externalScope.handle];
@@ -383,9 +388,18 @@ class ModelCommandSurface {
         scope = externalScope ?? this.captureScope(undefined, handle);
         const injected = this.#custody.inject("ai.take_intents", { ...params, seat_handle: handle });
         if (operation.signal?.aborted) throw new ModelSurfaceError("wake_cancelled", undefined, 409);
-        result = await this.#request("ai.take_intents", injected, operation);
+        // 只把已核验的句柄交给本机协调器，以便在发起领取时附上该绑定的权威修订。
+        result = await this.#request("ai.take_intents", injected, operation, scope.handle);
         this.assertScopeCurrent(scope);
         if (operation.signal?.aborted) throw new ModelSurfaceError("wake_cancelled", undefined, 409);
+        const work = result.body?.result;
+        if (result.ok && work?.skipped !== undefined) {
+          if (externalScope === null || !validQuestionSkip(params, work.skipped) || work.skipped.seat_id !== injected.seat_id
+            || !Array.isArray(work.intents) || work.intents.length !== 0 || work.failures !== undefined) {
+            throw new ModelSurfaceError("invalid_question_receipt", undefined, 502);
+          }
+          return { ok: true, status: 200, body: { result: { intents: [], seats_polled: 1, skipped: work.skipped } } };
+        }
       } catch (error) {
         // 内部驱动一席换绑，不带走别席；外部请求只有一席，整份拒绝即可。
         if (externalScope !== null || !(error instanceof ModelSurfaceError)) throw error;

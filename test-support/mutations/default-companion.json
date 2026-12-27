@@ -1,0 +1,98 @@
+{
+  "name": "default-companion",
+  "note": "在刷新和隐藏后始终把当席搭档标清，头像不会重复或泄漏。",
+  "mutations": [
+    {
+      "id": "receipt-rebuilds-seat",
+      "file": "web/table/table.js",
+      "find": "const key = JSON.stringify([position, view.hand?.hand_id,",
+      "replace": "const key = JSON.stringify([position, companion, view.hand?.hand_id,",
+      "test": "test/table-speech-navigation.test.cjs",
+      "note": "把用量回执放回座位缓存键将中断发言时的头像和气泡动画。"
+    },
+    {
+      "id": "cached-seat-stale-receipt",
+      "file": "web/table/table.js",
+      "find": "updateAiStatus(last.querySelector(\".seat-ai-row\"), seat, companion);",
+      "replace": "",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "stale-quota-after-limit",
+      "file": "web/table/table.js",
+      "find": "quota?.remove();",
+      "replace": "",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "portrait-hidden-seat",
+      "file": "web/table/table-effects.js",
+      "find": "if (seat.locally_hidden?.ai || seat.locally_hidden?.seat) return;",
+      "replace": "if (seat.locally_hidden?.ai) return;",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "portrait-hidden-ai",
+      "file": "web/table/table-effects.js",
+      "find": "if (seat.locally_hidden?.ai || seat.locally_hidden?.seat) return;",
+      "replace": "if (seat.locally_hidden?.seat) return;",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "portrait-rebuild",
+      "file": "web/table/table-effects.js",
+      "find": "try { companion(node, seat.seat_index); }",
+      "replace": "try { return; }",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "portrait-duplicate",
+      "file": "web/table/table-effects.js",
+      "find": "if (portrait) return portrait;",
+      "replace": "if (false) return portrait;",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "misnamed-viewer",
+      "file": "web/table/table.js",
+      "find": "seat.is_viewer ? \"我的搭档\" : playerName(seat)",
+      "replace": "false ? \"我的搭档\" : playerName(seat)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "duplicate-owner",
+      "file": "web/table/table.js",
+      "find": "identity?.name && identity.name !== \"我的 AI\" ? identity.name",
+      "replace": "identity?.name ? identity.name",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "duplicate-avatar",
+      "file": "web/table/table.js",
+      "find": "const customAvatar = identity?.avatar && identity.avatar !== identity.name;",
+      "replace": "const customAvatar = identity?.avatar;",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "wrong-chat-author",
+      "file": "web/table/table.js",
+      "find": "!identity?.name || identity.name === \"我的 AI\" ? owner",
+      "replace": "!identity?.name ? owner",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "exposed-hidden-name",
+      "file": "web/table/table.js",
+      "find": "name.textContent = hidden ? \"已隐藏\" : identity?.name",
+      "replace": "name.textContent = false ? \"已隐藏\" : identity?.name",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "exposed-hidden-avatar",
+      "file": "web/table/table.js",
+      "find": "hidden ? \"·\" : customAvatar ? identity.avatar",
+      "replace": "false ? \"·\" : customAvatar ? identity.avatar",
+      "test": "test/table-speech-navigation.test.cjs"
+    }
+  ]
+}

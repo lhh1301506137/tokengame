@@ -1,0 +1,41 @@
+{
+  "name": "writer-recovery",
+  "note": "合成会话接管。外部连接、会话身份、响应状态和诊断分开核对。",
+  "mutations": [
+    {
+      "id": "writer-retry-may-displace-host",
+      "file": "src/agent/server.cjs",
+      "find": "if (old) throw agentError(\"agent_driver_in_use\", 409);",
+      "replace": "",
+      "test": "test/device-host-connection.test.cjs"
+    },
+    {
+      "id": "writer-retry-accepts-different-id",
+      "file": "src/agent/server.cjs",
+      "find": "retrySessionId !== target",
+      "replace": "false",
+      "test": "test/device-host-connection.test.cjs"
+    },
+    {
+      "id": "writer-retry-accepts-non-conflict",
+      "file": "web/table/agent-connection.mjs",
+      "find": "if (response.status !== 409 || result.ok !== false) throw error(\"agent_response_invalid\");",
+      "replace": "if (result.ok !== false) throw error(\"agent_response_invalid\");",
+      "test": "test/session-model-binding.test.cjs"
+    },
+    {
+      "id": "writer-retry-no-pin",
+      "file": "web/table/agent-connection.mjs",
+      "find": "...(retryId !== undefined && { retry_session_id: retryId }),",
+      "replace": "",
+      "test": "test/session-model-binding.test.cjs"
+    },
+    {
+      "id": "writer-retry-loses-direct-refusal",
+      "file": "src/host/codex-app-server-client.cjs",
+      "find": "adoption.direct_resume = writerBusy ? \"writer_busy\" : \"rejected\";",
+      "replace": "adoption.direct_resume = \"rejected\";",
+      "test": "test/session-model-binding.test.cjs"
+    }
+  ]
+}

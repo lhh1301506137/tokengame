@@ -1,0 +1,223 @@
+{
+  "name": "question-claim",
+  "note": "提问筛选和本席记账。只跳过未领取的无关事件，不提前启动冷却。",
+  "mutations": [
+    {
+      "id": "early-claim",
+      "file": "src/authority/command-surface.cjs",
+      "find": "!questionOnlyFor(p, o.ai.handIndex)",
+      "replace": "true",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "ignore-bound-hand",
+      "file": "src/authority/command-surface.cjs",
+      "find": "!questionOnlyFor(p, o.ai.handIndex)",
+      "replace": "!p.question_only && !p.question_only_hand",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "no-active-questions",
+      "file": "src/authority/command-surface.cjs",
+      "find": "handActive: o.hand?.status === \"active\",",
+      "replace": "handActive: false,",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "malformed-authority",
+      "file": "src/authority/command-surface.cjs",
+      "find": "!validQuestionFilter(p)",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "unfiltered-seat",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if ((questionOnly || skipWork) && seatId === null)",
+      "replace": "if (false)",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "erase-other-claim",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (item.claim_deadline_at !== null) continue;",
+      "replace": "if (!questionOnly && item.claim_deadline_at !== null) continue;",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "repeat-skip",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "this.workItems.delete(item.intent_id);\n          return { intents: [], skippedHand:",
+      "replace": "void item;\n          return { intents: [], skippedHand:",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "discard-own-question",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "const question = seat.questions.get(item.context.question_event_id);",
+      "replace": "const question = null;",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "bulk-filter",
+      "file": "src/host/model-command-surface.cjs",
+      "find": "(externalScope === null &&\n        (params.question_only",
+      "replace": "(false &&\n        (params.question_only",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "wrong-owner",
+      "file": "src/host/model-command-surface.cjs",
+      "find": "work.skipped.seat_id !== injected.seat_id",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "mixed-claim",
+      "file": "src/host/model-command-surface.cjs",
+      "find": "work.intents.length !== 0",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "unsafe-model-surface",
+      "file": "src/host/model-command-surface.cjs",
+      "find": "!validQuestionFilter(params)",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "leaked-context",
+      "file": "src/host/model-command-surface.cjs",
+      "find": "!validQuestionSkip(params, work.skipped)",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "extra-private-data",
+      "file": "src/shared/question-claim.cjs",
+      "find": "Object.keys(receipt).length === 5",
+      "replace": "true",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "loose-flag",
+      "file": "src/shared/question-claim.cjs",
+      "find": "params.question_only === true\n    :",
+      "replace": "Boolean(params.question_only)\n    :",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "conflicting-flag",
+      "file": "src/shared/question-claim.cjs",
+      "find": "!scoped && params.question_only",
+      "replace": "params.question_only",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "stale-receipt",
+      "file": "src/shared/question-claim.cjs",
+      "find": "&& questionOnlyFor(params, receipt.hand_index)",
+      "replace": "&& true",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "bad-binding",
+      "file": "src/shared/question-claim.cjs",
+      "find": "receipt.room_binding_id, receipt.seat_id",
+      "replace": "receipt.seat_id",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "seat-zero",
+      "file": "src/shared/question-claim.cjs",
+      "find": "receipt.hand_index >= 0",
+      "replace": "receipt.hand_index > 0",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "false-timing",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "if (limits.mode === \"on_request\") return",
+      "replace": "if (false) return",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "discard-budget",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "return skip(exhausted() ? \"skipped_budget\" : \"skipped_mode\");",
+      "replace": "return skip(\"skipped_mode\");",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "same-table",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "ledgerScopes.get(counts).scope !== scope",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "wrong-hand",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "return { question_only_hand: counts.hand_index };",
+      "replace": "return { question_only: true };",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "forget-session",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "limits.per_hand === 1 || counts.calls + 1 >= limits.per_session",
+      "replace": "limits.per_hand === 1",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "forget-single",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "limits.per_hand === 1 || counts.calls + 1 >= limits.per_session",
+      "replace": "counts.calls + 1 >= limits.per_session",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "all-modes-filter",
+      "file": "src/agent/seat-budget.cjs",
+      "find": "if (limits.mode !== \"reserve\") return filter;",
+      "replace": "if (false) return {};",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "mixed-intent",
+      "file": "src/agent/table-model-client.cjs",
+      "find": "result.intents.length || !validQuestionSkip",
+      "replace": "!validQuestionSkip",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "untrusted-filter",
+      "file": "src/agent/table-model-client.cjs",
+      "find": "command === \"ai.take_intents\" && !validQuestionFilter(params)",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "untrusted-receipt",
+      "file": "src/agent/table-model-client.cjs",
+      "find": "!validQuestionSkip(params, result.skipped)",
+      "replace": "false",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "skip-accounting",
+      "file": "src/agent/seat-runner.cjs",
+      "find": "budget.recordSkip(claim.body.result.skipped);",
+      "replace": "void claim;",
+      "test": "test/question-claim.test.cjs"
+    },
+    {
+      "id": "legacy-empty-request",
+      "file": "src/agent/seat-runner.cjs",
+      "find": "budget.claimFilter(), { signal: controller.signal }",
+      "replace": "{}, { signal: controller.signal }",
+      "test": "test/question-claim.test.cjs"
+    }
+  ]
+}

@@ -16,6 +16,7 @@
 // 需要 playwright 与 chromium；缺失时脚本以 exit 2 停下并说明装法，不假装通过。
 
 import fs from "node:fs";
+import { openConnectionDiagnostics } from "./open-connection-diagnostics.mjs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
@@ -29,9 +30,9 @@ const resolver = require("./playwright-resolve.cjs");
 // 判定式与摘要行住在 .cjs 里，这样 node --test 也能加载它们。见那个文件的顶注。
 const {
   buildResult, summarize, redactDetail, observedHandIndex,
-  chipConservation, degradationVerdict, handCoverage, validFourSeatBaseline,
+  chipConservation, degradationVerdict, handCoverage, validFourSeatBaseline, chipSnapshot,
 } = require("./acceptance-result.cjs");
-const { revealTurn, revealPrecondition, revealFoldVerdict } = require("./reveal-scenario.cjs");
+const { revealTurn, revealPrecondition, revealFoldVerdict, revealOnce } = require("./reveal-scenario.cjs");
 const { bubbleGeometry } = require("./browser-visible-geometry.cjs");
 
 const runStartedAt = Date.now();
@@ -366,8 +367,7 @@ async function newPlayer(browser, origin, name) {
       phaseAtEvent: currentPhase,
     }));
   });
-  // 离桌要过一次 window.confirm。不接对话框的话点击会一直挂着。
-  page.on("dialog", (dialog) => dialog.accept());
+  page.on("dialog", d => d.dismiss());
   await page.goto(origin, { waitUntil: "domcontentloaded" });
   return player;
 }
@@ -390,11 +390,12 @@ function readTable(page) {
       hiddenSeat: li.dataset.hiddenSeat === "true",
       tags: [...li.querySelectorAll(".seat-head .tag")].map((t) => t.textContent.trim()),
       chips: li.querySelector(".seat-chips")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
-      stack: Number.parseInt(
-        li.querySelector(".seat-chips .n")?.textContent?.trim() ?? "NaN", 10),
+      stack: Number(li.querySelector(".seat-chips .n")?.textContent?.trim() || NaN),
+      committed: Number(li.querySelector(".seat-chips > :nth-child(2) .n")?.textContent?.trim() || NaN),
       // 底牌：明牌返回牌面文本，暗牌返回 "?"。别人的明牌出现在这里就是泄漏。
       hole: [...li.querySelectorAll(".seat-hole .card-face")].map((c) => c.textContent.trim()),
       aiRow: li.querySelector(".seat-ai-row")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+      aiName: li.querySelector(".seat-ai-row .ai-name")?.textContent?.trim() ?? null,
       aiTags: [...li.querySelectorAll(".seat-ai-row .tag")].map((t) => t.textContent.trim()),
       hideButtons: [...li.querySelectorAll(".seat-hide-row button")].map((b) => b.textContent.trim()),
     }));
@@ -428,10 +429,12 @@ function readTable(page) {
       actionDeadlineAt: diagnostic?.action_panel?.action_deadline_at ?? null,
       startReason: text("#start-reason"),
       adapterState: text("#adapter-state"),
-      pot: Number.parseInt(text("#pot-total") ?? "0", 10),
+      pot: Number(text("#pot-total") || NaN),
       street: text("#street"),
       board: [...document.querySelectorAll("#board .card-face")].map((c) => c.textContent.trim()),
       connState: text("#conn-state"),
+      stale: document.getElementById("table-main").dataset.stale === "true",
+      actionLocked: document.getElementById("action-buttons").inert && document.getElementById("raise-row").inert,
       seats,
       myActions: [...document.querySelectorAll("#action-buttons button")]
         .map((b) => ({ action: b.dataset.action ?? null, label: b.textContent.trim() })),
@@ -446,6 +449,8 @@ function readTable(page) {
       globalError: document.getElementById("global-error")?.hidden === false
         ? text("#global-error") : null,
       bubbles: [...document.querySelectorAll("#timeline > li.bubble")].map((li) => ({
+        sequence: li._seq,
+        seatId: li.dataset.seatId,
         speaker: li.dataset.speaker,
         hidden: li.dataset.hidden === "true",
         late: li.dataset.late === "true",
@@ -527,6 +532,7 @@ async function stageCreate(player) {
 }
 
 async function stageJoin(player, inviteCode) {
+  await player.page.click("#route-join");
   await player.page.fill("#join-player", player.name);
   await player.page.fill("#join-code", inviteCode);
   await player.page.click("#join-form button[type=submit]");
@@ -553,17 +559,19 @@ async function entryIdempotencyProbe(browser, origin, inviteCode) {
         });
         return { status: response.status, body: await response.json() };
       };
+      const profileKey = Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, "0")).join("");
+      await post("/api/player/read", { profile_key: profileKey });
       const key = `entry-probe-${crypto.randomUUID()}`;
       const first = await post("/api/room/join", {
-        player_id: "probe", invite_code: code, entry_key: key,
+        profile_key: profileKey, invite_code: code, entry_key: key,
       });
       const second = await post("/api/room/join", {
-        player_id: "probe", invite_code: code, entry_key: key,
+        profile_key: profileKey, invite_code: code, entry_key: key,
       });
       // 换一个键就不再是重放。内核那条 409 必须照旧出现，否则「幂等」就变成了
       // 「任何重复加入都放过」，而那会让一个人同时占两个座。
       const other = await post("/api/room/join", {
-        player_id: "probe", invite_code: code, entry_key: `entry-probe-${crypto.randomUUID()}`,
+        profile_key: profileKey, invite_code: code, entry_key: `entry-probe-${crypto.randomUUID()}`,
       });
       const view = await post("/api/view", { session_token: first.body.session_token });
       const seatCount = view.body.view?.seats?.length ?? -1;
@@ -676,7 +684,9 @@ async function clickRevealFold(player, before, trace, { verify = true } = {}) {
       const request = response.request().postDataJSON();
       return request?.command === "hand.act" && request.params?.action === "fold";
     }, { timeout: 5000 }),
-    player.page.click('#action-buttons button[data-action="fold"]', { timeout: 5000 }),
+    player.page.click('#action-buttons button[data-action="fold"]', { timeout: 5000 }).then(async () => {
+      if (await player.page.isVisible("#risk-confirm")) await player.page.click("#risk-confirm");
+    }),
   ]);
   const request = response.request().postDataJSON();
   const body = await response.json();
@@ -711,6 +721,7 @@ async function takeAction(holder, preference = []) {
   const needsSizing = chosen === "bet" || chosen === "raise";
 
   await player.page.click(`#action-buttons button[data-action="${chosen}"]`);
+  if (await player.page.isVisible("#risk-confirm")) await player.page.click("#risk-confirm");
   if (!needsSizing) return { player: player.name, action: chosen, to: null };
 
   // 尺寸输入框：不填默认值直接提交等于替玩家选数，所以 UI 预填的是 min_to。
@@ -727,6 +738,7 @@ async function takeAction(holder, preference = []) {
     : bounds.min;
   await player.page.fill("#raise-amount", String(target));
   await player.page.click("#raise-submit");
+  if (await player.page.isVisible("#risk-confirm")) await player.page.click("#risk-confirm");
   return { player: player.name, action: chosen, to: target };
 }
 
@@ -1041,7 +1053,7 @@ async function main() {
     phase("2 Ready 与倒计时");
     const beforeReady = await readTable(alice.page);
     check("未全部准备时开局原因来自权威",
-      ["等待其他人准备", "在座人数不足"].some((w) => beforeReady.startReason.startsWith(w)),
+      beforeReady.startReason === "等待你准备",
       `start-reason=${beforeReady.startReason}`);
 
     for (const player of players) await player.page.click("#ready-toggle");
@@ -1206,37 +1218,45 @@ async function main() {
     check("AI 公开发言带文字 AI 徽标",
       aiBubbles.every((b) => b.badge === "AI"),
       `badges=${JSON.stringify(aiBubbles.map((b) => b.badge))}`);
+    const owners = new Map(withAi.seats.map((s) => [s.seatId, s.name]));
+    const aiAuthors = await alice.page.locator('#timeline > li.bubble[data-speaker="SEAT_AI"]').evaluateAll(
+      (nodes) => nodes.map((node) => ({ seat: node.dataset.seatId, who: node.querySelector(".bubble-who")?.textContent })));
     check("AI 发言挂在某一席玩家名下（同席可指认）",
-      aiBubbles.every((b) => PLAYERS.includes(b.who)),
-      `who=${JSON.stringify(aiBubbles.map((b) => b.who))}`);
+      aiAuthors.length > 0 && aiAuthors.every(({ seat, who }) =>
+        PLAYERS.includes(owners.get(seat)) && who === `${owners.get(seat)} 的搭档`),
+      `who=${JSON.stringify([...new Set(aiAuthors.map((b) => b.who))])}`);
     check("AI 发言来自脚本适配器（内容可预期）",
       aiBubbles.some((b) => b.text.includes("第") && b.text.includes("次")),
       `texts=${JSON.stringify(aiBubbles.map((b) => b.text))}`);
 
     // 「可区分」要落到渲染上。三条冗余通道各查一遍：徽标是文字（上面已查）、
     // 边框色不同、背景色不同。只靠颜色对色盲用户等于没区分，只靠徽标在窄屏会被挤掉。
-    const styleDiff = await alice.page.evaluate(() => {
-      const pick = (type) => document.querySelector(`#timeline > li.bubble[data-speaker="${type}"]`);
+    // 从另一席比较同一位玩家和搭档，避免把本人的右对齐样式当成 AI 的区分标记。
+    const styleDiff = await players[1].page.evaluate((seat) => {
+      const pick = (type) => [...document.querySelectorAll(`#timeline > li.bubble[data-speaker="${type}"]`)]
+        .find((row) => row.dataset.seatId === seat && row.dataset.viewer === "false" && row.querySelector(".bubble-text"));
       const ai = pick("SEAT_AI");
       const human = pick("PLAYER");
-      if (ai === null || human === null) return null;
+      if (!ai || !human) return null;
       const of = (node) => {
-        const style = getComputedStyle(node);
+        const text = node.querySelector(".bubble-text");
+        const style = getComputedStyle(text);
         return {
+          shown: text.getClientRects().length > 0 && style.visibility === "visible" && Number.parseFloat(style.borderLeftWidth) > 0,
           border: style.borderLeftColor,
           background: style.backgroundColor,
-          indent: style.marginLeft,
+          indent: getComputedStyle(node).marginLeft,
         };
       };
       return { ai: of(ai), human: of(human) };
-    });
+    }, withAi.seats.find((s) => s.isViewer)?.seatId);
     check("AI 气泡与玩家气泡的边框色不同",
-      styleDiff !== null && styleDiff.ai.border !== styleDiff.human.border,
+      styleDiff !== null && styleDiff.ai.shown && styleDiff.human.shown && styleDiff.ai.border !== styleDiff.human.border,
       JSON.stringify(styleDiff));
     check("AI 气泡与玩家气泡的背景色不同",
       styleDiff !== null && styleDiff.ai.background !== styleDiff.human.background);
     check("AI 气泡有额外缩进（第三条冗余通道）",
-      styleDiff !== null && styleDiff.ai.indent !== styleDiff.human.indent,
+      styleDiff !== null && Number.parseFloat(styleDiff.ai.indent) > Number.parseFloat(styleDiff.human.indent),
       `ai=${styleDiff?.ai.indent} human=${styleDiff?.human.indent}`);
 
     // 玩家与他的 AI 必须在同一张座位卡里相邻，而不是分成两份列表。
@@ -1285,8 +1305,9 @@ async function main() {
     const seatAi = allSeatBubbles.filter((b) => b.speaker === "SEAT_AI");
     check("座位旁的 AI 气泡带文字 AI 徽标", seatAi.length > 0 && seatAi.every((b) => b.badge === "AI"),
       `AI 气泡 ${seatAi.length} 条，徽标=${JSON.stringify([...new Set(seatAi.map((b) => b.badge))])}`);
-    check("座位旁的 AI 气泡署名为「某人的 AI」，与玩家气泡署名不同",
-      seatAi.every((b) => typeof b.who === "string" && b.who.endsWith("的 AI")),
+    check("座位旁 AI 气泡逐条署名为所在席玩家的搭档",
+      seatAi.length > 0 && seatAi.every(b => PLAYERS.includes(owners.get(b.cardSeat))
+        && b.who === `${owners.get(b.cardSeat)} 的搭档`),
       `who=${JSON.stringify([...new Set(seatAi.map((b) => b.who))]).slice(0, 200)}`);
 
     // 座位旁与时间线必须是两个区，不能互相冒充。
@@ -1426,62 +1447,61 @@ async function main() {
 
     // ---- 6d. 座位旁聊天：约 10 秒后退出 ----
     phase("6d 座位旁聊天：约 10 秒后退出");
-    //
-    // 单元测试已经钉了投影层的阈值，但那是拿注入时钟算的。这里要证明真浏览器里它真的
-    // 会消失：轮询把新的 view 拿回来，气泡随之退出。盯一条具体的文本而不是盯条数——
-    // 脚本适配器还在说话，条数会来回变，而「这一条走了」是确定的。
-    // 前面的两次布局截图可能已用完旧气泡的十秒寿命。用正常表单新发唯一文本，
-    // 核对确切请求已被接受；先等时间线，再独立断言座位旁出现，不延长产品寿命。
+    // 换手会清空上一手的桌边发言。第二手发牌后再发样本，观察期间不能跨手。
+    await until("第二手已发牌，可以单独观察气泡寿命", async () => {
+      const table = await readTable(alice.page);
+      return table.handIndex === 2 && table.handStatus === "active";
+    });
     const expiryText = `气泡退出验证 ${crypto.randomUUID().slice(0, 8)}`;
     const { acceptedAt: expiryAcceptedAt } = await sendSpeechSample(alice, expiryText,
       "退出观察样本是本次经普通聊天表单新接受的唯一发言");
-    const beforeExit = await alice.page.evaluate((text) => {
-      const first = [...document.querySelectorAll("#seats .seat-speech > li.seat-bubble")]
-        .find((bubble) => bubble.querySelector(".seat-bubble-text")?.textContent === text);
-      return first === undefined ? null : {
-        text: first.querySelector(".seat-bubble-text")?.textContent ?? "",
-        seatId: first.dataset.seatId,
+    // 每席只显示最新一句。只有时间线和桌边同时证明同席出现更新序号，才能改追新句。
+    // 即便发生替换，仍须完整观察最后一句按真实时钟到期，并核对历史未删。
+    const observeSpeech = () => alice.page.evaluate((text) => {
+      const view = JSON.parse(window.render_game_to_text());
+      const seat = document.querySelector('#seats li.seat[data-viewer="true"]');
+      const rows = view.messages.filter((m) => m.seat_id === seat.dataset.seatId && m.hand_index === 2);
+      const sample = rows.find((m) => m.text === text && m.speaker_type === "PLAYER");
+      const latest = rows.at(-1);
+      const timeline = [...document.querySelectorAll("#timeline > li.bubble")];
+      const retained = (m) => !!m && timeline.some((n) => n._seq === m.sequence && n.dataset.seatId === m.seat_id
+        && n.querySelector(".bubble-text")?.textContent === m.text);
+      const bubbles = [...seat.querySelectorAll(".seat-speech > li.seat-bubble")];
+      return {
+        hand: view.room.hand_index, sample: sample?.sequence, latest: latest?.sequence, at: latest?.at,
+        inTimeline: retained(sample) && retained(latest), empty: bubbles.length === 0,
+        matches: bubbles.length === 1 && bubbles[0].dataset.seatId === latest?.seat_id
+          && bubbles[0].querySelector(".seat-speech-link")?.dataset.sequence === String(latest?.sequence)
+          && bubbles[0].querySelector(".seat-bubble-text")?.textContent === latest?.text,
       };
     }, expiryText);
-    if (check("座位旁至少有一条气泡可用于观察退出", beforeExit !== null)) {
-      const stillThere = async () => alice.page.evaluate((target) => {
-        const texts = [...document.querySelectorAll("#seats .seat-speech > li.seat-bubble")]
-          .filter((node) => node.dataset.seatId === target.seatId)
-          .map((n) => n.querySelector(".seat-bubble-text")?.textContent ?? "");
-        const timelineTexts = [...document.querySelectorAll("#timeline > li.bubble")]
-          .map((n) => n.querySelector(".bubble-text")?.textContent ?? "");
-        return {
-          besideSeat: texts.includes(target.text),
-          inTimeline: timelineTexts.includes(target.text),
-        };
-      }, beforeExit);
-
-      const atStart = await stillThere();
-      check("观察起点：那条气泡此刻在座位旁", atStart.besideSeat === true, JSON.stringify(atStart));
-
-      // 等过阈值。多给 3 秒余量：轮询间隔 700ms，且这一步不该因为差半秒就偶发。
-      const exited = await until("座位旁那条气泡退出", async () => {
-        const now = await stillThere();
-        return now.besideSeat === false ? now : false;
-      }, { timeout: 20_000, interval: 500 });
-
-      const expiryElapsedMs = Date.now() - expiryAcceptedAt;
-      check("约 10 秒后那条气泡从座位旁退出", exited.besideSeat === false
-        && expiryElapsedMs >= 8000 && expiryElapsedMs <= 23_000,
-      `从本次发言接受到观察退出 ${expiryElapsedMs}ms`);
-      check("退出之后它仍然留在公开时间线里（退出不是删历史）",
-        exited.inTimeline === true, JSON.stringify(exited));
+    const start = await observeSpeech();
+    if (check("观察起点：本次发言已出现在本席桌边和时间线", start.matches && start.inTimeline
+        && Number.isSafeInteger(start.sample) && start.sample === start.latest, JSON.stringify(start))) {
+      let last = start;
+      const exited = await until("本席最后一条气泡退出", async () => {
+        const now = await observeSpeech();
+        if (now.hand !== 2 || !now.inTimeline || now.sample !== start.sample || now.latest < last.latest
+            || !now.matches || (now.latest === last.latest && now.at !== last.at)) return now;
+        last = now;
+        return false;
+      }, { timeout: 20_000, interval: 250 });
+      const replaced = last.latest !== start.sample;
+      const elapsed = Date.now() - (replaced ? last.at : expiryAcceptedAt);
+      check("约 10 秒后本席最后一条气泡从座位旁退出", exited.hand === 2 && exited.empty
+        && exited.latest === last.latest && exited.at === last.at && elapsed >= 8000 && elapsed <= 23_000,
+        `同席替换 ${replaced}，最后一条到退出 ${elapsed}ms`);
+      check("退出之后原句与最后一句均留在公开时间线", exited.inTimeline && exited.sample === start.sample,
+        JSON.stringify(exited));
     }
     // ---- 7. 连续多手：筹码跨手结转 ----
     phase("7 连续多手：筹码跨手结转");
-    // 守恒量是「各席筹码 + 底池」，不是各席筹码。
-    //
-    // 只加筹码会有竞态：手序号刚变成 2 的那一瞬间，盲注可能还没从筹码里扣到底池。
-    // 早读一拍得到扣前的数，晚读一拍得到扣后的数，两者差 3。前两次跑都恰好对上了，
-    // 而"恰好对上"正是这类断言最危险的状态——它会在别人的机器上失败。
-    const chipsTotal = (table) => table.seats.reduce((sum, s) => sum + s.stack, 0) + table.pot;
+    // 开局前四席筹码是独立基准。跨手采样可能已开出下一手，按每个样本自己的阶段核算。
+    const baseline = chipSnapshot(beforeReady);
+    const sameFour = table => validFourSeatBaseline(baseline.total,
+      beforeReady.seats.map(s => s.seatId), table.seats.map(s => s.seatId));
     const endOfOne = await readTable(alice.page);
-    const totalAfterOne = chipsTotal(endOfOne);
+    const firstSample = chipSnapshot(endOfOne);
 
     const handTwo = await until("第二手自动开出", async () => {
       const table = await readTable(alice.page);
@@ -1490,10 +1510,11 @@ async function main() {
     }, { timeout: 30_000 });
     check("上一手结束后自动进入下一手", handTwo.handIndex >= 2,
       `hand_index=${handTwo.handIndex}`);
-    const startOfTwo = chipsTotal(handTwo);
-    check("筹码跨手结转，总量守恒（筹码 + 底池）",
-      totalAfterOne === startOfTwo,
-      `第一手末合计 ${totalAfterOne}，第二手初合计 ${startOfTwo}`);
+    const secondStart = chipSnapshot(handTwo);
+    const startOfTwo = secondStart.total;
+    check("筹码跨手结转，四席筹码加未派彩底池等于开局前总额",
+      sameFour(endOfOne) && sameFour(handTwo) && firstSample.total === baseline.total && startOfTwo === baseline.total,
+      JSON.stringify({ baseline, firstSample, secondStart }));
     check("第一手打完后筹码不再人人相同（有人赢有人输）",
       new Set(handTwo.seats.map((s) => s.stack)).size > 1,
       `stacks=${JSON.stringify(handTwo.seats.map((s) => [s.name, s.stack]))}`);
@@ -1531,10 +1552,10 @@ async function main() {
     check("连续打完两手（第三手已开或第二手已结算）",
       afterTwo.handIndex >= 3 || afterTwo.street === "已结算",
       `hand_index=${afterTwo.handIndex} street=${afterTwo.street}`);
-    const totalAfterTwo = chipsTotal(afterTwo);
-    check("两手之后筹码总量仍然守恒（筹码 + 底池）",
-      totalAfterTwo === startOfTwo,
-      `第二手初 ${startOfTwo}，第二手后 ${totalAfterTwo}`);
+    const secondEnd = chipSnapshot(afterTwo);
+    check("两手之后四席筹码总量守恒，已派彩底池不重复计入",
+      sameFour(afterTwo) && secondEnd.total === startOfTwo && secondEnd.total === baseline.total,
+      JSON.stringify({ baseline, secondStart, secondEnd }));
     artifacts.push(await shot(alice, "07b-hand-two-done"));
 
     // ---- 8. 本地隐藏：只改这一个查看者的画面 ----
@@ -1551,19 +1572,26 @@ async function main() {
       return true;
     });
 
-    const bobSeatIndex = (await readTable(alice.page)).seats.findIndex((s) => s.name === "bob");
+    const beforeHide = await readTable(alice.page);
+    const bobSeatIndex = beforeHide.seats.findIndex((s) => s.name === "bob");
+    const original = beforeHide.bubbles.find(b => b.text === bobText);
+    check("隐藏前这条发言可由公开序号和席位指认",
+      Number.isSafeInteger(original?.sequence) && original.seatId === beforeHide.seats[bobSeatIndex].seatId);
+    const sameMessage = b => b.sequence === original.sequence && b.seatId === original.seatId && b.speaker === "PLAYER";
+    await alice.page.click(`#seats > li.seat:nth-child(${bobSeatIndex + 1}) .seat-chat-menu summary`);
     await alice.page.click(`#seats > li.seat:nth-child(${bobSeatIndex + 1}) .seat-hide-row button:nth-child(1)`);
     const aliceHid = await until("alice 这一侧把 bob 的发言降级显示", async () => {
       const table = await readTable(alice.page);
-      const bubble = table.bubbles.find((b) => b.text === bobText);
-      return bubble !== undefined && bubble.hidden === true ? table : false;
+      return table.bubbles.some(b => sameMessage(b) && b.hidden) ? table : false;
     });
-    const hiddenBubble = aliceHid.bubbles.find((b) => b.text === bobText);
-    check("被隐藏的发言在本地不再显示正文", hiddenBubble.textShown === false);
+    const hiddenBubble = aliceHid.bubbles.find(sameMessage);
+    check("隐藏后的同一条发言不再保留原文和玩家昵称",
+      !hiddenBubble.textShown && hiddenBubble.text === "" && hiddenBubble.who === "已隐藏"
+        && !(await alice.page.locator("#timeline").textContent()).includes(bobText));
     // 关键：条目本身还在时间线上，只是正文不显示。整条删掉会让「这里发生过一次发言」
     // 从画面上消失，那是改写公开时间线，不是本地隐藏。
     check("被隐藏的条目仍留在时间线上（降级显示而不是删除）",
-      aliceHid.bubbles.some((b) => b.text === bobText));
+      aliceHid.bubbles.filter(sameMessage).length === 1);
     for (const player of players.filter((p) => p.name !== "alice")) {
       const table = await readTable(player.page);
       const bubble = table.bubbles.find((b) => b.text === bobText);
@@ -1580,7 +1608,7 @@ async function main() {
     const aiHidden = await until("alice 这一侧隐藏了 bob 的 AI", async () => {
       const table = await readTable(alice.page);
       const seat = table.seats[bobSeatIndex];
-      return seat.aiRow.includes("已在你这一侧隐藏") ? table : false;
+      return seat.aiName === "已隐藏" ? table : false;
     });
     check("隐藏 AI 后该席仍显示玩家名",
       aiHidden.seats[bobSeatIndex].name === "bob",
@@ -1588,7 +1616,7 @@ async function main() {
     for (const player of players.filter((p) => p.name !== "alice")) {
       const table = await readTable(player.page);
       check(`${player.name} 看到的 bob 的 AI 未被隐藏`,
-        !table.seats[bobSeatIndex].aiRow.includes("已在你这一侧隐藏"));
+        table.seats.some(s => s.seatId === original.seatId && s.aiName && s.aiName !== "已隐藏"));
     }
 
     await alice.page.click(`${seatSel} .seat-hide-row button:nth-child(3)`);
@@ -1606,10 +1634,10 @@ async function main() {
     const restored = await until("三个隐藏都能撤销", async () => {
       const table = await readTable(alice.page);
       const seat = table.seats[bobSeatIndex];
-      const bubble = table.bubbles.find((b) => b.text === bobText);
+      const bubble = table.bubbles.find(sameMessage);
       return seat.hiddenSeat === false && seat.name === "bob"
-        && !seat.aiRow.includes("已在你这一侧隐藏")
-        && bubble?.hidden === false ? table : false;
+        && seat.aiName === beforeHide.seats[bobSeatIndex].aiName
+        && bubble?.hidden === false && bubble.textShown && bubble.text === bobText ? table : false;
     });
     ok("本地隐藏可逆，撤销后画面完全恢复",
       `seat=${restored.seats[bobSeatIndex].name}`);
@@ -1658,8 +1686,8 @@ async function main() {
     // 弃完立刻进窗口。
     //
     // 窗口只有 3 秒是产品语义（room-store 的 interHandEndsAt，与首手 Ready 倒计时同为
-    // 3 秒），不是这里能改的东西。所以下面这一整段要快：identify -> click -> 读对手视角
-    // -> 重复点 -> 三条 HTTP 探针。截图放到这些操作之后，不让整页截图耗时吃掉窗口。
+    // 3 秒）。先点击一次，再核对本手按钮收起、对手看到同一副牌和三条 HTTP 探针。
+    // 截图放到这些操作之后，不让整页截图耗时吃掉窗口。
     const revealHandIndex = freshRevealTables[0].handIndex;
     let folded = 0;
     for (; folded < 3;) {
@@ -1721,35 +1749,46 @@ async function main() {
           && entry.hole.every((card) => card === "?")),
         JSON.stringify(beforeReveal));
 
-      await winner.page.click("#reveal-btn");
-      const revealedFor = await until("亮牌后对手看到赢家的两张底牌", async () => {
+      // 按钮只供首次亮牌。网络重复投递另用下方的原请求验证，不向页面制造第二个操作。
+      const isReveal = request => new URL(request.url()).pathname === "/api/action"
+        && request.postDataJSON()?.command === "hand.reveal";
+      let requests = 0;
+      const countReveal = request => { if (isReveal(request)) requests++; };
+      winner.page.on("request", countReveal);
+      const [response] = await Promise.all([
+        winner.page.waitForResponse(r => isReveal(r.request()), { timeout: 4500 }),
+        winner.page.click("#reveal-btn", { timeout: 4000 }),
+      ]);
+      const firstClick = response.request().postDataJSON().params;
+      const body = await response.json();
+      if (!response.ok() || body?.ok !== true || body.result?.replay === true) throw new Error("首次亮牌未被接受");
+      const [afterReveal, revealedFor] = await Promise.all([winner.page.waitForFunction(() => {
+        const button = document.getElementById("reveal-btn");
+        if (!button?.hidden) return false;
+        const hand = JSON.parse(window.render_game_to_text()).hand;
+        return { handId: hand?.hand_id, handRevision: hand?.revision, hidden: button.hidden };
+      }, null, { timeout: 3000 }).then(handle => handle.jsonValue()), until("亮牌后对手看到赢家的两张底牌", async () => {
         const seen = await Promise.all(others.map(async (p) => ({
           viewer: p.name,
           hole: await seatHoleOf(p.page, winner.name),
         })));
         return seen.every((entry) => entry.hole.length === 2
           && entry.hole.every((card) => card !== "?")) ? seen : false;
-      }, { timeout: 6_000, interval: 120 });
+      }, { timeout: 6_000, interval: 120 })]);
       check("自愿亮牌成功，同桌都看到那两张牌", true, JSON.stringify(revealedFor));
       check("亮出来的是同一副牌，不是每人看到一份不同的",
         new Set(revealedFor.map((entry) => entry.hole.join(","))).size === 1,
         JSON.stringify(revealedFor));
 
-      // 重复：再点一次不得报错，也不得把牌变成别的。
-      await winner.page.click("#reveal-btn");
-      // wireControl 完成后才解禁；等真实请求结束，不用固定延时吃掉亮牌窗口。
-      await winner.page.waitForFunction(() => document.getElementById("reveal-btn")?.disabled === false,
-        null, { timeout: 2000 });
-      const secondClickError = await winner.page.evaluate(() =>
+      winner.page.off("request", countReveal);
+      const beforeRevision = revealEvidence.actions.at(-1).revision_after;
+      check("同手只提交一次亮牌，版本正确，成功后立即收起按钮",
+        revealOnce(freshRevealTables[0].handId, beforeRevision, firstClick, { ...afterReveal, requests }),
+        JSON.stringify({ beforeRevision, afterRevision: afterReveal.handRevision, requests }));
+      const revealError = await winner.page.evaluate(() =>
         (document.getElementById("global-error")?.hidden === false
           ? document.getElementById("global-error").textContent.trim() : null));
-      check("再点一次亮牌不产生错误（重放被识别，不是一条玩家看不懂的失败）",
-        secondClickError === null, `globalError=${JSON.stringify(secondClickError)}`);
-      const stillSame = await Promise.all(others.map(async (p) =>
-        (await seatHoleOf(p.page, winner.name)).join(",")));
-      check("重复亮牌后牌面不变",
-        new Set([...stillSame, revealedFor[0].hole.join(",")]).size === 1,
-        JSON.stringify(stillSame));
+      check("赢家亮牌后无页面错误", revealError === null, `globalError=${JSON.stringify(revealError)}`);
 
       // 陈旧版本号：直接打同一条 HTTP 出口，带一个过期的 expected_revision。
       // 这一步刻意绕过按钮——按钮永远拿当前投影，构造不出陈旧请求。绕过的是 UI 而不是
@@ -1757,7 +1796,7 @@ async function main() {
       // 下面两条探针故意要 409。浏览器会为每个非 2xx 的 fetch 自己打一条 console error，
       // 那不是缺陷，但也不能悄悄不算——所以进故意失败窗口，单列在证据里。
       winner.expectFailures = true;
-      const staleOutcome = await winner.page.evaluate(async (expectedHandId) => {
+      const staleOutcome = await winner.page.evaluate(async (original) => {
         const token = sessionStorage.getItem("tokengame.table.session_token");
         const view = await (await fetch("/api/view", {
           method: "POST",
@@ -1765,8 +1804,9 @@ async function main() {
           body: JSON.stringify({ session_token: token }),
         })).json();
         const panel = view.view.action_panel;
-        if (panel.hand_id !== expectedHandId) {
-          throw new Error("亮牌探针前已换手：不能把下一手的 409 当成本手版本冲突证据");
+        if (panel.hand_id !== original.hand_id || panel.expected_revision !== original.expected_revision + 1
+            || panel.can_reveal !== false) {
+          throw new Error("亮牌后没有保持同手且只推进一个版本，停止探针");
         }
         const send = async (params) => {
           const response = await fetch("/api/action", {
@@ -1776,8 +1816,7 @@ async function main() {
           });
           return { status: response.status, body: await response.json() };
         };
-        // 按钮用的键。上面两次点击已经把它提交进账本了，所以它是「已存在的键」。
-        const buttonKey = `reveal:${panel.hand_id}:${panel.expected_revision}`;
+        // 始终用第一次按钮点击的原始请求来区分重发和键冲突。
         return {
           panel_revision: panel.expected_revision,
           // 新键 + 陈旧版本号。三道门的顺序是 hand_id -> 幂等账 -> revision，新键在账上
@@ -1790,17 +1829,13 @@ async function main() {
           // 已存在的键 + 换掉的版本号。这一条在第二道门就被拦下，所以它测的是另一件事。
           existingKeyDifferentRevision: await send({
             hand_id: panel.hand_id,
-            expected_revision: panel.expected_revision - 1,
-            idempotency_key: buttonKey,
+            expected_revision: panel.expected_revision,
+            idempotency_key: original.idempotency_key,
           }),
           // 已存在的键 + 同一个版本号：这才是真正的重发，必须回原结果而不是报错。
-          trueReplay: await send({
-            hand_id: panel.hand_id,
-            expected_revision: panel.expected_revision,
-            idempotency_key: buttonKey,
-          }),
+          trueReplay: await send(original),
         };
-      }, freshRevealTables[0].handId);
+      }, firstClick);
       check("新键带陈旧 expected_revision 被确定性拒绝",
         staleOutcome.staleWithFreshKey.body?.code === "revision_conflict",
         JSON.stringify(staleOutcome.staleWithFreshKey));
@@ -1818,6 +1853,13 @@ async function main() {
         winner.expectedFailures.length >= 2,
         `窗口内 ${winner.expectedFailures.length} 条：${JSON.stringify(winner.expectedFailures)}`);
       winner.expectFailures = false;
+      const stillSame = await Promise.all(others.map(async p => (await seatHoleOf(p.page, winner.name)).join(",")));
+      const replayView = await readTable(winner.page);
+      check("同键重发后仍为原手原牌面，版本没有再推进且按钮未恢复",
+        replayView.handId === firstClick.hand_id && replayView.handRevision === staleOutcome.panel_revision
+          && !replayView.revealVisible && stillSame.length === 3
+          && new Set([...stillSame, revealedFor[0].hole.join(",")]).size === 1,
+        JSON.stringify(stillSame));
       ok("自愿亮牌的成功、重复与陈旧版本号三条路径都走过",
         `winner=${winner.name} revision=${staleOutcome.panel_revision}`);
       revealEvidence.completed_at = new Date().toISOString();
@@ -1912,26 +1954,21 @@ async function main() {
       // 每一手都查筹码守恒。放在循环里而不是循环后：第 8 手上出现的偏差，循环后那一次
       // 检查只会告诉你「总额不对」，读不出是哪一手开始不对的。
       //
-      // 判据是双边界，不是等式。等式在这里必然误报，原因是 #pot-total 与 #chips 的语义
-      // 按阶段切换（src/host/table-view-model.cjs:180-192、holdem.cjs:782）：
-      //   手内   —— stack 是引擎值（已扣下注），pot 是争夺中的池，两者相加守恒。
-      //   结算后 —— stack 是账本值（赢的已经进账），而 pot 仍显示 settlement.total_pot。
-      //             此时相加是把池算了两遍，第一版写成等式就在第 7 手上炸了（800+3=803）。
-      // 而 DOM 里读不到 in_hand，所以从画面上分不清当前是哪个阶段。双边界两个阶段都成立，
-      // 并且仍然能同时抓住凭空产生（上界）与凭空消失（下界）。
+      // 保留双边界检查，再按同帧的手牌状态收紧上下界。即便只丢一枚筹码，
+      // 历史底池也不能掩盖结算后的差额。实际读到的手号可能已是下一手。
+      const sample = chipSnapshot(after);
       const conserved = chipConservation({
         seatStacks: after.seats.map((s) => s.stack),
         pot: after.pot,
         startingTotal: totalBefore,
       });
-      conservationSamples.push({ hand: current, seats: conserved.total, pot: conserved.pot });
-      check(`第 ${current} 手之后筹码没有凭空产生（席位合计不超过起始总额）`,
-        !conserved.created,
-        `席位合计 ${conserved.total}，起始总额 ${totalBefore}`);
-      check(`第 ${current} 手之后筹码没有凭空消失（席位加池不少于起始总额）`,
-        !conserved.destroyed,
-        `席位合计 ${conserved.total} + 池 ${conserved.pot} = ${conserved.total + conserved.pot}`
-          + `，起始总额 ${totalBefore}`);
+      conservationSamples.push({ hand: current, sample });
+      const valid = sameFour(after) && sample.total !== null;
+      const detail = JSON.stringify({ expected: totalBefore, sample });
+      check(`第 ${current} 手之后筹码没有凭空产生`,
+        valid && !conserved.created && sample.total <= totalBefore, detail);
+      check(`第 ${current} 手之后筹码没有凭空消失`,
+        valid && !conserved.destroyed && sample.total >= totalBefore, detail);
 
       const live = after.seats.filter((s) => Number.isFinite(s.stack) && s.stack > 0).length;
       if (live < 2) {
@@ -1973,13 +2010,8 @@ async function main() {
         ? `到第 ${coverage.reached} 手，${coverage.hands} 手记录，${coverage.withFlop} 手见到翻牌`
         : `未覆盖：${coverage.reasons.join("；")}`);
 
-    // 边池：浏览器这一层证不了。投影只给 pot_total（src/host/table-view-model.cjs:456），
-    // 引擎算出来的 pots 分层根本没进 tokengame.table-view.v1，所以 DOM 里没有边池可读。
-    // 分层本身由 test/holdem-engine.test.cjs「三个不同深度的 all-in 形成主池和两层边池」
-    // 与 test/cross-hand-stacks.test.cjs「all-in 与边池结算后的 stack 跨手延续」在单元层
-    // 钉住。这里如实记为覆盖缺口，不写成一条读 undefined 的断言——那种断言永远为真。
-    ok("边池分层在浏览器层不可观测（投影只含 pot_total），已记为覆盖缺口",
-      "分层由 holdem-engine 与 cross-hand-stacks 两个单元测试覆盖");
+    // 多手过程中未必出现边池。逐池分配和退款由 test-support/multi-pot-browser.cjs
+    // 用固定投入序列单独核对，本脚本不为未执行的检查计通过。
 
     const stacksAfter = (await readTable(alice.page)).seats.map((s) => s.stack);
     check("十手之后筹码分布确实变了，不是每手都回到原样",
@@ -2000,7 +2032,7 @@ async function main() {
     const malformedShapes = [
       { label: "seats 不是数组", mutate: (view) => { view.seats = "nope"; } },
       { label: "seats 里混进 null", mutate: (view) => { view.seats = [null, ...view.seats]; } },
-      { label: "timeline 不是数组", mutate: (view) => { view.timeline = 42; } },
+      { label: "messages 不是数组", mutate: (view) => { view.messages = 42; } },
       { label: "hand 整个缺失", mutate: (view) => { delete view.hand; } },
       { label: "整份投影是 null", mutate: null },
     ];
@@ -2064,7 +2096,8 @@ async function main() {
         during = null;
       }
       check(`畸形投影（${shape.label}）没有让页面整体停死`,
-        during !== null && typeof during.handIndex === "number",
+        during !== null && Number.isSafeInteger(during.handIndex) && during.stale && during.actionLocked
+          && Boolean(during.globalError) && during.seats.length === shapeBefore.seats.length,
         during === null ? "DOM 读不出来了" : `读到手序号 ${during.handIndex}`);
       // 还必须仍然是牌桌，而不是被打回入口页——被打回入口页等于把玩家踢出了牌桌，
       // 而这只是一次坏响应。
@@ -2087,7 +2120,8 @@ async function main() {
       const recovered = await until(`恢复正常投影后页面自己回来（${shape.label}）`,
         async () => {
           const table = await readTable(projectionViewer.page);
-          return table.seats.length === shapeBefore.seats.length ? table : false;
+          return !table.stale && !table.actionLocked && table.globalError === null
+            && table.seats.length === shapeBefore.seats.length ? table : false;
         }, { timeout: 20_000 });
       check(`畸形投影（${shape.label}）过去之后页面自己恢复，不需要刷新`,
         recovered.seats.length === shapeBefore.seats.length
@@ -2122,7 +2156,7 @@ async function main() {
     phase("9 掉线与 120 秒保留窗内恢复");
     const dave = players.find((p) => p.name === "dave");
     const daveIndex = (await readTable(alice.page)).seats.findIndex((s) => s.name === "dave");
-    await dave.page.click("#nav-settings");
+    await openConnectionDiagnostics(dave.page);
     await dave.page.click("#simulate-disconnect");
     const sawOffline = await until("同桌看到 dave 掉线", async () => {
       const table = await readTable(alice.page);
@@ -2297,7 +2331,8 @@ async function main() {
     while (bustedNames === null && attempts < BUST_BUDGET) {
       attempts += 1;
       const label = `第 ${attempts} 轮`;
-      const withChips = (await readTable(alice.page)).seats
+      const beforeShowdown = await readTable(alice.page);
+      const withChips = beforeShowdown.seats
         .filter((s) => Number.isFinite(s.stack) && s.stack > 0);
       const riskable = withChips
         .filter((s) => s.name !== "carol")
@@ -2321,8 +2356,9 @@ async function main() {
       const allInName = allInSeat.name;
       const callerName = callerSeat.name;
 
-      const showdownHand = (await readTable(alice.page)).handIndex;
-      const totalBefore = withChips.reduce((sum, s) => sum + s.stack, 0);
+      const showdownHand = beforeShowdown.handIndex;
+      const opening = chipSnapshot(beforeShowdown);
+      const totalBefore = opening.total;
       let allInPlaced = false;
       let callPlaced = false;
       const showdownActions = [];
@@ -2361,12 +2397,11 @@ async function main() {
         const table = await readTable(alice.page);
         return table.handIndex > showdownHand || table.street === "—" ? table : false;
       }, { timeout: 40_000 });
-      // 摊牌之后筹码只在桌内搬动。这里能用等式：读的是手间的账本值，池已经分完。
-      const totalAfter = settled.seats
-        .filter((s) => Number.isFinite(s.stack))
-        .reduce((sum, s) => sum + s.stack, 0);
-      if (totalAfter !== totalBefore) {
-        conservationFailures.push(`${label}：摊牌前 ${totalBefore} 摊牌后 ${totalAfter}，`
+      // 若已经开出下一手，盲注已从席位划入新底池。前后都对照四席最初的总额。
+      const closing = chipSnapshot(settled);
+      const totalAfter = closing.total;
+      if (!sameFour(beforeShowdown) || !sameFour(settled) || totalBefore !== baseline.total || totalAfter !== totalBefore) {
+        conservationFailures.push(`${label} ${JSON.stringify({ baseline, opening, closing })}，`
           + `逐席 ${JSON.stringify(settled.seats.map((s) => ({ name: s.name, stack: s.stack })))}`);
       }
       const busted = settled.seats.filter((s) => s.stack === 0);
@@ -2465,6 +2500,7 @@ async function main() {
     // ---- 11. 离桌 ----
     phase("11 离桌");
     await dave.page.click("#leave-btn");
+    await dave.page.click("#exit-confirm");
     const afterLeave = await until("dave 离桌在同桌画面上生效", async () => {
       const table = await readTable(alice.page);
       const seat = table.seats.find((s) => s.name === "dave");
@@ -2682,13 +2718,16 @@ async function main() {
       `${JSON.stringify(result, null, 2)}\n`);
 
     const cleanupStartedAt = Date.now();
-    const cleanup = { contexts_closed: 0, browser_closed: false, server: "unknown" };
-    for (const player of players) {
+    const cleanup = { contexts_closed: 0, context_failures: [], browser_closed: false, server: "unknown" };
+    await Promise.all(players.map(async player => {
       try {
         await boundedObservation(player.context.close(), 5000);
         cleanup.contexts_closed += 1;
-      } catch { /* 由下方清理断言统一记录，不能把调用过 close 写成已关闭。 */ }
-    }
+      } catch (error) {
+        cleanup.context_failures.push({ player: player.name,
+          cause: error.message === "只读收尾快照超时" ? "timeout" : error.name });
+      }
+    }));
     try {
       await boundedObservation(browser.close(), 5000);
       cleanup.browser_closed = !browser.isConnected();

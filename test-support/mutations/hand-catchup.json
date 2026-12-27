@@ -1,0 +1,237 @@
+{
+  "name": "hand-catchup",
+  "notes": "原席复盘补发、临时记录和本机保存边界、结算进度。只在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "bound",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "const REVIEW_WINDOW_LIMIT = 12;",
+      "replacement": "const REVIEW_WINDOW_LIMIT = 13;",
+      "test": "test/seat-review-window.test.cjs"
+    },
+    {
+      "id": "clear-room",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "this.#settledReviews.length = 0;",
+      "replacement": "void this.#settledReviews;",
+      "test": "test/seat-review-window.test.cjs"
+    },
+    {
+      "id": "strip-name",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "seats.map(({ seat_id, seat, start, end, net }) => ({ seat_id, seat, start, end, net }))",
+      "replacement": "seats",
+      "test": "test/seat-review-window.test.cjs"
+    },
+    {
+      "id": "fence",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "if (!seat || seat.privacy_fence || seat.leave_requested || seat.credential_revoked || seat.state === \"RELEASED\") return;",
+      "replacement": "if (!seat || seat.state === \"RELEASED\") return;",
+      "test": "test/seat-review-window.test.cjs"
+    },
+    {
+      "id": "original-seat",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "row.seats.some(s => s.seat_id === seatId)",
+      "replacement": "true",
+      "test": "test/seat-review-window.test.cjs"
+    },
+    {
+      "id": "settled-through",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "const through = this.rooms.handIndex - Number(this.rooms.handActive);",
+      "replacement": "const through = this.rooms.handIndex;",
+      "test": "test/seat-review-window.test.cjs"
+    },
+    {
+      "id": "continuity",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "rows.length !== through - earliest + 1 ||",
+      "replacement": "false ||",
+      "test": "test/seat-review-window.test.cjs"
+    },
+    {
+      "id": "dedup",
+      "file": "src/authority/table-orchestrator.cjs",
+      "needle": "row.hand_index >= first && row.seats.some",
+      "replacement": "row.hand_index >= earliest && row.seats.some",
+      "test": "test/seat-review-window.test.cjs"
+    },
+    {
+      "id": "relay",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "catchUp ? { review_after: after } : {}",
+      "replacement": "{}",
+      "test": "test/host-review-window.test.cjs"
+    },
+    {
+      "id": "no-connection",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "const catchUp = !!options.connectionId &&",
+      "replacement": "const catchUp =",
+      "test": "test/host-review-window.test.cjs"
+    },
+    {
+      "id": "cross-hand",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "privateHand?.hand_id !== projection.public_hand?.hand_id ||",
+      "replacement": "false ||",
+      "test": "test/host-review-window.test.cjs"
+    },
+    {
+      "id": "cross-action",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "privateHand?.revision !== projection.public_hand?.revision ||",
+      "replacement": "false ||",
+      "test": "test/host-review-window.test.cjs"
+    },
+    {
+      "id": "pending-cursor",
+      "file": "web/table/table-experience.js",
+      "needle": "review_after: room.hand_index - Number(room.hand_active)",
+      "replacement": "review_after: room.hand_index",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "original-room",
+      "file": "web/table/table-experience.js",
+      "needle": "before.room.room_id !== next.room?.room_id",
+      "replacement": "false",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "original-game",
+      "file": "web/table/table-experience.js",
+      "needle": "before.room.game_id !== next.room.game_id",
+      "replacement": "false",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "original-viewer",
+      "file": "web/table/table-experience.js",
+      "needle": "before.viewer_seat_id !== next.viewer_seat_id",
+      "replacement": "false",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "echo-cursor",
+      "file": "web/table/table-experience.js",
+      "needle": "w.after !== reviewCursor(before).review_after",
+      "replacement": "false",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "keep-bound",
+      "file": "web/table/table-experience.js",
+      "needle": "w.first !== Math.max(w.after + 1, w.through - historyLimit + 1)",
+      "replacement": "false",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "hand-match",
+      "file": "web/table/table-experience.js",
+      "needle": "row.hand_id !== before.hand?.hand_id",
+      "replacement": "false",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "sparse",
+      "file": "web/table/table-experience.js",
+      "needle": "const missed = w.through - w.first + 1 - count;",
+      "replacement": "const missed = 0;",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "sum",
+      "file": "web/table/table-experience.js",
+      "needle": "sum + row.seats.find(s => s.seat_id === after.viewer_seat_id).net",
+      "replacement": "sum + row.seats[0].net",
+      "test": "test/review-catchup.test.cjs"
+    },
+    {
+      "id": "supplements",
+      "file": "web/table/table-experience.js",
+      "needle": "window.reviews.filter(row => row.hand_id !== hand?.hand_id)",
+      "replacement": "[]",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "nickname",
+      "file": "web/table/table-experience.js",
+      "needle": "active.locally_hidden?.seat || !seat.nickname",
+      "replacement": "active.locally_hidden?.seat",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "bounded-order",
+      "file": "web/table/table-experience.js",
+      "needle": "for (const row of ordered.slice(-historyLimit))",
+      "replacement": "for (const row of ordered)",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "generation",
+      "file": "web/table/hand-library.mjs",
+      "needle": "capture !== data.capture",
+      "replacement": "false",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "deleted",
+      "file": "web/table/hand-library.mjs",
+      "needle": "data.excluded.includes(hand.id)",
+      "replacement": "false",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "pause-skip",
+      "file": "web/table/hand-library.mjs",
+      "needle": "...paused, ...data.excluded",
+      "replacement": "...data.excluded",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "legacy",
+      "file": "web/table/hand-library.mjs",
+      "needle": "cursor && !hands.some(h => h.id === cursor)",
+      "replacement": "false",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "pause-lock",
+      "file": "web/table/hand-library.mjs",
+      "needle": "paused.includes(hand.id)",
+      "replacement": "false",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "cash-read",
+      "file": "web/table/table.js",
+      "needle": "view.hand?.status === \"complete\" && !view.room?.hand_active ? view.hand.hand_id",
+      "replacement": "view.hand?.status === \"complete\" ? view.hand.hand_id",
+      "test": "test/table-ui-layout.test.cjs"
+    },
+    {
+      "id": "board-wait",
+      "file": "web/table/table.js",
+      "needle": "const pendingSettlement = view.hand?.status === \"complete\" && view.room?.hand_active === true;",
+      "replacement": "const pendingSettlement = false;",
+      "test": "test/table-ui-layout.test.cjs"
+    },
+    {
+      "id": "chat-wait",
+      "file": "web/table/table.js",
+      "needle": "view.room?.hand_active ? \"本手结算中\" : \"本手已结算\"",
+      "replacement": "\"本手已结算\"",
+      "test": "test/table-ui-layout.test.cjs"
+    },
+    {
+      "id": "pay-wait",
+      "file": "web/table/table-effects.js",
+      "needle": "next.settled && !prev.settled",
+      "replacement": "next.complete && !prev.complete",
+      "test": "test/table-effects.test.cjs"
+    }
+  ]
+}

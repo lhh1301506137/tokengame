@@ -174,8 +174,8 @@
     {
       "id": "mjs-drops-verdict-imports",
       "file": "test-support/table-web-acceptance.mjs",
-      "find": "  chipConservation, degradationVerdict, handCoverage, validFourSeatBaseline,\n} = require(\"./acceptance-result.cjs\");",
-      "replace": "  validFourSeatBaseline,\n} = require(\"./acceptance-result.cjs\");",
+      "find": "  chipConservation, degradationVerdict, handCoverage, validFourSeatBaseline, chipSnapshot,\n} = require(\"./acceptance-result.cjs\");",
+      "replace": "  validFourSeatBaseline, chipSnapshot,\n} = require(\"./acceptance-result.cjs\");",
       "note": "浏览器脚本不再引入这三个判定式，抽出来的逻辑变成没人跑的代码。锚点跟随B30新基线导入；保留validFourSeatBaseline，只移除本条要验证的三个判定式。"
     },
     {
@@ -279,9 +279,27 @@
     {
       "id": "mjs-showdown-conservation-uses-bounds",
       "file": "test-support/table-web-acceptance.mjs",
-      "find": "if (totalAfter !== totalBefore) {",
-      "replace": "if (totalAfter > totalBefore) {",
+      "find": "totalAfter !== totalBefore) {",
+      "replace": "totalAfter > totalBefore) {",
       "note": "摊牌后的总额改成单边界。手间读的是账本值、池已分完，等式本来成立；放宽成不等式就抓不到结算少付或多付。"
+    },
+    {
+      "id": "snapshot-paid-pot",
+      "file": "test-support/acceptance-result.cjs",
+      "find": "stacks + (status === \"active\" ? pot : 0)",
+      "replace": "stacks + pot"
+    },
+    {
+      "id": "snapshot-unknown-phase",
+      "file": "test-support/acceptance-result.cjs",
+      "find": "phaseKnown && amount(pot)",
+      "replace": "amount(pot)"
+    },
+    {
+      "id": "snapshot-commitments",
+      "file": "test-support/acceptance-result.cjs",
+      "find": "pot === committed && amount(total)",
+      "replace": "amount(total)"
     },
     {
       "id": "mjs-busted-seat-check-ignores-hole",

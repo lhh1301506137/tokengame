@@ -1,0 +1,69 @@
+{
+  "name": "Claude Code 候选协议与共享游戏合同",
+  "test": "test/claude-code-game-driver.test.cjs",
+  "mutations": [
+    {
+      "id": "game-prompt-for-private-session",
+      "file": "src/host/claude-code-game-driver.cjs",
+      "find": "buildClaudeRequest(config, sessionId, prompt, diagnostic, mode)",
+      "replace": "buildClaudeRequest(config, sessionId, prompt, diagnostic && !inGameSession, mode)",
+      "note": "自定义私测不得允许牌局静默，也不能回退固定回复。"
+    },
+    {
+      "id": "accept-silent-private-session",
+      "file": "src/host/claude-code-game-driver.cjs",
+      "find": "if (diagnostic && parsed.output.kind",
+      "replace": "if (diagnostic && !inGameSession && parsed.output.kind",
+      "note": "宿主违背强制回复契约时，不能以沉默冒充测试通过。"
+    },
+    {
+      "id": "ignore-result-parsing-time",
+      "file": "src/host/claude-code-game-driver.cjs",
+      "find": "      check(); // Parsing/validation time is part of the same response budget.",
+      "replace": "      // Parsing time incorrectly excluded.",
+      "note": "终态解析跨过截止时刻不得交付成功。"
+    },
+    {
+      "id": "accept-foreign-claude-session",
+      "file": "src/host/claude-code-game-driver.cjs",
+      "find": "value.session_id !== sessionId",
+      "replace": "false",
+      "note": "其他会话的终态不得成为本席公开回复。"
+    },
+    {
+      "id": "remove-safe-mode",
+      "file": "src/host/claude-code-game-driver.cjs",
+      "find": "      \"--safe-mode\", \"--tools\", \"\",",
+      "replace": "      \"--tools\", \"\",",
+      "note": "固定候选不能静默恢复宿主自定义扩展；这里只检验发送向量。"
+    },
+    {
+      "id": "accept-late-result",
+      "file": "src/host/claude-code-game-driver.cjs",
+      "find": "if (timedOut || now() - began >= duration) throw driverError(\"driver_response_timeout\");",
+      "replace": "if (timedOut) throw driverError(\"driver_response_timeout\");",
+      "note": "计时器尚未回调的截止终态也必须拒收。"
+    },
+    {
+      "id": "trust-unconfirmed-run-cleanup",
+      "file": "src/host/claude-code-game-driver.cjs",
+      "find": "if (!record(receipt) || receipt.cleanup_ok !== true)",
+      "replace": "if (!record(receipt))",
+      "note": "有效JSON不是子进程已停止的证据。"
+    },
+    {
+      "id": "permit-credential-context",
+      "file": "src/host/game-ai-contract.cjs",
+      "find": "(forbidden.test(key) && !revocationFlag)",
+      "replace": "false",
+      "note": "共享上下文守卫须在传输前拒绝凭据形状。"
+    },
+    {
+      "id": "weaken-shared-speech-length",
+      "file": "src/host/game-ai-contract.cjs",
+      "find": "[...speechSegments.segment(value.text)].length <= 140",
+      "replace": "[...speechSegments.segment(value.text)].length <= 141",
+      "note": "两宿主共用的发言边界不能因适配而改变。"
+    }
+  ]
+}

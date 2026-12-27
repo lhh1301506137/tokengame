@@ -2,7 +2,7 @@
   "name": "tokengame",
   "version": "0.1.0",
   "private": true,
-  "description": "Local TokenGame prototype with an authoritative four-seat Hold'em table and Codex public-AI bridge.",
+  "description": "TokenGold private card tables, local practice and optional AI companions.",
   "scripts": {
     "table": "node src/run-probe.cjs",
     "probe": "node src/run-probe.cjs",
@@ -13,6 +13,7 @@
     "codex:configure": "node plugins/tokengame/codex/configure-project.cjs",
     "codex:play": "node plugins/tokengame/codex/play.cjs",
     "codex:connect": "node plugins/tokengame/codex/connect.cjs",
+    "codex:bind-session": "node plugins/tokengame/codex/bind-session.cjs",
     "connection:activate": "node src/run-model-connection.cjs activate",
     "connection:clear": "node src/run-model-connection.cjs clear",
     "agent": "node src/run-agent.cjs",
@@ -22,13 +23,33 @@
     "agent:maintain": "node src/maintain-managed-host.cjs",
     "probe:codex-ai": "node test-support/codex-game-driver-probe.cjs",
     "acceptance:agent-wizard": "node test-support/agent-wizard-browser-acceptance.cjs",
+    "acceptance:friend-start": "node test-support/friend-start-browser.cjs",
+    "acceptance:friend-sessions": "node test-support/friend-session-browser.cjs",
+    "acceptance:practice": "node test-support/practice-browser.cjs",
+    "acceptance:sounds": "node test-support/table-sound-browser.cjs",
+    "acceptance:offline": "node test-support/practice-browser.cjs --portable",
+    "acceptance:library": "node test-support/library-browser.cjs",
+    "acceptance:room-tools": "node test-support/room-tools-browser.cjs",
+    "acceptance:group": "node test-support/group-tables-browser.cjs",
+    "acceptance:crowded": "node test-support/crowded-companions-browser.cjs",
+    "acceptance:touch": "node test-support/crowded-companions-browser.cjs --touch",
+    "acceptance:desktop": "node test-support/desktop-turn-browser.cjs && node test-support/seen-cards-browser.cjs",
+    "acceptance:catchup": "node test-support/crowded-companions-browser.cjs --workspace",
+    "acceptance:history": "node test-support/crowded-companions-browser.cjs --history",
+    "acceptance:my-questions": "node test-support/my-questions-browser.cjs",
+    "acceptance:question-flow": "node test-support/companion-pair-browser.cjs --question-flow",
+    "acceptance:companion": "node test-support/companion-browser.cjs",
+    "acceptance:questions": "node test-support/companion-browser.cjs --on-request",
+    "acceptance:companion-rejoin": "node test-support/companion-rejoin-browser.cjs",
+    "acceptance:companion-rotation": "node test-support/companion-rotation-browser.cjs",
     "acceptance:refill": "node test-support/test-chip-refill-browser-acceptance.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.cjs",
     "gate": "node test-support/gate.cjs",
     "beta": "node src/run-beta.cjs",
+    "friends:pack": "node scripts/package-friends.cjs",
     "beta:remote": "node src/run-remote-beta.cjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   }
 }

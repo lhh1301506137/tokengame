@@ -2,6 +2,7 @@
 
 const { CONTRACT_VERSION } = require("../shared/contract-version.cjs");
 const { connectionOrigin } = require("../shared/model-connection-file.cjs");
+const { validQuestionFilter, validQuestionSkip } = require("../shared/question-claim.cjs");
 
 const COMMANDS = Object.freeze(["ai.take_intents", "ai.start", "ai.resolve"]);
 const MAX_RESPONSE_BYTES = 64 * 1024;
@@ -36,18 +37,55 @@ function projectResult(command, params, result) {
       || result.intents.some((intent) => !record(intent) || intent.accepted !== true || !identifier(intent.intent_id))) {
       throw clientError("agent_table_command_failed");
     }
+    if (result.skipped !== undefined) {
+      if (result.intents.length || !validQuestionSkip(params, result.skipped)) throw clientError("agent_table_command_failed");
+      return { intents: [], skipped: result.skipped };
+    }
     return { intents: result.intents.map(({ intent_id }) => ({ intent_id })) };
   }
   if (command === "ai.start") {
     if (!record(result.started) || !identifier(result.started.turn_id) || !record(result.model_context)) {
       throw clientError("agent_table_command_failed");
     }
-    return { started: { turn_id: result.started.turn_id }, model_context: result.model_context };
+    // Keep the authority turn ID for exactly one silent cleanup even if the
+    // private projection belongs to a different seat, hand, event or turn.
+    // Legacy transports carry just the turn ID without the extra references.
+    const { started, model_context: context } = result;
+    const mismatch = (Object.hasOwn(context, "turn_id") && context.turn_id !== started.turn_id)
+      || (context.schema !== undefined && (
+        (Object.hasOwn(started, "seat_id") && started.seat_id !== context.seat_id)
+        || (Object.hasOwn(started, "hand_index") && started.hand_index !== context.source_event?.hand_index)
+        || (Object.hasOwn(started, "source_event_id") && started.source_event_id !== context.source_event?.source_event_id)));
+    return { started: { turn_id: started.turn_id, ...(mismatch && { context_mismatch: true }) }, model_context: context };
   }
   if (!record(result.resolved) || result.resolved.turn_id !== params.turn_id) {
     throw clientError("agent_table_command_failed");
   }
-  return { resolved: { turn_id: result.resolved.turn_id } };
+  // ai.resolve returns the authority payload, not the event type. A turn
+  // acknowledgement alone cannot distinguish published, silent and discarded.
+  const receipt = result.resolved;
+  let outcome;
+  if (typeof receipt.seat_id === "string" && receipt.seat_id.length > 0 && receipt.seat_id.length <= 256) {
+    if (Object.hasOwn(receipt, "reason")) {
+      const advanced = receipt.reason === "hand_advanced" && Number.isSafeInteger(receipt.started_hand_index)
+        && receipt.started_hand_index >= 0 && Number.isSafeInteger(receipt.current_hand_index)
+        && receipt.current_hand_index > receipt.started_hand_index;
+      if (receipt.decision === params.decision && !Object.hasOwn(receipt, "text")
+        && (advanced || ["seat_ai_off", "turn_reclaimed", "turn_cancelled", "response_timeout"].includes(receipt.reason))) {
+        outcome = "discarded";
+      }
+    } else if (Number.isSafeInteger(receipt.hand_index) && receipt.hand_index >= 0
+      && typeof receipt.source_event_id === "string" && !Object.hasOwn(receipt, "decision")) {
+      if (params.decision === "public_speech" && receipt.scope === "TABLE_PUBLIC"
+        && receipt.speaker_type === "SEAT_AI" && receipt.text === params.text && receipt.poker_action_effect === null) {
+        outcome = "published";
+      } else if (params.decision === "silent" && !Object.hasOwn(receipt, "text")
+        && !Object.hasOwn(receipt, "speaker_type") && !Object.hasOwn(receipt, "scope")) outcome = "silent";
+    }
+  }
+  return { resolved: { turn_id: receipt.turn_id, ...(outcome && { outcome, seat_id: receipt.seat_id,
+    ...(outcome !== "discarded" && { source_event_id: receipt.source_event_id, hand_index: receipt.hand_index }),
+    ...(receipt.reason === "hand_advanced" && { hand_index: receipt.started_hand_index }) }) } };
 }
 
 function createTableModelClient({ connection, fetchImpl = fetch,
@@ -63,7 +101,11 @@ function createTableModelClient({ connection, fetchImpl = fetch,
       || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 25_000) {
       throw clientError("agent_invalid_request");
     }
-    const keys = command === "ai.take_intents" ? [] : command === "ai.start" ? ["intent_id"]
+    if (command === "ai.take_intents" && !validQuestionFilter(params)) throw clientError("agent_invalid_request");
+    const filterKeys = params.question_only === true ? ["question_only"] :
+      params.question_only_hand !== undefined ? ["question_only_hand"] : [];
+    if (params.skip_work !== undefined) filterKeys.push("skip_work");
+    const keys = command === "ai.take_intents" ? filterKeys : command === "ai.start" ? ["intent_id"]
       : params.decision === "silent" ? ["turn_id", "decision"] : ["turn_id", "decision", "text"];
     if (Object.keys(params).length !== keys.length || Object.keys(params).some((key) => !keys.includes(key))
       || (command === "ai.start" && !identifier(params.intent_id))

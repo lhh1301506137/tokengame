@@ -48,7 +48,7 @@
     {
       "id": "REFILL-07-浏览器在错误阶段看到补筹资格",
       "file": "src/authority/room-store.cjs",
-      "find": "    const testChipRefillAvailable = !this.handActive\n      && seat.state === \"SIT_OUT\"\n      && seat.stack === 0\n      && !seat.leave_requested;",
+      "find": "    const testChipRefillAvailable = !this.handActive\n      && seat.state === \"SIT_OUT\"\n      && seat.stack === 0\n      && (!seat.player_identity || seat.connections.size > 0)\n      && !seat.leave_requested;",
       "replace": "    const testChipRefillAvailable = seat.stack === 0;",
       "why": "浏览器按不完整条件显示一个权威必然拒绝的按钮。"
     },
@@ -86,7 +86,7 @@
     {
       "id": "REFILL-12-命令成功却不执行补筹",
       "file": "src/authority/command-surface.cjs",
-      "find": "        refilled: o.rooms.refillTestChips({ seatId: p.seat_id }),",
+      "find": "        refilled: o.rooms.refillTestChips({ seatId: p.seat_id, expectedHandIndex: p.expected_hand_index }),",
       "replace": "        refilled: o.rooms.seatState(p.seat_id),",
       "test": "test/table-web-host.test.cjs",
       "why": "HTTP 返回 200，但跨手账本没有变化。"
@@ -118,24 +118,24 @@
     {
       "id": "REFILL-16-破产时Ready仍可点",
       "file": "web/table/table.js",
-      "find": "  readyBtn.disabled = me.leave_requested === true || canRefill;",
-      "replace": "  readyBtn.disabled = me.leave_requested === true;",
+      "find": "  readyBtn.disabled = me.leave_requested === true || canRefill || (me.state === \"ACTIVE\" && !me.sit_out_after_hand);",
+      "replace": "  readyBtn.disabled = me.leave_requested === true || (me.state === \"ACTIVE\" && !me.sit_out_after_hand);",
       "test": "test/test-chip-refill-ui.test.cjs",
       "why": "界面诱导玩家发一个必然被权威拒绝的 Ready。"
     },
     {
       "id": "REFILL-17-补筹按钮发送错误命令",
       "file": "web/table/table.js",
-      "find": "wireControl(\"refill-test-chips\", () => act(\"seat.refill_test_chips\", {}));",
-      "replace": "wireControl(\"refill-test-chips\", () => act(\"seat.ready\", {}));",
+      "find": "await act(\"seat.refill_test_chips\", { expected_hand_index: request.hand },",
+      "replace": "await act(\"seat.ready\", { expected_hand_index: request.hand },",
       "test": "test/test-chip-refill-ui.test.cjs",
       "why": "点击补筹却直接尝试 Ready，恢复路径不可用。"
     },
     {
       "id": "REFILL-18-破产席恢复后进入死状态",
       "file": "src/authority/room-store.cjs",
-      "find": "    seat.state = seat.stack === 0 ? \"SIT_OUT\" : \"SEATED\";",
-      "replace": "    seat.state = \"SEATED\";",
+      "find": "    const previousState = seat.state;\n    seat.state = seat.stack === 0 ? \"SIT_OUT\" : \"SEATED\";",
+      "replace": "    const previousState = seat.state;\n    seat.state = \"SEATED\";",
       "test": "test/test-chip-refill.test.cjs",
       "why": "零筹码席恢复成 SEATED 后既不能 Ready，也不满足只允许 SIT_OUT 补筹的前置。"
     }

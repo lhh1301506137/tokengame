@@ -1,0 +1,216 @@
+{
+  "name": "speech-studio",
+  "note": "只在隔离副本验证发言到预演时点、本席归属、临时对照与返回路径。",
+  "mutations": [
+    {
+      "id": "speech-studio-owner",
+      "file": "web/table/table-experience.js",
+      "find": "me.is_viewer === true && me.player_id",
+      "replace": "me.player_id",
+      "test": "test/speech-review.test.cjs"
+    },
+    {
+      "id": "speech-studio-seat",
+      "file": "web/table/table-experience.js",
+      "find": "me.seat_index === m.seat_index;",
+      "replace": "true;",
+      "test": "test/speech-review.test.cjs"
+    },
+    {
+      "id": "speech-studio-player",
+      "file": "web/table/table-experience.js",
+      "find": "me.player_id === m.player_id && me.seat_index",
+      "replace": "me.seat_index",
+      "test": "test/speech-review.test.cjs"
+    },
+    {
+      "id": "speech-studio-departed",
+      "file": "web/table/table-experience.js",
+      "find": "mine && !m.seat_departed && me.is_viewer",
+      "replace": "mine && me.is_viewer",
+      "test": "test/speech-review.test.cjs"
+    },
+    {
+      "id": "speech-studio-after-public",
+      "file": "web/table/table-experience.js",
+      "find": "step > published && step <= index",
+      "replace": "step >= published && step <= index",
+      "test": "test/speech-review.test.cjs"
+    },
+    {
+      "id": "speech-studio-cutoff",
+      "file": "web/table/table-experience.js",
+      "find": "step <= index &&\n        frame.actor",
+      "replace": "true &&\n        frame.actor",
+      "test": "test/speech-review.test.cjs"
+    },
+    {
+      "id": "speech-studio-skip-auto",
+      "file": "web/table/table-experience.js",
+      "find": "frame.actor === seat && !hand.actions[step - 1].automatic",
+      "replace": "frame.actor === seat",
+      "test": "test/speech-review.test.cjs"
+    },
+    {
+      "id": "speech-studio-own-move",
+      "file": "web/table/table-experience.js",
+      "find": "frame.actor === seat && !hand.actions",
+      "replace": "!hand.actions",
+      "test": "test/speech-review.test.cjs"
+    },
+    {
+      "id": "speech-studio-single",
+      "file": "web/table/table-experience.js",
+      "find": "points:[point]",
+      "replace": "points:[point], hand",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-no-fallback",
+      "file": "web/table/table-experience.js",
+      "find": "find(p => p.step === target.step)",
+      "replace": "find(p => true)",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-back-seat",
+      "file": "web/table/table-experience.js",
+      "find": "view.room.room_id !== target.room ||",
+      "replace": "",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-room-active",
+      "file": "web/table/table-experience.js",
+      "find": "view.hand?.status === \"active\" || view.room.hand_active",
+      "replace": "view.hand?.status === \"active\"",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-reject-active",
+      "file": "web/table/table-experience.js",
+      "find": "view.hand?.status === \"active\" || view.room.hand_active",
+      "replace": "view.room.hand_active",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-release",
+      "file": "web/table/table-experience.js",
+      "find": "      discardDestination();\n      view = null;",
+      "replace": "      view = null;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-note",
+      "file": "web/table/table-experience.js",
+      "find": "!!pendingNote || waitForHand;",
+      "replace": "waitForHand;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-return-page",
+      "file": "web/table/table-experience.js",
+      "find": "showWorkspace(\"game\");",
+      "replace": "showWorkspace(\"studio\");",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-price",
+      "file": "web/table/replay-theater.mjs",
+      "find": "\" 席 · 加注到 \" + bets.get(last.seat)",
+      "replace": "\" 席 · 加注到 \" + last.paid",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-many",
+      "file": "web/table/profile-lab.mjs",
+      "find": "points.length !== 1 || exact !== 0",
+      "replace": "exact !== 0",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "speech-studio-implicit",
+      "file": "web/table/profile-lab.mjs",
+      "find": "exact !== 0 || !backToReview",
+      "replace": "!backToReview",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "speech-studio-origin",
+      "file": "web/table/profile-lab.mjs",
+      "find": "(origin && origin !== rehearsal.origin)",
+      "replace": "false",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "speech-studio-after-return",
+      "file": "web/table/profile-lab.mjs",
+      "find": "    forgetHand(\"table\");",
+      "replace": "    void 0;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "speech-studio-previous",
+      "file": "web/table/profile-lab.mjs",
+      "find": "previous.hidden = nextPoint.hidden = table;",
+      "replace": "previous.hidden = nextPoint.hidden = false;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "speech-studio-compare",
+      "file": "web/table/profile-lab.mjs",
+      "find": "else if (point && rehearsal.initial)",
+      "replace": "else if (false)",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "speech-studio-reveal-old",
+      "file": "web/table/profile-lab.mjs",
+      "find": "rehearsal.initial = { fields: { style: fields.style",
+      "replace": "rehearsal.initial = { modules:[],fields: { persona: fields.persona,style: fields.style",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "speech-studio-route-filter",
+      "file": "web/table/profile-lab.mjs",
+      "find": "initial.quote !== preview.quote || initial.text !== preview.text",
+      "replace": "true",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "speech-studio-inactive",
+      "file": "web/table/table-experience.js",
+      "find": "me.state === \"SIT_OUT\" && me.in_hand === false;",
+      "replace": "me.in_hand === false;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-confirmed",
+      "file": "web/table/table-experience.js",
+      "find": "me.in_hand === false;",
+      "replace": "!me.in_hand;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-participant",
+      "file": "web/table/table-experience.js",
+      "find": "me.state === \"SIT_OUT\" && me.in_hand === false;",
+      "replace": "me.state === \"SIT_OUT\";",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-scheduled",
+      "file": "web/table/table-experience.js",
+      "find": "return !watching && (view.hand",
+      "replace": "return (view.hand",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "speech-studio-leaving",
+      "file": "web/table/table-experience.js",
+      "find": "if (!me || me.leave_requested) return true;",
+      "replace": "if (!me) return true;",
+      "test": "test/review-note-continuity.test.cjs"
+    }
+  ]
+}

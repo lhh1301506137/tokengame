@@ -23,6 +23,7 @@ const { CommandSurface } = require("../src/authority/command-surface.cjs");
 const { InProcessCoreClient } = require("../src/host/core-client.cjs");
 const { TableWebHost } = require("../src/host/table-web-host.cjs");
 const { MODEL_COMMAND_TOKEN_HEADER } = require("../src/host/table-web-host.cjs");
+const { USAGE_SCOPE_HEADER, usageScopeDigest } = require("../src/shared/model-connection-file.cjs");
 const { CONTRACT_VERSION, requestEnvelope } = require("../src/contract/adapter-contract.cjs");
 const { stackedDeck } = require("../src/game/holdem.cjs");
 const { createSeatRunner } = require("../src/agent/seat-runner.cjs");
@@ -118,22 +119,50 @@ test("带对令牌的模型命令只落在浏览器明确绑定的本席上", as
 });
 
 test("Agent 连接检查只验证绑定，不领取模型意图或投影身份", async (t) => {
-  const { client, host } = await withHost(t, { modelBindingEnabled: true });
+  const { client, host, origin } = await withHost(t, { modelBindingEnabled: true });
   const seats = await seatTwo(client);
   const tracked = host.modelSurface.trackedCount;
   const binding = [...host.modelBindings.values()][0];
-  const checked = await client.post("/api/model/check", { contract_version: CONTRACT_VERSION },
-    { [MODEL_COMMAND_TOKEN_HEADER]: client.modelToken });
-  assert.equal(checked.status, 200);
-  assert.deepEqual(checked.body, { ok: true, binding: "active" });
+  const check = (version) => fetch(origin + "/api/model/check", { method: "POST",
+    headers: { "content-type": "application/json", [MODEL_COMMAND_TOKEN_HEADER]: client.modelToken,
+      ...(version && { [USAGE_SCOPE_HEADER]: version }) },
+    body: JSON.stringify({ contract_version: CONTRACT_VERSION }) });
+  for (const version of [undefined, "v2", "v1"]) {
+    const checked = await check(version);
+    assert.equal(checked.status, 200);
+    assert.deepEqual(await checked.json(), { ok: true, binding: "active" });
+    const scope = checked.headers.get(USAGE_SCOPE_HEADER);
+    if (version === "v1") {
+      assert.match(scope, /^v1\.[a-f0-9]{64}$/);
+      assert.equal(scope, usageScopeDigest(seats.created.room_id, seats.created.seat_id));
+    } else assert.equal(scope, null);
+  }
   assert.equal(host.modelSurface.trackedCount, tracked);
   assert.equal(binding.last_seen_at, null, "鉴权检查不能冒充已运行模型通道");
   const revoked = await client.post("/api/model/unbind", { session_token: seats.a });
   assert.equal(revoked.status, 200);
-  const denied = await client.post("/api/model/check", { contract_version: CONTRACT_VERSION },
-    { [MODEL_COMMAND_TOKEN_HEADER]: client.modelToken });
+  const denied = await check("v1");
   assert.equal(denied.status, 403);
-  assert.deepEqual(denied.body, { ok: false, code: "model_command_token_rejected" });
+  assert.equal(denied.headers.get(USAGE_SCOPE_HEADER), null);
+  assert.deepEqual(await denied.json(), { ok: false, code: "model_command_token_rejected" });
+});
+
+test("连接检查末次核验返回时已撤销绑定，不能发出旧席用量摘要", async t => {
+  const { host, client, origin } = await withHost(t, { modelBindingEnabled: true });
+  await seatTwo(client);
+  const verify = host.verifyModelSession.bind(host);
+  let checks = 0;
+  host.verifyModelSession = async (session, ...args) => {
+    await verify(session, ...args);
+    if (++checks === 2) host.revokeModelBinding(session);
+  };
+  const response = await fetch(origin + "/api/model/check", { method: "POST",
+    headers: { "content-type": "application/json", [MODEL_COMMAND_TOKEN_HEADER]: client.modelToken,
+      [USAGE_SCOPE_HEADER]: "v1" },
+    body: JSON.stringify({ contract_version: CONTRACT_VERSION }) });
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get(USAGE_SCOPE_HEADER), null);
+  assert.equal((await response.json()).code, "model_binding_changed");
 });
 
 test("真实协调器信封经 Agent runner 完成同手一次脚本公开终态，底牌与 token 不串席", async (t) => {

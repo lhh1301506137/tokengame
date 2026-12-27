@@ -1,0 +1,62 @@
+{
+  "name": "usage-scope",
+  "notes": "同席重绑的可选检查头、原账本及首次权威上下文核对。只在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "usage-scope-negotiate",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "request.headers[USAGE_SCOPE_HEADER] === \"v1\"",
+      "replacement": "true",
+      "test": "test/coordinator-model-route.test.cjs"
+    },
+    {
+      "id": "usage-scope-format",
+      "file": "src/agent/server.cjs",
+      "needle": "scope !== undefined && !/^v1\\.[0-9a-f]{64}$/.test(scope)",
+      "replacement": "false",
+      "test": "test/seat-connection-recovery.test.cjs"
+    },
+    {
+      "id": "usage-scope-restore",
+      "file": "src/agent/server.cjs",
+      "needle": "usageSessions: this.usageSessions,\n            usageScope,",
+      "replacement": "usageSessions: this.usageSessions,",
+      "test": "test/seat-connection-recovery.test.cjs"
+    },
+    {
+      "id": "usage-scope-origin",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "observed.origin !== origin || observed.scope !== usageScope",
+      "replacement": "observed.scope !== usageScope",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "usage-scope-context",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "usageScope !== undefined && usageScope !== scope",
+      "replacement": "false",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "usage-scope-binding",
+      "file": "src/agent/seat-budget.cjs",
+      "needle": "boundKey !== undefined && boundKey !== key",
+      "replacement": "false",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "usage-scope-identity",
+      "file": "src/shared/model-connection-file.cjs",
+      "needle": "[\"tokengold-seat-usage-v1\", roomId, seatId]",
+      "replacement": "[\"tokengold-seat-usage-v1\", roomId]",
+      "test": "test/companion-budget-continuity.test.cjs"
+    },
+    {
+      "id": "usage-scope-room",
+      "file": "src/shared/model-connection-file.cjs",
+      "needle": "[\"tokengold-seat-usage-v1\", roomId, seatId]",
+      "replacement": "[\"tokengold-seat-usage-v1\", seatId]",
+      "test": "test/companion-budget-continuity.test.cjs"
+    }
+  ]
+}

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>TokenGold · 从这里开始</title>
+<style>
+:root { color-scheme: light; --sky:#f6f0e6; --paper:#fffcf5; --ink:#242820; --soft:#635d50; --border:#d9cebb;
+  --felt:#174d3b; --gold:#f1c978; font:16px/1.65 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif; color:var(--ink); background:var(--sky); }
+* { box-sizing:border-box; }
+body { margin:0; background:radial-gradient(ellipse at 80% top,#e9dfce,transparent 65%); min-height:100vh; }
+header { color:#f5ead3; background:#241f1a; border-bottom:2px solid #b19359; }
+header div,main,footer { width:min(1110px,94%); margin:auto; }
+header div { height:72px; display:flex; align-items:center; gap:18px; }
+header strong { font:bold 30px/1 Georgia,serif; letter-spacing:-1.5px; color:#ffdb91; }
+header strong::before { content:"TG"; display:inline-grid; place-items:center; vertical-align:middle; width:37px; height:37px; margin-right:12px;
+  border:1px solid #d8b773; outline:1px solid #947644; outline-offset:2px; border-radius:12px 2px; font:bold 17px/1 Georgia,serif; background:#173a31; }
+header span { font-size:14px; border-left:1px solid #6e5b47; padding-left:18px; }
+a { color:var(--felt); font-weight:bold; text-underline-offset:4px; }
+header a { color:var(--gold); margin-left:auto; font-size:15px; }
+main { margin-top:clamp(18px,3vh,36px); border-radius:21px; border:1px solid #caba9f; overflow:hidden;
+  box-shadow:0 16px 40px #3623110d; background:var(--paper); }
+.hero { display:flex; align-items:center; position:relative; isolation:isolate; padding:25px 4%; min-height:166px; color:#fff9eb;
+  background:radial-gradient(ellipse at 70% 40%,#275c49 0%,#153c33 62%,#102d27 100%); overflow:hidden; }
+.hero::before { content:""; position:absolute; inset:8px; border:1px solid #d6b87c6b; border-radius:14px 14px 2px 2px; }
+h1,h2,p { margin:0; }
+h1 { font:700 clamp(30px,3.25vw,42px)/1.45 Georgia,"SimSun",serif; letter-spacing:1px; }
+.hero small { color:var(--gold); letter-spacing:2px; font:bold 12px/1.6 Consolas,monospace; }
+.hero p { margin-top:5px; color:#e2e8dc; font-size:15px; }
+.hero svg { width:min(37%,390px); height:100%; position:absolute; right:2%; z-index:-1; }
+.workbench { display:grid; grid-template-columns:clamp(212px,26%,294px) minmax(0,1fr); }
+nav { background:#f1ecdf; padding:20px 14px; border-right:1px solid var(--border); }
+label { display:flex; gap:14px; align-items:center; padding:13px 14px; cursor:pointer; border-radius:12px; color:#292b24; }
+label+label { margin-top:5px; }
+label::before { content:attr(data-sign); width:29px; text-align:center; font:28px/1 Georgia,"Segoe UI Symbol"; color:var(--felt); }
+label span { display:grid; gap:1px; }
+label small { color:var(--soft); font-size:13px; }
+label:hover { background:#dfdfcd; }
+input[type=radio] { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+label:has(:checked) { background:var(--felt); color:white; box-shadow:inset 3px 0 #e2b760; }
+label:has(:checked)::before { color:var(--gold); }
+label:has(:checked) small { color:#daecdf; }
+label:has(:focus-visible),a:focus-visible,summary:focus-visible { outline:3px solid #ab6718; outline-offset:3px; }
+article { display:none; padding:clamp(24px,3vw,38px) 5%; }
+.workbench:has(#practice:checked) #intro, .workbench:has(#local:checked) #pair,
+.workbench:has(#join:checked) #guest, .workbench:has(#host:checked) #room,
+.workbench:has(#ai:checked) #assistant { display:block; }
+@supports not selector(:has(*)) {
+  .workbench { display:block; } nav { display:none; } article { display:block; border-top:1px solid var(--border); }
+}
+h2 { font-size:26px; line-height:1.4; margin-bottom:6px; }
+p,li { text-wrap:pretty; }
+p { color:var(--soft); font-size:15px; }
+ol { padding:0; margin:20px 0; list-style:none; counter-reset:step; }
+li { counter-increment:step; margin:12px 0; padding-left:39px; position:relative; }
+li::before { content:counter(step); position:absolute; left:0; top:1px; width:26px; height:26px; border-radius:50%; text-align:center; color:var(--felt); background:#e2ece2; font:bold 15px/26px Georgia,serif; }
+li b { color:var(--felt); }
+code { font:600 .94em/1.5 Consolas,monospace; color:#704412; background:#f5ead0; padding:1px 6px; border-radius:4px; white-space:nowrap; }
+.go { display:inline-flex; align-items:center; gap:20px; background:var(--felt); color:#fff9eb; text-decoration:none; border-radius:9px; padding:10px 20px; margin:5px 0 14px; }
+.go::after { content:"→"; color:var(--gold); font-size:22px; line-height:1; }
+.go:hover { background:#28644c; }
+details { border-top:1px solid var(--border); padding:10px 0; }
+details p { margin:6px 0; }
+summary { cursor:pointer; font-weight:600; color:var(--felt); }
+footer { color:var(--soft); font-size:13px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; padding:18px 3px; }
+footer span { font:14px/1.6 Consolas,monospace; }
+@media (max-width:910px) {
+  .hero svg { width:27%; right:1%; }
+  label { padding-inline:9px; gap:9px; }
+  label::before { width:21px; font-size:23px; }
+  .hero div { max-width:73%; }
+}
+</style>
+</head>
+<body>
+<header><div><strong>TokenGold</strong><span>好友内测</span><a href="00-START-HERE.txt">完整手册 ↗</a></div></header>
+<main>
+  <div class="hero">
+    <div>
+      <small>♠　PRIVATE TABLE　♦</small>
+      <h1>今天怎么开局？</h1>
+      <p>德州扑克 · 炸金花　和电脑练习，或与好友玩 2–4 人私人桌。</p>
+    </div>
+    <svg viewBox="0 0 390 176" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="ivory" x2="1" y2="1"><stop stop-color="#fffdf1"/><stop offset="1" stop-color="#dfd0ac"/></linearGradient>
+        <g id="card">
+          <rect x="3" y="6" rx="9" width="100" height="145" fill="#10251f" opacity=".56"/>
+          <rect width="100" height="145" rx="9" fill="url(#ivory)" stroke="#fff7da" stroke-width="2"/>
+          <rect x="6" y="6" width="88" height="133" rx="5" fill="none" stroke="#b69c69" stroke-width="1"/>
+        </g>
+        <g id="chip">
+          <circle cy="6" r="35" fill="#13271f"/><circle r="35" fill="currentColor" stroke="#e1ba72" stroke-width="2"/>
+          <circle r="30" fill="none" stroke="#faeac6" stroke-width="8" stroke-dasharray="11.78 11.78"/>
+          <circle r="23" stroke="#e6be73" fill="none" stroke-width="1.5"/><circle r="19" stroke="#ffedbb" fill="none" stroke-dasharray="1 3"/>
+          <path d="M0-13 10 0 0 13-10 0Z" fill="#ffe7af"/>
+        </g>
+      </defs>
+      <ellipse cx="215" cy="158" rx="202" ry="148" fill="none" stroke="#e2c176" opacity=".3"/>
+      <ellipse cx="215" cy="158" rx="191" ry="139" fill="none" stroke="#e2c176" opacity=".3" stroke-dasharray="2 5"/>
+      <g font-family="Georgia,Segoe UI Symbol,serif" font-weight="bold">
+        <g transform="translate(84 64) rotate(-23)" fill="#982f2b"><use href="#card"/>
+          <text x="13" y="32" font-size="25">A</text><text x="12" y="53" font-size="20">♥</text><text x="25" y="100" font-size="68">♥</text>
+        </g>
+        <g transform="translate(158 24) rotate(11)" fill="#12392e"><use href="#card"/>
+          <text x="13" y="32" font-size="25">A</text><text x="12" y="53" font-size="20">♠</text><text x="25" y="100" font-size="68">♠</text>
+        </g>
+      </g>
+      <g transform="translate(274 131) rotate(18)" color="#95392e"><use href="#chip" y="8"/><use href="#chip"/></g>
+      <g transform="translate(327 102) rotate(-12) scale(.9)" color="#172e2a"><use href="#chip" y="16"/><use href="#chip" y="8"/><use href="#chip"/></g>
+    </svg>
+  </div>
+  <div class="workbench">
+    <nav aria-label="选择开局方式">
+      <label data-sign="♠"><input type="radio" name="mode" id="practice" checked><span><b>先练一手</b><small>单人 · 无需安装</small></span></label>
+      <label data-sign="♣"><input type="radio" name="mode" id="local"><span><b>同机双开</b><small>一台电脑 · 两个身份</small></span></label>
+      <label data-sign="♥"><input type="radio" name="mode" id="join"><span><b>加入好友</b><small>已有网址和邀请</small></span></label>
+      <label data-sign="♦"><input type="radio" name="mode" id="host"><span><b>异地开房</b><small>自备 HTTPS 转发</small></span></label>
+      <label data-sign="✦"><input type="radio" name="mode" id="ai"><span><b>带上我的 AI</b><small>选配 · 使用宿主额度</small></span></label>
+    </nav>
+    <article id="intro">
+      <h2>和电脑试一局</h2>
+      <p>只需浏览器。无需联网、登录或配置 AI，练习筹码与私人桌分开。</p>
+      <ol>
+        <li>打开练习桌，用<b>切换练习</b>选择游戏、人数和电脑风格。</li>
+        <li>不用赶时间。点<b>暂停电脑</b>，一步步看对手怎么打。想弄清大小，随时翻<b>牌型速查</b>。</li>
+        <li>结算后点<b>选一步重打</b>，从当时的牌面试试另一种决定。</li>
+      </ol>
+      <a class="go" href="06-Practice.html">进入练习桌</a>
+      <p>如果打不开，请先完整解压，再双击同目录里的 <code>06-Practice.html</code>。</p>
+    </article>
+    <article id="pair">
+      <h2>同一台电脑，坐到牌桌两边</h2>
+      <p>需要 Windows 和 Node.js 22.13.0 或更新版本。只启动一张本机牌桌。</p>
+      <ol>
+        <li>回到解压目录，双击 <code>01-Check.cmd</code>。通过后双击 <code>02-Local.cmd</code>，等窗口显示本机网址。保持窗口开启。</li>
+        <li>用<b>两个浏览器或两份独立的浏览器个人资料</b>打开 <code>http://127.0.0.1:7802</code>。同一资料的普通标签页会共用身份。</li>
+        <li>一边建房并复制邀请，另一边选择<b>邀请码加入</b>。两边都确认入座后点<b>我准备好了</b>。想先看结算，提前选<b>本手后暂离</b>。</li>
+      </ol>
+      <a class="go" href="http://127.0.0.1:7802/" rel="noreferrer">已启动，打开本机牌桌</a>
+      <p>要带 AI，请先看左侧的「带上我的 AI」。玩完两边都先离桌，再回到服务窗口按 Ctrl+C。</p>
+    </article>
+    <article id="guest">
+      <h2>收到邀请，直接用浏览器加入</h2>
+      <p>只和信任的朋友玩。手动打牌无需运行本包中的任何程序。</p>
+      <ol>
+        <li>打开房主私发的 <b>HTTPS 网址</b>。如果收到的是 localhost 或 127.0.0.1，请让房主换成可远程访问的网址。</li>
+        <li>在<b>邀请码加入</b>粘贴邀请，点<b>核对牌桌</b>。先核对房间、买入和公开范围，再确认入座。手动玩可选<b>这桌先不带 AI</b>。</li>
+        <li>点<b>我准备好了</b>开局。打完想核对结果，打开<b>复盘 → 与好友核对</b>，与朋友互换核对单。</li>
+      </ol>
+      <details><summary>加入后没收到确认？</summary><p>留在原页面找回原座或重试本次入座。先查钱包和筹码，不要另开新窗口重复买入。</p></details>
+    </article>
+    <article id="room">
+      <h2>开一张朋友能访问的私人桌</h2>
+      <p>需要 Windows、Node.js 22.13.0 或更新版本和可信的 HTTPS 转发。没有转发时可先同机双开。</p>
+      <ol>
+        <li>双击 <code>01-Check.cmd</code>。把已有的 HTTPS 转发指向本机 <code>http://127.0.0.1:7802</code>。本包不会替你配置网络。</li>
+        <li>双击 <code>03-Host.cmd</code>，输入只含域名和可选端口的 HTTPS 根地址。保持转发与服务窗口开启。</li>
+        <li>你也打开这个 <b>HTTPS 网址</b>。创建私人牌桌，把邀请私发给好友。等好友入座后，两边点<b>我准备好了</b>。</li>
+      </ol>
+      <details><summary>如何确认连到了同一个服务？</summary><p>在「连接排查」对照网页版本和服务编号。不同就先核对转发目标和最新邀请。玩完先离桌，再关闭服务和外部转发。</p></details>
+    </article>
+    <article id="assistant">
+      <h2>把自己的 AI 带进私人桌</h2>
+      <p><strong>使用自己的模型 API</strong>　双击 <code>05-AI.cmd</code> 选 6，输入可信服务的完整 HTTPS Chat Completions 路径（非流式，不能只填域名）、模型名和密钥。仅在终端的不回显提示处输入密钥。在网页「设置 → 手动连接」选择模型 API 并核对授权网址。</p>
+      <p>密钥用于向你选择的 API 服务商鉴权。私测只发固定问候，上桌后服务商才会收到本席已知手牌等必要牌况。房主可记录搭档型号。私测和对局评估都可能计费。可在入桌前把预算设为「仅我提问」。详见包内 <code>00-START-HERE.txt</code>。</p>
+      <p><strong>使用 Codex 或 Claude Code</strong>　每位玩家在自己的 Windows x64 电脑上操作。先登录宿主，确认有可信的 .exe 程序，双击 <code>01-Check.cmd</code>，再开 <code>05-AI.cmd</code>。</p>
+      <ol>
+        <li>首次用 Codex 选 <b>2</b>，同机第二席选 <b>3</b>。商店版输入 <b>F</b> 查找程序，<b>D</b> 新建默认私人目录。Claude Code 选 <b>4</b>，占用第二助手。已有配置选 <b>1</b>。</li>
+        <li>Codex 配置来源默认选 <b>1</b>，接自己建的游戏聊天选 <b>2</b> 并指定它所在的项目目录。核对后输入 Y 准备，再确认启动。保持助手运行。</li>
+        <li>牌桌网页进<b>设置</b>，核对载体、会话和用量，本人批准连接。第二席在<b>手动连接</b>选第二个助手。测试响应只给自己看，桌上发言全桌可见。</li>
+      </ol>
+      <details><summary>想接入自己建好的 Codex 游戏会话？</summary>
+        <p>另开 <code>05-AI.cmd</code> 选 5，核对 A/B、用途和牌桌地址。将显示的两行指令交给专用游戏聊天，把返回的完整链接粘到「设置 → 手动连接」。五分钟内核对会话并确认，切勿转发。桌面聊天可能不会实时刷新。</p>
+      </details>
+      <details><summary>想让搭档读桌聊、用人格？</summary><p>建议选独立游戏会话。桌面转发会将私测原文发到选定聊天，打牌时只转发牌况和预设互动，不转发自由聊天、人格和模块。</p></details>
+      <details><summary>怎样控制用量？</summary><p>默认每手 3 次评估、整场 30 次，沉默也计次，私测另计。工作室默认 6 条、标准房 8 条，初始最多实际发 3 条。入座前可选「仅我提问」并保存预算。助手可以看到你的底牌和公开消息，只有你能下注。</p></details>
+      <details><summary>回执满了或助手被占用？</summary><p>核对原助手窗口，按 Ctrl+C 正常退出。回执满时用 <code>07-Maintenance.cmd</code> 查看并归档已确认的记录。若仍有锁或退出未确认，请保留现场，勿删锁。可先手动打牌，详见完整手册。</p></details>
+    </article>
+  </div>
+</main>
+<footer>可信好友私人桌 · 测试筹码没有现金价值<span>本机包版本　{{VERSION}}</span></footer>
+</body>
+</html>

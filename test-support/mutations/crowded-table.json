@@ -1,0 +1,55 @@
+{
+  "name": "crowded-table",
+  "notes": "多人桌时效、完整朗读、气泡入场不越界。仅在隔离副本运行。",
+  "mutations": [
+    {
+      "id": "late",
+      "file": "web/table/table.js",
+      "needle": "timing.dataset.short = entry.late ? \"延迟\"",
+      "replacement": "timing.dataset.short = entry.late ? \"已变\"",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "settled",
+      "file": "web/table/table.js",
+      "needle": "entry.after_publication === \"settled\" ? \"结算\" : \"已变\"",
+      "replacement": "false ? \"结算\" : \"已变\"",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "basis-settled",
+      "file": "web/table/table.js",
+      "needle": "entry.basis_change === \"settled\" || entry.after_publication",
+      "replacement": "false || entry.after_publication",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "tooltip",
+      "file": "web/table/table.js",
+      "needle": "link.title = (basis ? basis + \" · \" : \"\") + \"在牌桌对话中查看完整发言\"",
+      "replacement": "link.title = \"在牌桌对话中查看完整发言\"",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "button",
+      "file": "web/table/table.js",
+      "needle": " + (basis ? \"，\" + basis : \"\"));",
+      "replacement": ");",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "motion",
+      "file": "web/table/table-effects.js",
+      "needle": "{ scale: \".965\", opacity: .89 }",
+      "replacement": "{ translate: \"0 6px\", scale: \".965\", opacity: .89 }",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "scale",
+      "file": "web/table/table-effects.js",
+      "needle": "{ scale: \".965\", opacity: .89 }",
+      "replacement": "{ scale: \"1.08\", opacity: .89 }",
+      "test": "test/table-effects.test.cjs"
+    }
+  ]
+}

@@ -51,10 +51,11 @@
     },
     {
       "id": "WEB-06-本地隐藏改成全局生效",
-      "file": "src/host/table-web-host.cjs",
-      "find": "  localHiddenFor(session) {\n    return {\n      players: [...session.hidden.players],",
-      "replace": "  localHiddenFor(session) {\n    const players = [];\n    for (const other of this.sessions.values()) players.push(...other.hidden.players);\n    return {\n      players,",
-      "why": "把所有会话的隐藏合并成一份。A 隐藏某人后 B 那边也看不见了——这从「本地隐藏」变成了「审查」，而规则 7 明确只允许影响本地渲染。"
+      "file": "src/authority/seat-ai-store.cjs",
+      "test": "test/hidden-visibility.test.cjs",
+      "find": "players: [...viewer.local_hidden.players],",
+      "replace": "players: [...this.seats.values()].flatMap(seat => [...seat.local_hidden.players]),",
+      "why": "把每席隐藏的玩家合并成一份。B 的视图会收到 A 的隐藏偏好，按钮状态与自己看到的聊天不一致。"
     },
     {
       "id": "WEB-07-隐藏条目从时间线删除",
@@ -78,11 +79,12 @@
       "why": "动作返回这条出口不再扫。与 WEB-08 互为对照：净化只摘已知字段名，恢复凭据若以未知键名回来，只有扫描抓得到。"
     },
     {
-      "id": "WEB-10-隐藏先记后发",
+      "id": "WEB-10-隐藏按钮只看动作回执",
       "file": "src/host/table-web-host.cjs",
-      "find": "    if (command === \"ai.hide_local\") {\n      this.recordHidden(session, params);\n    }",
-      "replace": "",
-      "why": "本进程不再镜像隐藏列表。权威只在消息上给 locally_hidden_for_viewer，不提供「列出某查看者的隐藏项」的命令，所以从没发言过的玩家被隐藏后，席位上那个标记会永远画不出来。"
+      "test": "test/hidden-visibility.test.cjs",
+      "find": "    const localHidden = legacy ? this.localHiddenFor(session) : hidden;",
+      "replace": "    const localHidden = this.localHiddenFor(session);",
+      "why": "让按钮只相信动作回执。丢失、逆序到达或另一连接上的操作都会使它与权威消息的隐藏标记分叉。"
     },
     {
       "id": "WEB-11-字素计数退回 String.length",

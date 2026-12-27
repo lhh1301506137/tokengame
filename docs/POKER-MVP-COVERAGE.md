@@ -7,11 +7,18 @@
 
 本轮只把开源项目和公开规则当作行为参照，没有复制其源码，也没有把它们加入运行依赖：
 
-- [PokerKit](https://github.com/uoftcprg/pokerkit)，核对提交 `54571ddda38b7da9b8c527d54c16c788ac14dac7`，MIT。它是覆盖面很广的 Python 扑克状态机与模拟库，适合做规则语义参照。
+- PokerKit v0.7.5 的实际提交为 `54571ddda38a7da9b8c527d54c16c788ac14dac7`，采用 MIT 许可证。该版本会按有资格争夺筹码的玩家集合合并相邻底池分层。[PokerKit 底池源码](https://github.com/uoftcprg/pokerkit/blob/54571ddda38a7da9b8c527d54c16c788ac14dac7/pokerkit/state.py#L2873-L2895)
 - [@hivetech/poker-engine](https://github.com/AlexAllocated/poker-engine)，核对提交 `f23776d435b66c2d23ff2c0fe95c1e69448a3865`，包版本 1.0.1，MIT，Node.js ≥22。本轮在其自身仓库实际跑过 24/24 测试，用作较接近当前技术栈的实现参照。
 - [Poker TDA Rules](https://www.pokertda.com/view-poker-tda-rules/) 与 [WSOP Live Action Rules](https://www.wsop.com/pdfs/2012/2012-Live-Action-Rules.pdf) 用于核对加注重开、短额 all-in、盲注与行动语义。TDA 主要面向锦标赛，不能把其赛事管理条款整体搬进好友现金桌。
 
-临时检出位于仓库外，不属于项目源码或交付物。
+对标源码仅用于验证。产品运行依赖由本项目的 `package.json` 定义。
+
+## 私人桌规则复测（2026 年 12 月 3 日）
+
+- **下注金额**以网页数值框表示的完整、安全整数提交，并受本回合上下限约束。输入 `4.9` 或留空会保留行动权，输入 `2e1` 按 20 提交。服务端独立检查金额。
+- **庄位和盲位**按实体座位轮转。单挑时两个在局座位中最近交过大盲者拿按钮并贴小盲。两人都未交过时，由上手大盲位置顺时针之后的第一席贴大盲。新房首手由名单第一席拿按钮。贴盲即耗尽筹码的玩家从开手起享有全下权益。[现金桌按钮及盲注规则，第 18 页](https://www.pagat.com/docs/RobsPkrRules11.pdf#page=18) · [poker-engine 贴盲源码](https://github.com/AlexAllocated/poker-engine/blob/f23776d435b66c2d23ff2c0fe95c1e69448a3865/src/engine.ts#L301-L319)
+- **边池**按可争夺者分开。小盲投 1 弃牌、其余两人各投 6，应只有一个 13 的底池。若有短码玩家只能跟到 5，超出其资格的筹码仍独立结成边池。只有一人投入的部分原路退回。第二份参考引擎按投入金额逐层列池，小盲弃牌的例子以 PokerKit 和现金桌规则为准。[poker-engine 分层源码](https://github.com/AlexAllocated/poker-engine/blob/f23776d435b66c2d23ff2c0fe95c1e69448a3865/src/engine.ts#L252-L285) · [PokerStars 边池说明](https://www.pokerstars.com/help/articles/poker-rules-master/229151/)
+- 同牌、同座次、同行动在本地 PokerKit v0.7.5 和 TokenGame 各跑了五例，逐一核对首位行动者、翻牌前底池及资格、最终各池金额和逐席筹码。另用固定种子对 5,000 手牌独立重算七张牌力、分池、退款和最终筹码。覆盖的两人实战入口使用 Chromium 和测试钱包。
 
 ## 为什么不直接改造一个现成项目
 
@@ -34,6 +41,7 @@
 | 弃牌获胜、摊牌、赢家亮牌与自愿亮牌 | 已实现 |
 | 30 秒行动截止、可 check 自动 check、否则自动 fold | 已实现；不因模型或网络延长 |
 | 跨手筹码、掉线原席恢复、破产 SIT_OUT（含破产后恢复） | 已实现 |
+| 跨桌测试钱包、入桌扣固定买入、离桌退还剩余筹码 | 已实现。贴盲全下后离桌，先完成摊牌，再将余额退回钱包 |
 | 破产后手间固定补回 200、补筹与 Ready 分离 | 已实现并有双浏览器产品闭环 |
 | 私有底牌投影、动作幂等、陈旧 revision 与越权拒绝 | 已实现并有边界/变异测试 |
 
@@ -43,7 +51,7 @@
 ## 明确后置，不是好友 MVP 缺漏
 
 - ante / big-blind ante、straddle、run-it-twice、bomb pot 和桌规变体；
-- 可选买入、随时 top-up、cash-out、rake、钱包或任何真实价值；
+- 自选买入金额、手中随时追加筹码、抽水和涉及真实价值的充提；
 - 锦标赛盲注升级、淘汰、重购、并桌与桌平衡；
 - 服务重启后的牌局恢复、长期手牌历史、牌谱回放和观战系统；
 - 公开大厅、账户、自动匹配、排行榜、信用和反作弊证明。

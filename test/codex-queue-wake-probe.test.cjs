@@ -539,7 +539,9 @@ for (const [label, effect] of [
     let reads = 0;
     let queued = 0;
     let faults = 0;
-    const result = await runCodexQueueWakeProbe(options({ connectionFile, maxOutputBytes: 4096 }), {
+    const result = await runCodexQueueWakeProbe(options({
+      connectionFile, maxWaitMs: 5000, ioTimeoutMs: 1000, maxOutputBytes: 4096,
+    }), {
       spawn() {
         child.stdin.on("data", (chunk) => {
           const request = JSON.parse(String(chunk));
@@ -601,7 +603,10 @@ for (const [label, effect, reason] of [
     const child = fakeChild();
     const calls = [];
     let queued = 0;
-    const result = await runCodexQueueWakeProbe(options({ connectionFile, ioTimeoutMs: 20, maxOutputBytes: 128 }), {
+    // 这里检查故障分类。让总截止时间留出夹具启动的余量，仍由挂起案例验证短 IO 超时。
+    const result = await runCodexQueueWakeProbe(options({
+      connectionFile, maxWaitMs: 5000, ioTimeoutMs: reason === "mcp_timeout" ? 20 : 1000, maxOutputBytes: 128,
+    }), {
       spawn(exe, args, config) {
         calls.push({ exe, args, config });
         child.stdin.once("data", () => queueMicrotask(() => effect(child)));

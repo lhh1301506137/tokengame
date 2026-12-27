@@ -1,0 +1,181 @@
+{
+  "name": "reply-review",
+  "notes": "仅本人可见的问答计时、筛选和旧视图清理。不能把不完整回执当作即时回复。",
+  "mutations": [
+    {
+      "id": "only-owner",
+      "file": "web/table/table-experience.js",
+      "needle": "viewer?.seat_id !== reply.seat_id || viewer.player_id !== reply.player_id ||",
+      "replacement": "viewer?.seat_id !== reply.seat_id ||",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "viewer-hidden",
+      "file": "web/table/table-experience.js",
+      "needle": "viewer.locally_hidden?.player || viewer.locally_hidden?.ai || viewer.locally_hidden?.seat ||",
+      "replacement": "",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "question-explicit",
+      "file": "web/table/table-experience.js",
+      "needle": "question.hidden !== false || reply.hidden !== false",
+      "replacement": "reply.hidden !== false",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "answer-explicit",
+      "file": "web/table/table-experience.js",
+      "needle": "question.hidden !== false || reply.hidden !== false",
+      "replacement": "question.hidden !== false",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "public-prompt",
+      "file": "web/table/table-experience.js",
+      "needle": "question.channel !== \"TABLE_PUBLIC\" || reply.channel !== \"TABLE_PUBLIC\"",
+      "replacement": "reply.channel !== \"TABLE_PUBLIC\"",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "public-reply",
+      "file": "web/table/table-experience.js",
+      "needle": "question.channel !== \"TABLE_PUBLIC\" || reply.channel !== \"TABLE_PUBLIC\"",
+      "replacement": "question.channel !== \"TABLE_PUBLIC\"",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "roster-required",
+      "file": "web/table/table-experience.js",
+      "needle": "const self = roster?.some(s => s.seat_id === viewer?.seat_id) ? viewer : null;",
+      "replacement": "const self = viewer;",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "both-visible",
+      "file": "web/table/table-experience.js",
+      "needle": "const visible = messages.filter(m => m.hand_index === handIndex && !m.hidden);",
+      "replacement": "const visible = messages.filter(m => !m.hidden);",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "no-negative-clock",
+      "file": "web/table/table-experience.js",
+      "needle": "question.at >= 0 && Number.isSafeInteger(reply.at)",
+      "replacement": "Number.isSafeInteger(reply.at)",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "valid-question-time",
+      "file": "web/table/table-experience.js",
+      "needle": "Number.isSafeInteger(question.at) && question.at >= 0",
+      "replacement": "question.at >= 0",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "valid-reply-time",
+      "file": "web/table/table-experience.js",
+      "needle": "Number.isSafeInteger(reply.at) && reply.at >= question.at",
+      "replacement": "reply.at >= question.at",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "clock-order",
+      "file": "web/table/table-experience.js",
+      "needle": "reply.at >= question.at)",
+      "replacement": "true)",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "subtract-start",
+      "file": "web/table/table-experience.js",
+      "needle": "link.waitMs = reply.at - question.at;",
+      "replacement": "link.waitMs = reply.at;",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "instant-reply",
+      "file": "web/table/table-experience.js",
+      "needle": "if (ms < 100) return",
+      "replacement": "if (ms <= 100) return",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "median-even",
+      "file": "web/table/table-experience.js",
+      "needle": "(times[middle - 1] + times[middle]) / 2",
+      "replacement": "times[middle]",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "numeric-median",
+      "file": "web/table/table-experience.js",
+      "needle": "filter(Number.isSafeInteger).sort((a,b) => a-b)",
+      "replacement": "filter(Number.isSafeInteger).sort()",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "unknown-not-averaged",
+      "file": "web/table/table-experience.js",
+      "needle": "row => row.pair.waitMs",
+      "replacement": "row => row.pair.waitMs ?? 0",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "only-own-stat",
+      "file": "web/table/table-experience.js",
+      "needle": "if (pair.mine) matched.push",
+      "replacement": "if (pair.prompt) matched.push",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "matched-order",
+      "file": "web/table/table-experience.js",
+      "needle": "matched.sort((a,b) => a.question.sequence - b.question.sequence)",
+      "replacement": "matched",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "clock-badge",
+      "file": "web/table/table.js",
+      "needle": "if (pair?.mine && pair.waitMs !== undefined) {",
+      "replacement": "if (false) {",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "review-switch",
+      "file": "web/table/table-experience.js",
+      "needle": "selected = picker.value;\n      onlyMine = false;",
+      "replacement": "selected = picker.value;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "no-hide-residue",
+      "file": "web/table/table-experience.js",
+      "needle": "onlyMine = !!chat?.filtered;",
+      "replacement": "onlyMine = onlyMine;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "close-cleanup",
+      "file": "web/table/table-experience.js",
+      "needle": "setFilter(null);\n      el(\"review-speech-summary\").textContent = \"\";",
+      "replacement": "",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "reset-cleanup",
+      "file": "web/table/table-experience.js",
+      "needle": "el(\"review-feedback\").hidden = true;\n      setFilter(null);",
+      "replacement": "el(\"review-feedback\").hidden = true;",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "rejoin-after-leaving",
+      "file": "web/table/table-experience.js",
+      "needle": "viewer?.seat_id !== reply.seat_id || viewer.player_id !== reply.player_id ||",
+      "replacement": "viewer?.player_id !== reply.player_id ||",
+      "test": "test/table-experience.test.cjs"
+    }
+  ]
+}

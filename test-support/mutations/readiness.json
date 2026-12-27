@@ -1,0 +1,230 @@
+{
+  "name": "readiness",
+  "notes": "开局人数、掉线保留、预约暂离与换手后的旧命令隔离。",
+  "mutations": [
+    {
+      "id": "no-reset",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (count < this.limits.minParticipants) this.#cancelCountdown(count);",
+      "replacement": "if (false) this.#cancelCountdown(count);",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "too-early-reset",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (count < this.limits.minParticipants) this.#cancelCountdown(count);",
+      "replacement": "if (count <= this.limits.minParticipants) this.#cancelCountdown(count);",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "expired-peer",
+      "file": "src/authority/room-store.cjs",
+      "needle": "for (const participant of this.participableSeats()) this.#expireWebConnections(participant, now);",
+      "replacement": "void now;",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "late-withdraw",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (!ready && previousState !== \"READY\") return this.seatProjection(seat);",
+      "replacement": "if (false) return this.seatProjection(seat);",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "wrong-roster",
+      "file": "src/authority/room-store.cjs",
+      "needle": "if (!this.inCurrentHand(seat)) {",
+      "replacement": "if (!this.handActive || seat.state !== \"ACTIVE\") {",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "sticky-schedule",
+      "file": "src/authority/room-store.cjs",
+      "needle": "const scheduled = seat.sit_out_after_hand;\n      seat.sit_out_after_hand = false;",
+      "replacement": "const scheduled = seat.sit_out_after_hand;",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "retain-seat_ready_changed",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.#recordParticipationChange(\"SEAT_READY_CHANGED\"",
+      "replacement": "this.record(\"SEAT_READY_CHANGED\"",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "retain-seat_connection_closed",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.#recordParticipationChange(\"SEAT_CONNECTION_CLOSED\"",
+      "replacement": "this.record(\"SEAT_CONNECTION_CLOSED\"",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "retain-seat_sat_out",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.#recordParticipationChange(\"SEAT_SAT_OUT\"",
+      "replacement": "this.record(\"SEAT_SAT_OUT\"",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "retain-seat_recovered",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.#recordParticipationChange(\"SEAT_RECOVERED\"",
+      "replacement": "this.record(\"SEAT_RECOVERED\"",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "retain-seat_privacy_fenced",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.#recordParticipationChange(\"SEAT_PRIVACY_FENCED\"",
+      "replacement": "this.record(\"SEAT_PRIVACY_FENCED\"",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "retain-seat_released",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.#recordParticipationChange(\"SEAT_RELEASED\"",
+      "replacement": "this.record(\"SEAT_RELEASED\"",
+      "test": "test/room-store.test.cjs"
+    },
+    {
+      "id": "skip-guard",
+      "file": "src/authority/room-store.cjs",
+      "needle": "expected !== undefined && expected !== this.#participationVersion(seat)",
+      "replacement": "false",
+      "test": "test/command-surface.test.cjs"
+    },
+    {
+      "id": "skip-hand",
+      "file": "src/authority/room-store.cjs",
+      "needle": "[this.handIndex, Number(this.handActive), seat.participationRevision]",
+      "replacement": "[Number(this.handActive), seat.participationRevision]",
+      "test": "test/command-surface.test.cjs"
+    },
+    {
+      "id": "skip-phase",
+      "file": "src/authority/room-store.cjs",
+      "needle": "[this.handIndex, Number(this.handActive), seat.participationRevision]",
+      "replacement": "[this.handIndex, seat.participationRevision]",
+      "test": "test/command-surface.test.cjs"
+    },
+    {
+      "id": "skip-own-change",
+      "file": "src/authority/room-store.cjs",
+      "needle": "this.seats.get(payload.seat_id).participationRevision++;",
+      "replacement": "void payload;",
+      "test": "test/command-surface.test.cjs"
+    },
+    {
+      "id": "old-ready",
+      "file": "src/authority/command-surface.cjs",
+      "needle": "ready: p.ready !== false,\n          expectedParticipation: p.expected_participation",
+      "replacement": "ready: p.ready !== false",
+      "test": "test/command-surface.test.cjs"
+    },
+    {
+      "id": "old-away",
+      "file": "src/authority/command-surface.cjs",
+      "needle": "o.rooms.requestSitOutAfterHand({ seatId: p.seat_id,\n          expectedParticipation: p.expected_participation",
+      "replacement": "o.rooms.requestSitOutAfterHand({ seatId: p.seat_id",
+      "test": "test/command-surface.test.cjs"
+    },
+    {
+      "id": "wrong-roster-count",
+      "file": "web/table/room-tools.js",
+      "needle": "decision.ready_count ?? decision.roster_count : decision.roster_count",
+      "replacement": "decision.ready_count : decision.ready_count",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "wrong-seconds",
+      "file": "web/table/room-tools.js",
+      "needle": "Math.ceil(decision.remaining_ms / 1000)",
+      "replacement": "Math.floor(decision.remaining_ms / 1000)",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "wrong-seat-index",
+      "file": "web/table/room-tools.js",
+      "needle": "peer.seat_index + 1",
+      "replacement": "peer.seat_index",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "ignore-retention",
+      "file": "web/table/room-tools.js",
+      "needle": "!peer?.connected ? \"重连\"",
+      "replacement": "false ? \"重连\"",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "show-active",
+      "file": "web/table/room-tools.js",
+      "needle": "return seat.state === \"SEATED\" ? \"下手待准备\"",
+      "replacement": "return false ? \"下手待准备\"",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "false-all-ready",
+      "file": "web/table/room-tools.js",
+      "needle": "count === total ? \" · 全员就绪\"",
+      "replacement": "count <= total ? \" · 全员就绪\"",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "unlock-while-pending",
+      "file": "web/table/table.js",
+      "needle": "readyBtn.disabled = sitoutBtn.disabled = refillBtn.disabled = true;",
+      "replacement": "readyBtn.disabled = true;",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "stale-reveal",
+      "file": "web/table/table.js",
+      "needle": "if (button.disabled || button.inert || button.hidden) return;",
+      "replacement": "if (button.disabled || button.hidden) return;",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "missing-version",
+      "file": "web/table/table.js",
+      "needle": "const params = { expected_participation: me.participation_version };",
+      "replacement": "const params = {};",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "cross-seat-callback",
+      "file": "web/table/table.js",
+      "needle": "ticket === state.seatChange && ticket.session === state.sessionToken &&",
+      "replacement": "true || ticket.session === state.sessionToken &&",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "cancel-to-withdraw",
+      "file": "web/table/table.js",
+      "needle": "!!me.sit_out_after_hand || me.state !== \"READY\"",
+      "replacement": "me.state !== \"READY\"",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "delayed-watch",
+      "file": "web/table/table.js",
+      "needle": "view.room?.hand_active && me.in_hand ? \"本手后暂离\"",
+      "replacement": "view.room?.hand_active ? \"本手后暂离\"",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "old-error",
+      "file": "web/table/table.js",
+      "needle": "failure && (changed || me.participation_version === version)",
+      "replacement": "failure",
+      "test": "test/readiness.test.cjs"
+    },
+    {
+      "id": "sticky-error",
+      "file": "web/table/table.js",
+      "needle": "state.seatChangeError.version !== me.participation_version",
+      "replacement": "false",
+      "test": "test/readiness.test.cjs"
+    }
+  ]
+}

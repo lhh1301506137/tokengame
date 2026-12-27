@@ -104,7 +104,7 @@ test("state failure has no host calls and cannot be reported as an attempted mod
 });
 
 for (const acknowledgeClose of [true, false]) {
-  test(`probe records lifecycle at cleanup return without relabeling failure (${acknowledgeClose})`, async () => {
+  test(`probe records lifecycle at cleanup return without relabeling failure (${acknowledgeClose})`, async (t) => {
     const f = fixture(initialize);
     f.child.pid = 456;
     f.child.spawnargs = ["PRIVATE_ARGUMENT"];
@@ -120,7 +120,16 @@ for (const acknowledgeClose of [true, false]) {
         return {
           async connect() { await client.start(); throw new Error("PRIVATE_UPSTREAM"); },
           async testAiResponse() { assert.fail("no model method may be reached"); },
-          close: () => client.close(),
+          async close() {
+            // Only drive the two close phases. When a busy machine skips both
+            // timers at once, the deadline can beat the fake child's microtask.
+            t.mock.timers.enable({ apis: ["setTimeout"] });
+            const closing = client.close();
+            t.mock.timers.tick(5);
+            await new Promise(resolve => setImmediate(resolve));
+            t.mock.timers.tick(5);
+            return closing;
+          },
         };
       },
     });

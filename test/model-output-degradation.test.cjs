@@ -275,7 +275,8 @@ async function drivenTable(adapter, hostOptions = {}) {
 
   for (const seat of seats) {
     const handle = host.custody.bind({ seatId: seat.seatId, credential: seat.credential }).seat_handle;
-    host.sessions.set(`web-${seat.player}`, { seat_handle: handle, seat_id: seat.seatId });
+    // 和 openSession 一致，显式标明没有待核对的旧任务。字段缺失不能当成已清理。
+    host.sessions.set(`web-${seat.player}`, { seat_handle: handle, seat_id: seat.seatId, model_cancel_revision: null });
     surface.dispatch("room.confirm_public_scope", {
       seat_id: seat.seatId, recovery_credential: seat.credential, acknowledged: true,
     });

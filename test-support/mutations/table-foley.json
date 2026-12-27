@@ -1,0 +1,49 @@
+{
+  "name": "table-foley",
+  "note": "音量、可听性、分池时序及旧回执不重播。",
+  "test": "test/table-effects.test.cjs",
+  "mutations": [
+    {
+      "id": "omit-split",
+      "file": "web/table/table-effects.js",
+      "find": "const split = winners.length > 1;",
+      "replace": "const split = false;"
+    },
+    {
+      "id": "collect-before-board",
+      "file": "web/table/table-effects.js",
+      "find": "Math.max(140, flightReadyAt - now, batch.travel, actionEnd)",
+      "replace": "140"
+    },
+    {
+      "id": "muted-preview",
+      "file": "web/table/table-effects.js",
+      "find": "if (!sound) return;\n    unlock();",
+      "replace": "sound = true;\n    unlock();"
+    },
+    {
+      "id": "ignore-volume",
+      "file": "web/table/table-effects.js",
+      "find": "master.gain.setTargetAtTime(volume / 65, audio.currentTime, .008)",
+      "replace": "master.gain.setTargetAtTime(1, audio.currentTime, .008)"
+    },
+    {
+      "id": "skip-keeps-sound",
+      "file": "web/table/table-effects.js",
+      "find": "detach(sequenceVoice);",
+      "replace": "void sequenceVoice;"
+    },
+    {
+      "id": "split-without-second-stack",
+      "file": "web/table/table-foley.js",
+      "find": "stack(end + beats.split, 1.08, .96);",
+      "replace": "void end;"
+    },
+    {
+      "id": "cache-by-deferred-time",
+      "file": "web/table/table-foley.js",
+      "find": "flips.join(\",\") + \"/\" + end;",
+      "replace": "flips.join(\",\") + \"/\" + collectAt;"
+    }
+  ]
+}

@@ -54,7 +54,7 @@
     {
       "id": "F2-07-执行后不记账",
       "file": "src/authority/action-ledger.cjs",
-      "needle": "    entries.set(key, { fingerprint: print, envelope });",
+      "needle": "    entries.set(key, { fingerprint: print, envelope: structuredClone(envelope) });",
       "replacement": "    void 0;",
       "test": "test/action-idempotency.test.cjs",
       "guards": "账永远是空的，每次重试都是新动作。"
@@ -102,8 +102,8 @@
     {
       "id": "F2-13-发言不经幂等门",
       "file": "src/authority/table-orchestrator.cjs",
-      "needle": "    if (gate.replay) {\n      return gate.envelope;\n    }\n\n    // 绑房标识与桌规版本由本层注入",
-      "replacement": "    if (false) {\n      return gate.envelope;\n    }\n\n    // 绑房标识与桌规版本由本层注入",
+      "needle": "    if (gate.replay) {\n      return gate.envelope;\n    }\n    // 问搭档的手牌",
+      "replacement": "    if (false) {\n      return gate.envelope;\n    }\n    // 问搭档的手牌",
       "test": "test/action-idempotency.test.cjs",
       "guards": "重放一次就多一条公开发言、多唤醒该席 AI 一次；公开发言配额按手计，多唤醒一次会真的多发一次言。"
     },

@@ -3,8 +3,8 @@
   "test": "test/agent-launch-config.test.cjs",
   "mutations": [
     {"id":"accepts-extra-config-fields","file":"src/agent/launch-config.cjs","find":"Object.keys(value).length !== 6","replace":"Object.keys(value).length < 6"},
-    {"id":"mutates-ambient-environment","file":"src/agent/launch-config.cjs","find":"result = { ...environment, TOKENGAME_AGENT_CODEX: \"1\" }","replace":"result = Object.assign(environment, { TOKENGAME_AGENT_CODEX: \"1\" })"},
-    {"id":"bad-config-falls-back-to-environment","file":"src/agent/launch-config.cjs","find":"} catch { throw invalid(); }","replace":"} catch { return environment; }"},
+    {"id":"mutates-ambient-environment","file":"src/agent/launch-config.cjs","find":"result = { ...environment }","replace":"result = environment"},
+    {"id":"bad-config-falls-back-to-environment","file":"src/agent/launch-config.cjs","find":".decode(bytes)), environment);\n  } catch { throw invalid(); }","replace":".decode(bytes)), environment);\n  } catch { return environment; }"},
     {"id":"check-ignores-explicit-config","file":"src/check-agent.cjs","find":"const env = parsed.config === null ? environment : readLaunchEnvironment(parsed.config, environment);","replace":"const env = environment;"},
     {"id":"agent-ignores-explicit-config","file":"src/run-agent.cjs","find":"const environment = parsed.config === null ? process.env : readLaunchEnvironment(parsed.config);","replace":"const environment = process.env;"},
     {"id":"allows-existing-setup-directory","file":"src/prepare-agent.cjs","find":"fs.mkdirSync(directory, { mode: 0o700 });","replace":"fs.mkdirSync(directory, { mode: 0o700, recursive: true });"}

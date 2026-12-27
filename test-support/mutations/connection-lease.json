@@ -37,16 +37,16 @@
     {
       "id": "connect-does-not-start-lease",
       "file": "src/host/table-web-host.cjs",
-      "needle": "    session.last_seen.set(connectionId, this.now());\n    return connectionId;\n  }",
-      "replacement": "    return connectionId;\n  }",
+      "needle": "    session.last_seen.set(connectionId, this.now());\n    return result;\n  }",
+      "replacement": "    return result;\n  }",
       "test": "test/connection-lease.test.cjs",
       "note": "建连接时不记时间。回落到 opened_at 之后，一个在会话开了很久之后才打开的新窗口会在第一次扫描时立刻被判掉线。"
     },
     {
       "id": "touch-does-not-renew",
       "file": "src/host/table-web-host.cjs",
-      "needle": "    if (session.connections.has(connectionId)) {\n      session.last_seen.set(connectionId, this.now());\n      return connectionId;\n    }",
-      "replacement": "    if (session.connections.has(connectionId)) {\n      return connectionId;\n    }",
+      "needle": "      session.last_seen.set(connectionId, now);",
+      "replacement": "      // 跳过本机视图续租。",
       "test": "test/connection-lease.test.cjs",
       "note": "续租这一步空转。正常轮询的页面在一个租约周期后被判掉线，而它自己看到的牌桌一直在更新——玩家完全不知道同桌已经把自己当掉线的人。"
     },

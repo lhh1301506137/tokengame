@@ -1,0 +1,146 @@
+{
+  "name": "question-feedback",
+  "note": "快捷问答的实时进度、同步确认、键盘和本席边界",
+  "mutations": [
+    {
+      "id": "newest-first",
+      "file": "web/table/table-experience.js",
+      "find": "rows.sort((a,b) => b.sequence-a.sequence);",
+      "replace": "rows.sort((a,b) => a.sequence-b.sequence);",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "feedback-hand",
+      "file": "web/table/table-experience.js",
+      "find": "if (view.hand?.status !== \"active\") return null;\n    const rows = [];",
+      "replace": "const rows = [];",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "no-history-revival",
+      "file": "web/table/table-experience.js",
+      "find": "?? active ?? rows[0]",
+      "replace": "?? active ?? rows.find(item => item.phase)",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "queued-first",
+      "file": "web/table/table-experience.js",
+      "find": "rows.find(item => item.phase === \"waiting\") ?? active",
+      "replace": "active ?? rows.find(item => item.phase === \"waiting\")",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "replace-indication",
+      "file": "web/table/table-experience.js",
+      "find": "if (prior?.phase === \"replaced\") detail.push",
+      "replace": "if (false) detail.push",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "refresh-before-focus",
+      "file": "web/table/table.js",
+      "find": "current.phase !== chat.feedback.phase",
+      "replace": "false",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "hide-row",
+      "file": "web/table/table.js",
+      "find": "play.questionFeedback(view, entries, play.myQuestions(view, entries))",
+      "replace": "chat.feedback",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "match-wait-id",
+      "file": "web/table/table-effects.js",
+      "find": "&& waitingSequence === nextSequence",
+      "replace": "",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "guard-change",
+      "file": "web/table/table-effects.js",
+      "find": "if (targetChanged && !wasBusy",
+      "replace": "if (false && !wasBusy",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "warn-replace",
+      "file": "web/table/table-effects.js",
+      "find": "replace ? \"替换并提问\"",
+      "replace": "replace ? \"公开提问\"",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "keep-cost",
+      "file": "web/table/table-effects.js",
+      "find": "(busy(selected) ? \"\" : cost)",
+      "replace": "(note || busy(selected) ? \"\" : cost)",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "disable-until-accepted",
+      "file": "web/table/table-effects.js",
+      "find": "item.disabled = lock;",
+      "replace": "item.disabled = false;",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "keyboard-first",
+      "file": "web/table/table-effects.js",
+      "find": "hand && !syncing ? prompts[0] : options[0]",
+      "replace": "options[0]",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "keyboard-skip",
+      "file": "web/table/table-effects.js",
+      "find": "if (hand && !syncing) for (let i=0;",
+      "replace": "if (hand) for (let i=0;",
+      "test": "test/table-effects.test.cjs"
+    },
+    {
+      "id": "typed-success",
+      "file": "web/table/table.js",
+      "find": "if (questionHand) state.questionSync = { hand: questionHand };",
+      "replace": "if (reaction && questionHand) state.questionSync = { hand: questionHand };",
+      "test": "test/companion-rejoin.test.cjs"
+    },
+    {
+      "id": "block-early-submit",
+      "file": "web/table/table.js",
+      "find": "reaction !== undefined && state.questionSync?.hand === questionHand",
+      "replace": "false",
+      "test": "test/companion-rejoin.test.cjs"
+    },
+    {
+      "id": "sync-generation",
+      "file": "web/table/table.js",
+      "find": "if (questionSync && questionSync === state.questionSync)",
+      "replace": "if (questionSync)",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "clear-on-success",
+      "file": "web/table/table.js",
+      "find": "if (questionSync && questionSync === state.questionSync) state.questionSync = null;",
+      "replace": "",
+      "test": "test/poll-lifecycle-race.test.cjs"
+    },
+    {
+      "id": "owner",
+      "file": "src/shared/companion-presets.js",
+      "find": "(me?.player_id && me.player_id !== source.player_id) || source.reply_sequence != null",
+      "replace": "source.reply_sequence != null",
+      "test": "test/chat-guide.test.cjs"
+    },
+    {
+      "id": "public-only",
+      "file": "src/shared/companion-presets.js",
+      "find": "(source.channel != null && source.channel !== \"TABLE_PUBLIC\") ||",
+      "replace": "",
+      "test": "test/chat-guide.test.cjs"
+    }
+  ]
+}

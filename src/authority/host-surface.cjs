@@ -34,6 +34,7 @@ const HOST_COMMANDS = Object.freeze([
   "ai.take_intents",
   "ai.start",
   "ai.resolve",
+  "ai.cancel_work",
   "ai.configure",
   "ai.set_mode",
   "ai.hide_local",
@@ -85,6 +86,7 @@ const DIAGNOSTIC_COMMANDS = Object.freeze([
 // 少一条的后果是模型被逼自己回传凭据（F6 要防的正是这个）；多一条的后果是那条命令永远
 // 缺不了句柄。两种都会被上面那个测试当场抓到。
 const CREDENTIAL_COMMANDS = Object.freeze([
+  "ai.cancel_work",
   "ai.configure",
   "ai.hide_local",
   "ai.resolve",
@@ -164,6 +166,7 @@ const HUMAN_COMMANDS = Object.freeze([
   "hand.act",
   "hand.reveal",
   "chat.say",
+  "ai.cancel_work",
   "ai.configure",
   "ai.set_mode",
   "ai.hide_local",

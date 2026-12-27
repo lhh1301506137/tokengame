@@ -138,7 +138,7 @@
     {
       "id": "F5-18-额度耗尽仍促进",
       "file": "src/authority/seat-ai-store.cjs",
-      "find": "    if (seat.ai_published_this_hand >= this.limits.aiMaxPublicPerHand) {\n      seat.pending_context = null;\n      return null;\n    }",
+      "find": "    if (seat.ai_published_this_hand >= this.effectiveAiMaxPublicPerHand(seat)) {\n      seat.pending_context = null;\n      return null;\n    }",
       "replace": "",
       "why": "这一手额度已用尽还排新活。宿主领了、跑了模型、在 resolve 时被 ai_hand_quota_exhausted 拒掉——白跑一次模型，而且每次促进都重算同一个拒绝。"
     },

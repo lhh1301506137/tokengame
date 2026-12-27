@@ -45,7 +45,7 @@ function harness({ playerCount = 3, ...options } = {}) {
     ...options,
   });
 
-  const created = orchestrator.createRoom({ hostPlayerId: "p1", tableRulesVersion: RULES });
+  const created = orchestrator.createRoom({ hostPlayerId: "p1", tableRulesVersion: orchestrator.game.rules_version });
   const seats = [created.seat];
   for (let index = 2; index <= playerCount; index += 1) {
     const joined = orchestrator.joinRoom({
@@ -114,6 +114,98 @@ function actor(ctx) {
   const seat = hand.seats[hand.actorIndex];
   return { playerId: seat.id, seatId: ctx.o.playerToSeat.get(seat.id) };
 }
+
+function liveTable(ctx, index = 0, override = {}) {
+  const p = ctx.o.projection({ includeTimeline: false });
+  const viewerSeatId = ctx.seatId(index);
+  return require("../src/host/table-view-model.cjs").build({
+    viewerSeatId, roomState: p.room, publicHand: p.public_hand, publicStep: p.public_step,
+    publicActions: p.public_actions, privateHand: ctx.o.seatHandView(viewerSeatId), ...override,
+  });
+}
+
+test("公开动作和复盘共用位置，跨街、同类连动、八步滑窗和结算不改变顺序", () => {
+  const ctx = harness({ playerCount: 2 });
+  begin(ctx, [0, 1]);
+  const initial = liveTable(ctx).hand;
+  assert.equal(initial.public_step, 0);
+  assert.deepEqual(initial.recent_actions, [], "盲注不冒充玩家下注");
+  for (const type of ["call", "check", "check", "check", "check", "check", "check", "check"]) {
+    ctx.act({ playerId: actor(ctx).playerId, type });
+    const a = liveTable(ctx).hand, b = liveTable(ctx, 1).hand;
+    const { actions } = ctx.o.review ?? ctx.o.lastReview;
+    assert.equal(a.public_step, actions.length);
+    const expected = actions.map(({ action, seat }, i) => action && { action, seat, step: i + 1 })
+      .slice(-8).filter(Boolean);
+    assert.deepEqual(a.recent_actions, expected);
+    assert.deepEqual(b.recent_actions, expected);
+  }
+  assert.equal(liveTable(ctx).hand.public_step, 11);
+  ctx.advance(TABLE_LIFECYCLE_V1.interHandDisplayMs);
+  assert(ctx.o.startHandIfDue().started);
+  assert.deepEqual(liveTable(ctx).hand.recent_actions, []);
+});
+
+test("同手跟到全下按行动时事实保留，结算不倒推，回放和模型输入格式保持原样", () => {
+  const ctx = harness({ playerCount: 2 });
+  begin(ctx, [0, 1]);
+  ctx.act({ playerId: actor(ctx).playerId, type: "all_in" });
+  ctx.act({ playerId: actor(ctx).playerId, type: "call" });
+  const end = liveTable(ctx).hand;
+  assert.equal(end.status, "complete");
+  assert.deepEqual(end.recent_actions, [
+    { seat: 1, step: 1, action: "all_in" }, { seat: 2, step: 2, action: "call", all_in: true },
+  ]);
+  assert(!Object.hasOwn(ctx.o.lastReview.actions[1], "all_in"));
+  // 两人全下已终局，没有义务再唤醒 AI。用三席中尚待决定的一席核对模型输入。
+  const three = harness();
+  begin(three);
+  for (const type of ["all_in", "call"]) three.act({ playerId: actor(three).playerId, type });
+  const { seatId } = actor(three);
+  const speech = three.o.submitPlayerText({ seatId, text: "搭档，来句吐槽？", ...chatBinding() });
+  const intent = speech.evaluations.find(i => i.seat_id === seatId);
+  const turn = three.o.startEvaluation({ seatId, intentId: intent.intent_id });
+  const context = three.o.modelContext({ seatId, turnId: turn.payload.turn_id });
+  assert(context.recent_table_events.some(item => item.action === "call"));
+  assert(!context.recent_table_events.some(item => Object.hasOwn(item, "all_in")));
+});
+
+test("炸金花公开动作只含真实桌号和类型，不包含目标、牌面、牌力或身份", () => {
+  const ctx = harness({ gameId: "zhajinhua", playerCount: 4 });
+  begin(ctx, [0, 2, 3]);
+  const who = actor(ctx).playerId;
+  const seat = Number(who.slice(1));
+  ctx.act({ playerId: who, type: "look" });
+  const targetPlayerId = ctx.o.hand.seats.find(s => s.id !== who).id;
+  ctx.act({ playerId: who, type: "compare", targetPlayerId });
+  const expected = [{ seat, action: "look", step: 1 }, { seat, action: "compare", step: 2 }];
+  assert.deepEqual(liveTable(ctx, 2).hand.recent_actions, expected);
+  assert.deepEqual(liveTable(ctx, 1).hand.recent_actions, expected);
+});
+
+test("旧核心、错版和越界窗口静默降级，跨游戏和未声明字段不会到网页", () => {
+  const ctx = harness({ playerCount: 2 });
+  begin(ctx, [0, 1]);
+  ctx.act({ playerId: actor(ctx).playerId, type: "fold" });
+  const p = ctx.o.projection();
+  for (const override of [{ publicActions: undefined }, { publicStep: -1 },
+    { publicStep: 2 }, { publicActions: Array(9).fill(null), publicStep: 9 },
+    { publicHand: { ...p.public_hand, revision: -1 } }, { publicHand: { ...p.public_hand, hand_id: "other" } }]) {
+    assert.equal(liveTable(ctx, 0, override).hand.recent_actions, undefined);
+  }
+  for (const move of [{ seat: 1, action: "look" }, { seat: 0, action: "check" },
+    { seat: 5, action: "fold" }, { seat: 1, action: "hole_cards_dealt" }]) {
+    assert.deepEqual(liveTable(ctx, 0, { publicActions: [move] }).hand.recent_actions, []);
+  }
+  const injected = { seat: 1, action: "fold", all_in: true, hole_cards: ["As"], player_id: "hidden" };
+  assert.deepEqual(liveTable(ctx, 0, { publicActions: [injected] }).hand.recent_actions,
+    [{ seat: 1, action: "fold", step: 1 }]);
+  const winner = p.public_hand.settlement.winner_ids[0];
+  ctx.o.revealCards({ playerId: winner, ...actionBinding(ctx.o) });
+  const shown = liveTable(ctx);
+  assert.equal(shown.seats.find(s => s.player_id === winner).voluntarily_revealed, true);
+  assert.equal(shown.hand.public_step, 1, "亮牌不改写复盘动作序号");
+});
 
 test("编排：两个内核共享同一时间源与 ID 源，房间创建后才允许确认默认公开", () => {
   const ctx = harness();
@@ -337,6 +429,89 @@ test("翻译：牌局结束触发房间结算与 HAND_SETTLED 唤醒，两侧只
   assert.equal(ctx.o.rooms.handActive, false);
 });
 
+test("复盘只给完整结算，席号跳空仍取真实座位，净变化守恒，行动剩余按权威时钟", () => {
+  const ctx = harness({ actionTimeoutMs: 60000 });
+  begin(ctx, [0, 2]);
+  const start = ctx.o.projection();
+  assert.equal(start.action_remaining_ms, 60000);
+  assert.equal(start.last_review, undefined);
+  ctx.advance(5200);
+  assert.equal(ctx.o.projection().action_remaining_ms, 54800);
+  const id = actor(ctx).playerId;
+  ctx.act({ playerId: id, type: "fold" });
+  const { last_review: review, action_remaining_ms } = ctx.o.projection();
+  assert.equal(action_remaining_ms, undefined);
+  assert.equal(review.hand_index, 1);
+  assert.deepEqual(review.seats.map(seat => seat.seat), [1, 3]);
+  assert.deepEqual(review.seats.map(seat => seat.net).sort((a,b) => a-b), [-1, 1]);
+  assert.equal(review.actions[0].seat, Number(id.slice(1)));
+  assert.equal(review.actions[0].action, "fold");
+  for (const seat of review.seats) assert.equal(seat.net, seat.end - seat.start);
+  assert.doesNotMatch(JSON.stringify(review), /hole_cards|credential|token|invite|profile_id|As|Kd|Qh|Jc/);
+  review.actions.length = 0;
+  assert.equal(ctx.o.projection().last_review.actions.length, 1);
+  ctx.advance(5000);
+  ctx.o.startHand();
+  assert.equal(ctx.o.projection().last_review.hand_index, 1);
+  assert.deepEqual(ctx.o.recentTableEvents, []);
+  assert.deepEqual(ctx.o.review.actions, []);
+});
+
+test("复盘：双人庄兼小盲，换庄保留真实席号，上一手的强制投入不含追加筹码", () => {
+  const ctx = harness({ smallBlind: 3, bigBlind: 6 });
+  begin(ctx, [0, 2]);
+  ctx.act({ playerId: "p1", type: "raise", amount: 18 });
+  ctx.act({ playerId: "p3", type: "fold" });
+  const first = { dealer: 1, posted: [
+    { seat: 1, paid: 3, kind: "small_blind" }, { seat: 3, paid: 6, kind: "big_blind" },
+  ] };
+  const view = ctx.o.projection();
+  assert.deepEqual(view.last_review.opening, first);
+  view.last_review.opening.posted[0].paid = 99;
+  ctx.advance(5000);
+  ctx.o.startHand();
+  assert.deepEqual(ctx.o.projection().last_review.opening, first);
+  ctx.act({ playerId: "p3", type: "fold" });
+  assert.deepEqual(ctx.o.projection().last_review.opening, { dealer: 3, posted: [
+    { seat: 3, paid: 3, kind: "small_blind" }, { seat: 1, paid: 6, kind: "big_blind" },
+  ] });
+});
+
+test("复盘：多人桌只记录大小盲，短码按实付记录", () => {
+  const ctx = harness({ playerCount: 4, startingStack: 6, smallBlind: 4, bigBlind: 10 });
+  begin(ctx, [0, 2, 3]);
+  ctx.act({ playerId: "p1", type: "fold" });
+  ctx.act({ playerId: "p3", type: "fold" });
+  assert.deepEqual(ctx.o.projection().last_review.opening, { dealer: 1, posted: [
+    { seat: 3, paid: 4, kind: "small_blind" }, { seat: 4, paid: 6, kind: "big_blind" },
+  ] });
+});
+
+test("复盘：炸金花仅参局席交底注，后续比牌不改写开局", () => {
+  const ctx = harness({ gameId: "zhajinhua", playerCount: 4 });
+  begin(ctx, [1, 3]);
+  ctx.act({ playerId: "p4", type: "compare", targetPlayerId: "p2" });
+  const hand = ctx.o.projection().last_review;
+  assert.deepEqual(hand.opening, { dealer: 2, posted: [
+    { seat: 2, paid: 1, kind: "ante" }, { seat: 4, paid: 1, kind: "ante" },
+  ] });
+  assert.equal(hand.actions[0].paid, 2);
+});
+
+for (const gameId of ["holdem", "zhajinhua"]) {
+  test("复盘：开局已自动结算也保留派奖前实付 " + gameId, () => {
+    const ctx = harness({ gameId, startingStack: 1, smallBlind: 2, bigBlind: 4 });
+    begin(ctx, [0, 2]);
+    const hand = ctx.o.projection().last_review;
+    assert.deepEqual(hand.opening, { dealer: 1, posted: [
+      { seat: 1, paid: 1, kind: gameId === "holdem" ? "small_blind" : "ante" },
+      { seat: 3, paid: 1, kind: gameId === "holdem" ? "big_blind" : "ante" },
+    ] });
+    assert.equal(hand.actions.some(step => step.action), false);
+    assert.equal(hand.seats.reduce((total, seat) => total + seat.end, 0), 2);
+  });
+}
+
 test("翻译：同一引擎事件不会被翻译两次（drainEvents 已清空）", () => {
   const ctx = harness();
   begin(ctx);
@@ -477,6 +652,23 @@ test("规则3（桌面）：全下席位离桌不弃牌，改为等待结算", (
   assert.equal(fenced.payload.settles_all_in, true);
 });
 
+test("贴大盲即全下时，首个玩家行动前离桌也只等待摊牌", () => {
+  const ctx = harness({ playerCount: 3, startingStack: 2 });
+  silenceAll(ctx);
+  begin(ctx);
+  const seatId = ctx.seatId(2);
+  assert.equal(ctx.o.hand.seatById("p3").all_in, true);
+  assert.equal(ctx.o.rooms.seatState(seatId).all_in, true);
+  ctx.o.rooms.leaveTable({ seatId });
+  const { pending_fold, settles_all_in } = ctx.o.rooms.events.findLast(e => e.type === "SEAT_PRIVACY_FENCED").payload;
+  assert.deepEqual([pending_fold, settles_all_in], [false, true]);
+  ctx.act({ playerId: "p1", type: "fold" });
+  ctx.act({ playerId: "p2", type: "call" });
+  assert.equal(ctx.o.hand.finishReason, "showdown");
+  assert.equal(ctx.o.hand.seatById("p3").folded, false);
+  assert.equal(ctx.o.rooms.seatState(seatId).state, "RELEASED");
+});
+
 test("编排：本手已结束时未落地的强制弃牌只消费记账，不再动引擎", () => {
   const ctx = harness({ playerCount: 2 });
   silenceAll(ctx);
@@ -588,6 +780,114 @@ test("编排：投影同时暴露房间、牌局与公开时间线，且不含�
   assert.ok(!serialized.includes("tok-"), "投影中不得出现任何令牌或凭据");
 });
 
+test("编排：当前手的 AI 看到加注、翻牌和公开聊天，仅收到本人底牌", () => {
+  const ctx = harness({ playerCount: 2 });
+  begin(ctx, [0, 1]);
+  const raiser = actor(ctx);
+  const raiseSeat = ctx.o.hand.actorIndex + 1;
+  ctx.act({ playerId: raiser.playerId, type: "raise", amount: 6 });
+  ctx.act({ playerId: actor(ctx).playerId, type: "call" });
+  assert.equal(ctx.o.hand.street, "flop");
+
+  const text = "开局就加注，看来这桌挺热闹。";
+  const speech = ctx.o.submitPlayerText({ seatId: raiser.seatId, text, ...chatBinding() });
+  assert.equal(speech.evaluations.length, 2);
+  for (const item of speech.evaluations) {
+    const seatId = item.seat_id;
+    const start = ctx.o.startEvaluation({ seatId, intentId: item.intent_id });
+    const view = ctx.o.modelContext({ seatId, turnId: start.payload.turn_id });
+    assert.equal(view.source_event.source_event_type, "PLAYER_PUBLIC_SPEECH");
+    assert.equal(view.timeline.at(-1).payload.text, text);
+    assert.deepEqual(view.recent_table_events.map(row => [row.type, row.street, row.action]), [
+      ["player_action", "preflop", "raise"], ["player_action", "preflop", "call"], ["street_advanced", "flop", undefined],
+    ]);
+    assert.equal(view.recent_table_events[0].seat, raiseSeat);
+    assert.equal(view.recent_table_events[0].to, 6);
+    assert.equal(view.hand.seats.find(seat => seat.id === view.player_id).hole_cards.length, 2);
+    assert.equal(view.hand.seats.find(seat => seat.id !== view.player_id).hole_cards, null);
+  }
+});
+
+test("本机转发从两款实际牌局提取席位和快捷意图，不能把对手提问当成本席要求", () => {
+  const { desktopTableData, desktopGamePrompt } = require("../src/host/desktop-table-prompt.cjs");
+  for (const gameId of ["holdem", "zhajinhua"]) {
+    const ctx = harness({ playerCount: 2, gameId });
+    begin(ctx, [0, 1]);
+    const ask = actor(ctx), index = ctx.o.hand.actorIndex + 1;
+    if (gameId === "zhajinhua") ctx.act({ playerId: ask.playerId, type: "look" });
+    const text = "搭档，来句吐槽？";
+    const speech = ctx.o.submitPlayerText({ seatId: ask.seatId, text, ...chatBinding() });
+    assert.equal(speech.evaluations.length, 2);
+    for (const item of speech.evaluations) {
+      const seatId = item.seat_id;
+      const start = ctx.o.startEvaluation({ seatId, intentId: item.intent_id });
+      const view = ctx.o.modelContext({ seatId, turnId: start.payload.turn_id });
+      const data = desktopTableData(view);
+      assert.deepEqual(data.table_cues, [{ seat: index, current: true, question: "友善调侃刚才的打法" }]);
+      assert.equal(data.your_seat === index, seatId === ask.seatId);
+      assert.equal(data.own_cards?.length ?? 0, gameId === "holdem" ? 2 : seatId === ask.seatId ? 3 : 0);
+      assert.ok(!desktopGamePrompt(view).includes(text));
+      if (gameId === "zhajinhua") assert.equal(data.recent_table_events.at(-1).action, "look");
+    }
+  }
+});
+
+test("四席中第二席没参局，桌面与独立搭档按真实席号理解发言、庄位、行动与比牌", () => {
+  const { desktopTableData } = require("../src/host/desktop-table-prompt.cjs");
+  for (const gameId of ["holdem", "zhajinhua"]) {
+    const ctx = harness({ playerCount: 4, gameId });
+    begin(ctx,[0,2,3]);
+    const actorId = actor(ctx).playerId;
+    const number = id => Number(id.slice(1));
+    const target = actorId === "p4" ? "p3" : "p4";
+    if (gameId === "holdem") ctx.act({playerId: actorId, type:"raise", amount:6});
+    else ctx.act({playerId:actorId, type:"compare", targetPlayerId:target});
+    const question = actor(ctx);
+    const speech = ctx.o.submitPlayerText({ seatId: question.seatId, text:"搭档，来句吐槽？", ...chatBinding() });
+    const item = speech.evaluations.find(i => i.seat_id === question.seatId);
+    const start = ctx.o.startEvaluation({seatId:question.seatId, intentId:item.intent_id});
+    const context = ctx.o.modelContext({seatId:question.seatId, turnId:start.payload.turn_id});
+    assert.deepEqual(context.hand.seats.map(s=>s.table_seat), [1,3,4]);
+    const data = desktopTableData(context);
+    assert.deepEqual(data.seats.map(s=>s.seat), [1,3,4]);
+    assert.equal(data.your_seat, number(question.playerId));
+    assert.equal(data.acting_seat, number(question.playerId));
+    assert.equal(data.dealer_seat, number(context.hand.dealer_player_id));
+    assert.equal(data.table_cues.at(-1).seat, number(question.playerId));
+    const rec = data.recent_table_events.at(-1);
+    assert.equal(rec.seat, number(actorId));
+    if (gameId === "zhajinhua") {
+      assert.equal(rec.target, number(target));
+      assert.equal(rec.eliminated, number(ctx.o.hand.seats.find(s=>s.folded).id));
+    }
+    assert.deepEqual(context.recent_table_events.at(-1), rec);
+    const old = structuredClone(context);
+    for (const s of old.hand.seats) delete s.table_seat;
+    const event = old.recent_table_events.at(-1);
+    for (const key of ["seat","target","eliminated"]) if (event[key]) event[key] = [1,3,4].indexOf(event[key])+1;
+    assert.deepEqual(desktopTableData(old), data, "旧版按参局次序记录的动作也能换算");
+    for (const bad of [2,4,5,"3",null,undefined]) {
+      context.hand.seats[1].table_seat = bad;
+      assert.equal(desktopTableData(context),null);
+    }
+  }
+});
+
+test("炸金花比牌后公开动作和结算回放均保留发起、目标和出局者", () => {
+  const ctx = harness({ gameId: "zhajinhua" });
+  begin(ctx);
+  const n = ctx.o.hand.actorIndex;
+  const target = (n + 1) % 3;
+  ctx.act({ playerId: actor(ctx).playerId, type: "compare", targetPlayerId: ctx.o.hand.seats[target].id });
+  const comparison = ctx.o.recentTableEvents.at(-1);
+  assert.equal(comparison.target, target + 1);
+  assert.equal(comparison.eliminated, ctx.o.hand.seats.findIndex(s => s.folded) + 1);
+  ctx.act({ playerId: actor(ctx).playerId, type: "fold" });
+  const record = ctx.o.lastReview.actions[0];
+  assert.equal(record.target, ctx.o.lastReview.seats[target].seat);
+  assert.equal(record.eliminated, ctx.o.lastReview.seats[comparison.eliminated - 1].seat);
+});
+
 test("编排：整手牌走完后房间自动续局，两个内核的 handIndex 继续同步", () => {
   const ctx = harness({ playerCount: 2 });
   silenceAll(ctx);
@@ -595,10 +895,12 @@ test("编排：整手牌走完后房间自动续局，两个内核的 handIndex 
   ctx.act({ playerId: actor(ctx).playerId, type: "fold" });
 
   assert.equal(ctx.o.rooms.handIndex, 1);
+  assert.equal(ctx.o.recentTableEvents.at(-1).action, "fold");
   ctx.advance(TABLE_LIFECYCLE_V1.interHandDisplayMs);
   const next = ctx.o.startHandIfDue();
   assert.equal(next.started, true, "手间展示后无需重新 Ready");
   assert.equal(ctx.o.rooms.handIndex, 2);
   assert.equal(ctx.o.ai.handIndex, 2);
   assert.equal(ctx.o.ai.street, "preflop");
+  assert.deepEqual(ctx.o.recentTableEvents, []);
 });

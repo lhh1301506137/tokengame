@@ -214,6 +214,38 @@ test("returns only a validated structured public speech from the matching comple
   } finally { await client.close(); }
 });
 
+test("App Server accepts the longer timeout only for the selected session's test", async () => {
+  const message = "一条自定义测试消息";
+  const answer = "这一轮的原始回复";
+  const f = fixture((m, api) => {
+    initialize(m, api);
+    if (m.method === "thread/resume") api.respond(m.id, threadResult("thread-game"));
+    if (m.method === "turn/start") {
+      api.respond(m.id, { turn: { id: "turn-private" } });
+      api.notify("turn/completed", { threadId: "thread-game", turn: {
+        id: "turn-private", status: "completed",
+        items: [{ id: "answer", type: "agentMessage", phase: "final_answer", text: answer }],
+      } });
+    }
+  });
+  const client = f.client();
+  try {
+    await client.resumeThread("thread-game");
+    await assert.rejects(client.runStructuredTurn({
+      threadId: "thread-game", prompt: message, timeoutMs: 60_000,
+    }), { code: "app_server_invalid_request" });
+    await assert.rejects(client.runSessionTestTurn({
+      threadId: "thread-game", message, timeoutMs: 60_001,
+    }), { code: "app_server_invalid_request" });
+    assert.deepEqual(await client.runSessionTestTurn({
+      threadId: "thread-game", message, timeoutMs: 60_000,
+    }), { turn_id: "turn-private", text: answer });
+    const starts = f.messages.filter(m => m.method === "turn/start");
+    assert.equal(starts.length, 1);
+    assert.deepEqual(starts[0].params.input, [{ type: "text", text: message }]);
+  } finally { await client.close(); }
+});
+
 test("accepts silent but rejects malformed or overlong model output", () => {
   assert.deepEqual(structuredOutput('{"kind":"silent"}'), { kind: "silent" });
   for (const value of [

@@ -13,6 +13,8 @@ const { requestEnvelope } = require("../src/contract/adapter-contract.cjs");
 const { TABLE_LIFECYCLE_V1 } = require("../src/authority/room-store.cjs");
 const { stackedDeck } = require("../src/game/holdem.cjs");
 const viewModel = require("../src/host/table-view-model.cjs");
+const { createSeatRunner } = require("../src/agent/seat-runner.cjs");
+const { LOCAL_TEST_WINDOW_MS } = require("../src/shared/test-table-timing.cjs");
 
 const CONFIGURATION = Object.freeze({ name: " 我的 AI ", avatar: "🦊", maxPublicPerHand: 6, responseTimeoutMs: 25_000 });
 const configurationParams = (expectedRevision = 0, overrides = {}) => ({
@@ -28,10 +30,10 @@ const resultOf = (response) => {
   return response.body.result;
 };
 
-async function fixture(t, transport) {
+async function fixture(t, transport, options = {}) {
   let at = 1_000_000;
   const now = () => at;
-  const surface = new CommandSurface({ now, deckFactory: () => stackedDeck([
+  const surface = new CommandSurface({ ...options, now, deckFactory: () => stackedDeck([
     "As", "Kd", "Qh", "Jc", "Ts", "9d", "2c", "3d", "4h", "5s", "6c",
   ]) });
   let service = null;
@@ -58,7 +60,7 @@ async function fixture(t, transport) {
   };
   const act = (seat, command, params = {}) => post("/api/action", { session_token: seat?.session_token, command, params });
   const view = async (seat) => {
-    const response = await post("/api/view", { session_token: seat.session_token });
+    const response = await post("/api/view", { session_token: seat.session_token, connection_id: seat.connection_id });
     assert.equal(response.status, 200, JSON.stringify(response.body));
     return response.body.view;
   };
@@ -90,8 +92,40 @@ async function fixture(t, transport) {
   };
   const auth = (seat) => ({ seat_id: seat.seat_id,
     recovery_credential: surface.orchestrator.rooms.requireSeat(seat.seat_id).recovery_credential });
-  return { surface, core, host, now, advance: (ms) => { at += ms; }, seats, act, view, bind, model, start, begin, auth };
+  return { surface, core, host, origin, now, advance: (ms) => { at += ms; }, seats, act, view, bind, model, start, begin, auth };
 }
+
+test("the local test hand and its two replies use 60 seconds without changing the saved profile", async t => {
+  const f = await fixture(t, "in_process", { actionTimeoutMs: LOCAL_TEST_WINDOW_MS, testWindowMs: LOCAL_TEST_WINDOW_MS });
+  const [a, b] = f.seats;
+  for (const seat of [a, b]) {
+    assert.equal(resultOf(await f.act(seat, "ai.configure", configurationParams())).configuration.response_timeout_ms, 25_000);
+  }
+  const [tokenA, tokenB] = await Promise.all([f.bind(a), f.bind(b)]);
+  await f.begin();
+  const opened = f.now();
+  const releaseB = await f.start(tokenB);
+  assert.equal(releaseB.model_context.hand.action_deadline_at, opened + LOCAL_TEST_WINDOW_MS);
+  assert.equal(releaseB.model_context.source_event.response_deadline_at, opened + LOCAL_TEST_WINDOW_MS);
+  const runner = createSeatRunner({ connection: { origin: f.origin, token: tokenA }, testWindowMs: LOCAL_TEST_WINDOW_MS, now: f.now,
+    driver: { async evaluate({ timeoutMs, modelContext }) {
+      assert.equal(timeoutMs, LOCAL_TEST_WINDOW_MS);
+      assert.equal(modelContext.source_event.test_response_window_ms, LOCAL_TEST_WINDOW_MS);
+      f.advance(40_000);
+      return { output: { kind: "public_speech", text: "四十秒仍然可以发言。" } };
+    } } });
+  t.after(() => runner.stop());
+  assert.deepEqual(await runner.tick(), { claimed: 1, resolved: 1 });
+  f.advance(20_000);
+  const expired = resultOf(await f.model(tokenB, "ai.resolve", {
+    turn_id: releaseB.started.turn_id, decision: "public_speech", text: "第六十秒已经到期。",
+  }));
+  assert.equal(expired.resolved.turn_id, releaseB.started.turn_id);
+  const discarded = f.surface.orchestrator.ai.events.find(event =>
+    event.type === "SEAT_AI_OUTPUT_DISCARDED" && event.payload.turn_id === releaseB.started.turn_id);
+  assert.equal(discarded?.payload.reason, "response_timeout");
+  for (const seat of [a, b]) assert.deepEqual((await f.view(seat)).messages.map(m => m.text), ["四十秒仍然可以发言。"]);
+});
 
 test("ai.configure 仅归真人/宿主/本席凭据/浏览器清单，不开放模型命令", () => {
   for (const list of [SEAT_AUTHORIZED, HOST_COMMANDS, HUMAN_COMMANDS, CREDENTIAL_COMMANDS, BROWSER_ACTIONS]) {
@@ -228,7 +262,15 @@ for (const transport of ["in_process", "http"]) {
     assert.equal(mine.ai.configuration.name, "第二版");
     assert.equal(mine.recent_speech.length, 1);
     assert.deepEqual(mine.recent_speech[0].ai_identity, view.messages[0].ai_identity);
-    f.advance(30_000);
+    // 这里测试的是两人仍在看桌时旧版 AI 的迟到语义。没有玩家轮询时，
+    // 分进程连接会先失效并取消该回合，另由 authority-lease-in-hand 覆盖。
+    const beforeWait = f.now();
+    for (let i = 0; i < 6; i++) {
+      f.advance(5000);
+      await Promise.all([f.view(a), f.view(b)]);
+    }
+    assert.equal(f.now() - beforeWait, 30_000);
+    assert.equal(f.surface.orchestrator.rooms.events.some(e => e.type === "SEAT_CONNECTION_CLOSED"), false);
     resultOf(await f.model(tokenB, "ai.resolve", { turn_id: startedB.started.turn_id, decision: "public_speech", text: "旧路径同手迟到仍可公开" }));
     view = await f.view(b);
     assert.equal(view.messages.length, 2);

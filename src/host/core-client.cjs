@@ -54,11 +54,22 @@ class HttpCoreClient {
     this.transport = "http";
   }
 
-  async dispatch(command, params = {}, { signal } = {}) {
+  games() { return this.request("/games", "list", {}); }
+  previewInvite(code) { return this.request("/games", "preview_invite", { invite_code: code }); }
+
+  playerProfile(action, params) {
+    return this.request("/player", action, params);
+  }
+
+  dispatch(command, params = {}, { signal } = {}) {
+    return this.request("/command", command, params, signal);
+  }
+
+  async request(route, command, params, signal) {
     checkCancellation(signal);
     let response;
     try {
-      response = await this.fetchImpl(`${this.origin}/command`, {
+      response = await this.fetchImpl(`${this.origin}${route}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -107,6 +118,13 @@ class InProcessCoreClient {
     }
     this.surface = surface;
     this.transport = "in_process";
+  }
+
+  async games() { return this.surface.games(); }
+  async previewInvite(code) { return this.surface.previewInvite(code); }
+
+  async playerProfile(action, params) {
+    return this.surface.playerProfile(action, params);
   }
 
   // 仍然是 async。调用方不该因为换了传输就要改写 await——那会让「两种实现可互换」

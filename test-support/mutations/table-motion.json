@@ -1,0 +1,122 @@
+{
+  "name": "table-motion",
+  "note": "落点、显隐和声音必须跟随同一批已确认动作。基于空席、跨街收池、消息和多人分池反例。",
+  "test": "test/table-effects.test.cjs",
+  "mutations": [
+    {
+      "id": "dealer-start",
+      "file": "web/table/table-motion.js",
+      "find": "findIndex(seat => seat.is_dealer) + 1",
+      "replace": "findIndex(seat => seat.is_dealer)"
+    },
+    {
+      "id": "deal-all",
+      "file": "web/table/table-motion.js",
+      "find": "seats.filter(seat => seat.in_hand)",
+      "replace": "seats.slice()"
+    },
+    {
+      "id": "third-card-too-soon",
+      "file": "web/table/table-motion.js",
+      "find": "[0, 102, 202]",
+      "replace": "[0, 102, 112]"
+    },
+    {
+      "id": "fold-two-only",
+      "file": "web/table/table-motion.js",
+      "find": "i < (three ? 3 : 2)",
+      "replace": "i < 2"
+    },
+    {
+      "id": "flip-replaces-backs",
+      "file": "web/table/table-motion.js",
+      "find": "back.dataset.effect = \"flip\";",
+      "replace": "back.dataset.effect = \"deal\";"
+    },
+    {
+      "id": "slot-order",
+      "file": "web/table/table-effects.js",
+      "find": "item.seat_index + 1 === move.seat",
+      "replace": "item.seat_index === move.seat"
+    },
+    {
+      "id": "overlap-stakes",
+      "file": "web/table/table-effects.js",
+      "find": "pot, delay, false, move.cue",
+      "replace": "pot, 0, false, move.cue"
+    },
+    {
+      "id": "repeat-badge",
+      "file": "web/table/table-effects.js",
+      "find": "const latest = !moves.slice(i + 1)",
+      "replace": "const latest = true || !moves.slice(i + 1)"
+    },
+    {
+      "id": "remove-caption-cancel",
+      "file": "web/table/table-effects.js",
+      "find": "if (captionSeat && captions.has(captionSeat))",
+      "replace": "if (false && captionSeat && captions.has(captionSeat))"
+    },
+    {
+      "id": "expose-others-look",
+      "file": "web/table/table-effects.js",
+      "find": "three && seat.seat_id === next.viewer",
+      "replace": "three"
+    },
+    {
+      "id": "payout-before-exposure",
+      "file": "web/table/table-effects.js",
+      "find": "cover(delay + beats.flip);",
+      "replace": "cover(delay);"
+    },
+    {
+      "id": "multi-stack",
+      "file": "web/table/table-effects.js",
+      "find": "winners.length === 2 ? beats.split : beats.multi",
+      "replace": "beats.split"
+    },
+    {
+      "id": "audio-two-only",
+      "file": "web/table/table-foley.js",
+      "find": "if (shares === 2) stack",
+      "replace": "if (shares >= 2) stack"
+    },
+    {
+      "id": "ai-no-delay",
+      "file": "web/table/table-effects.js",
+      "find": "}], 390, speechDelay);",
+      "replace": "}], 390, 0);"
+    },
+    {
+      "id": "last-visual",
+      "file": "web/table/table-effects.js",
+      "find": "if (last || urgent) animate",
+      "replace": "if (urgent) animate"
+    },
+    {
+      "id": "practice-ahead",
+      "file": "web/table/practice.mjs",
+      "find": "flips.at(-1) + beats.flip",
+      "replace": "flips.at(-1) + 170",
+      "test": "test/practice-feedback.test.cjs"
+    },
+    {
+      "id": "skip-stale",
+      "file": "web/table/table-effects.js",
+      "find": "      cleanup();\n    }\n  }\n  function reset()",
+      "replace": "      void cleanup;\n    }\n  }\n  function reset()"
+    },
+    {
+      "id": "turn-covered-back",
+      "file": "web/table/table-effects.js",
+      "find": ".querySelectorAll(\".card-face:not(.back)\")",
+      "replace": ".querySelectorAll(\".card-face\")"
+    },
+    {
+      "id": "start-before-samples",
+      "file": "web/table/table-effects.js",
+      "find": "if (batch) batch.sounds.push(start);",
+      "replace": "if (batch) start(audio.currentTime);"
+    }
+  ]
+}

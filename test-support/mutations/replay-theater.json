@@ -1,0 +1,85 @@
+{
+  "name": "replay-theater",
+  "mutations": [
+    {
+      "id": "ledger",
+      "file": "src/authority/table-orchestrator.cjs",
+      "test": "test/table-orchestrator.test.cjs",
+      "find": "paid: hand.seats[index].total_commitment, kind",
+      "replace": "paid: 1, kind",
+      "note": "短筹码强制投入与真实盲注不同"
+    },
+    {
+      "id": "raw-seat",
+      "file": "web/table/hand-library.mjs",
+      "test": "test/replay-theater.test.cjs",
+      "find": "seats.push({ seat: row.seat, start: row.start, end: row.end, net: row.net });",
+      "replace": "seats.push({ ...row });",
+      "note": "把座位身份、昵称和额外字段一起带进了下载文件"
+    },
+    {
+      "id": "untrusted-post",
+      "file": "web/table/hand-library.mjs",
+      "test": "test/replay-theater.test.cjs",
+      "find": "posted.push({ seat: row.seat, paid: p.paid, kind: p.kind });",
+      "replace": "posted.push(p);",
+      "note": "底注记录未剔除额外字段"
+    },
+    {
+      "id": "street",
+      "file": "web/table/replay-theater.mjs",
+      "test": "test/replay-theater.test.cjs",
+      "find": "board: hand.board.slice(0, shown)",
+      "replace": "board: hand.board",
+      "note": "提前显示尚未发出的公共牌"
+    },
+    {
+      "id": "uncalled",
+      "file": "web/table/replay-theater.mjs",
+      "test": "test/replay-theater.test.cjs",
+      "find": "stack: s.end, net: s.net",
+      "replace": "stack: get(s.seat).stack, net: s.net",
+      "note": "忽略结算的派奖与退款"
+    },
+    {
+      "id": "lost",
+      "file": "web/table/replay-theater.mjs",
+      "test": "test/replay-theater.test.cjs",
+      "find": "!hand.omitted && !!hand.opening",
+      "replace": "!!hand.opening",
+      "note": "缺失动作时猜测中间余额"
+    },
+    {
+      "id": "accounting",
+      "file": "web/table/replay-theater.mjs",
+      "test": "test/replay-theater.test.cjs",
+      "find": "get(s.seat).stack > s.end",
+      "replace": "false",
+      "note": "未核对少计投入"
+    },
+    {
+      "id": "ai-identity",
+      "file": "web/table/ai-usage.mjs",
+      "test": "test/ai-usage-hand.test.cjs",
+      "find": "entry.seat_id !== me.seat_id || entry.hand_index !== hand",
+      "replace": "entry.hand_index !== hand",
+      "note": "把同手对手发言算入本席"
+    },
+    {
+      "id": "ai-hidden",
+      "file": "web/table/ai-usage.mjs",
+      "test": "test/ai-usage-hand.test.cjs",
+      "find": "entry.hidden !== false",
+      "replace": "false",
+      "note": "把隐藏发言当成本页可见"
+    },
+    {
+      "id": "ai-quota",
+      "file": "web/table/ai-usage.mjs",
+      "test": "test/ai-usage-hand.test.cjs",
+      "find": "\"评估 \" + u.hand_calls + \" 次\"",
+      "replace": "\"评估 \" + u.calls + \" 次\"",
+      "note": "把整场次数当成单手次数"
+    }
+  ]
+}

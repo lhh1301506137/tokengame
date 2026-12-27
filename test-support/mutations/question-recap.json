@@ -1,0 +1,146 @@
+{
+  "name": "question-recap",
+  "note": "结算提问的步骤范围、席位边界、返回与清理",
+  "mutations": [
+    {
+      "id": "recap-ask-nonnegative",
+      "file": "web/table/table-experience.js",
+      "find": "asked >= 0 && asked <= start",
+      "replace": "asked <= start",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-ask-start",
+      "file": "web/table/table-experience.js",
+      "find": "asked >= 0 && asked <= start",
+      "replace": "asked >= 0",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-ask-order",
+      "file": "web/table/table-experience.js",
+      "find": "span(\"排队期间\", asked, start);",
+      "replace": "span(\"排队期间\", start, start);",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-actual-start",
+      "file": "web/table/table-experience.js",
+      "find": "span(\"评估期间\", start, published);",
+      "replace": "span(\"评估期间\", 0, published);",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-follow-not-before",
+      "file": "web/table/table-experience.js",
+      "find": "i > published && f.actor === chair",
+      "replace": "i >= published && f.actor === chair",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-require-owner",
+      "file": "web/table/table-experience.js",
+      "find": "me?.is_viewer !== true || !me.player_id",
+      "replace": "!me.player_id",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-seat-proof",
+      "file": "web/table/table-experience.js",
+      "find": "s.seat_id === me.seat_id && s.seat === me.seat_index + 1)) return [];",
+      "replace": "s.seat === me.seat_index + 1)) return [];",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-duplicate-row",
+      "file": "web/table/table-experience.js",
+      "find": "for (const key of duplicate) entries.delete(key);",
+      "replace": "",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-settled-only",
+      "file": "web/table/table-experience.js",
+      "find": "view.hand.status === \"complete\" && !view.room.hand_active ? view.question_progress",
+      "replace": "!view.room.hand_active ? view.question_progress",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-progress-matching-hand",
+      "file": "web/table/table-experience.js",
+      "find": "view.hand?.hand_id === hand.hand_id &&\n      view.hand.status",
+      "replace": "view.hand.status",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-progress-when-active",
+      "file": "web/table/table-experience.js",
+      "find": "&& !view.room.hand_active ? view.question_progress",
+      "replace": "? view.question_progress",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-skip-left",
+      "file": "web/table/table-experience.js",
+      "find": "hand.hand_index && !m.seat_departed && m.seat_index === me.seat_index",
+      "replace": "hand.hand_index && m.seat_index === me.seat_index",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-old-seat",
+      "file": "web/table/table-experience.js",
+      "find": "&& m.seat_index === me.seat_index;",
+      "replace": ";",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-reply-same-hand",
+      "file": "web/table/table-experience.js",
+      "find": "(answer.review_steps && answer.review_steps.hand_id !== hand.hand_id)",
+      "replace": "false",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-order",
+      "file": "web/table/table-experience.js",
+      "find": "rows.sort((a,b) => a.key - b.key)",
+      "replace": "rows.sort((a,b) => b.key - a.key)",
+      "test": "test/question-recap.test.cjs"
+    },
+    {
+      "id": "recap-skip-early",
+      "file": "web/table/table-experience.js",
+      "find": "renderPrompts(settled ? reviewPrompts",
+      "replace": "renderPrompts(true ? reviewPrompts",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "recap-stale-link",
+      "file": "web/table/table-experience.js",
+      "find": " || jumpButtons.get(jump) !== button",
+      "replace": "",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "recap-heartbeat",
+      "file": "web/table/table-experience.js",
+      "find": "if (promptKey === signature) return;",
+      "replace": "",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "recap-return",
+      "file": "web/table/table-experience.js",
+      "find": "button.scrollIntoView({block:\"center\"});",
+      "replace": "",
+      "test": "test/review-note-continuity.test.cjs"
+    },
+    {
+      "id": "recap-close-clear",
+      "file": "web/table/table-experience.js",
+      "find": "showDecider(null);\n      clearPrompts();\n      showContext([]);\n      // 关窗",
+      "replace": "showDecider(null);\n      showContext([]);\n      // 关窗",
+      "test": "test/review-note-continuity.test.cjs"
+    }
+  ]
+}

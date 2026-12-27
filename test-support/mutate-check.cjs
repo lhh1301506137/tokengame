@@ -5,6 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const { planMutation } = require("./mutation-target.cjs");
 
 // 单独一个类，好让下面的 catch 把「语法错」和「测试真的失败了」分开。
 class SyntaxCheckFailed extends Error {}
@@ -47,12 +48,9 @@ if (!fs.existsSync(path.join(__dirname, "..", testFile))) {
 const target = path.join(__dirname, "..", rel);
 const original = fs.readFileSync(target, "utf8");
 
-if (!original.includes(needle)) {
-  process.stdout.write(`ABORT 查找串不存在，变异没生效: ${needle}\n`);
-  process.exit(2);
-}
-if (needle === replacement) {
-  process.stdout.write("ABORT 查找串与替换串相同，这是空变异\n");
+const plan = planMutation(original, needle, replacement);
+if (plan.issue) {
+  process.stdout.write(`ABORT ${plan.issue}，无法执行变异\n`);
   process.exit(2);
 }
 
@@ -94,7 +92,7 @@ function hasFileLevelFailures(out) {
 
 let verdict = "UNKNOWN";
 try {
-  fs.writeFileSync(target, original.replace(needle, replacement));
+  fs.writeFileSync(target, plan.changed);
   // 变异必须仍然是合法 JavaScript。删掉 `if (...) {` 这类行会破坏花括号配对，产出的是
   // 「整文件语法错」，那会让每个测试都失败——看起来像杀掉，实际什么行为都没测到。
   //

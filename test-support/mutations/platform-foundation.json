@@ -1,0 +1,195 @@
+{
+  "name": "platform-foundation",
+  "note": "只在隔离副本验证房间回收、账本守恒、旧席同意、聊天与幂等快照、同步读取和兼容回退。",
+  "mutations": [
+    {
+      "id": "confirm-after-expiry",
+      "file": "src/authority/command-surface.cjs",
+      "find": "\"room.confirm_public_scope\", \"chat.say\", \"ai.set_mode\"",
+      "replace": "\"chat.say\", \"ai.set_mode\"",
+      "test": "test/platform-seat-lifecycle.test.cjs"
+    },
+    {
+      "id": "confirm-after-leave",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "if (this.rooms.requireSeat(input.seatId).privacy_fence) throw new ProbeError(\"seat_leaving\", 409);",
+      "replace": "void 0;",
+      "test": "test/platform-seat-lifecycle.test.cjs"
+    },
+    {
+      "id": "released-seat-still-bound",
+      "file": "src/authority/room-store.cjs",
+      "find": "seat.state === \"RELEASED\" ? \"UNBOUND\" : this.bindings.get(seat.player_id).state",
+      "replace": "this.bindings.get(seat.player_id)?.state ?? \"UNBOUND\"",
+      "test": "test/platform-seat-lifecycle.test.cjs"
+    },
+    {
+      "id": "keep-retired-routes",
+      "file": "src/authority/room-directory.cjs",
+      "find": "if (this.seats.get(seatId) === surface) this.seats.delete(seatId);",
+      "replace": "void 0;",
+      "test": "test/platform-seat-lifecycle.test.cjs"
+    },
+    {
+      "id": "keep-retired-ai",
+      "file": "src/authority/table-orchestrator.cjs",
+      "find": "this.ai.seats.delete(seatId);",
+      "replace": "void 0;",
+      "test": "test/platform-seat-lifecycle.test.cjs"
+    },
+    {
+      "id": "unbounded-released",
+      "file": "src/authority/room-store.cjs",
+      "find": "this.#released.length > RELEASED_SEAT_LIMIT",
+      "replace": "false",
+      "test": "test/platform-seat-lifecycle.test.cjs"
+    },
+    {
+      "id": "rewrite-ledger-on-first",
+      "file": "src/authority/action-ledger.cjs",
+      "find": "envelope: structuredClone(envelope)",
+      "replace": "envelope",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "rewrite-ledger-on-second",
+      "file": "src/authority/action-ledger.cjs",
+      "find": "structuredClone(recorded.envelope)",
+      "replace": "recorded.envelope",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "audit-room-alias",
+      "file": "src/authority/command-surface.cjs",
+      "find": "structuredClone(o.rooms.events)",
+      "replace": "o.rooms.events.slice()",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "audit-ai-alias",
+      "file": "src/authority/command-surface.cjs",
+      "find": "structuredClone(o.ai.events)",
+      "replace": "o.ai.events.slice()",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "command-not-registered",
+      "file": "src/authority/command-surface.cjs",
+      "find": "!Object.hasOwn(this.handlers, name)",
+      "replace": "!this.handlers[name]",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "reclone-history",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "const recent = this.#recentSpeech.slice();",
+      "replace": "const recent = this.publicTimeline().slice(-MODEL_SPEECH_LIMIT);",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "speech-window-reset",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "this.#speechTotal = 0;",
+      "replace": "void 0;",
+      "test": "test/model-context.test.cjs"
+    },
+    {
+      "id": "mixed-rooms",
+      "file": "src/authority/player-wallet.cjs",
+      "find": "if (!room || seat?.room_id !== room || typeof seat.seat_id",
+      "replace": "if (!room || typeof seat.seat_id",
+      "test": "test/player-wallet.test.cjs"
+    },
+    {
+      "id": "wallet-stored-room",
+      "file": "src/authority/player-wallet.cjs",
+      "find": "entry.player !== seat.player_id || entry.room !== room",
+      "replace": "entry.player !== seat.player_id",
+      "test": "test/player-wallet.test.cjs"
+    },
+    {
+      "id": "no-wallet-conservation",
+      "file": "src/authority/player-wallet.cjs",
+      "find": "delta !== 0n || (replayed",
+      "replace": "(replayed",
+      "test": "test/player-wallet.test.cjs"
+    },
+    {
+      "id": "replayed-duplicate",
+      "file": "src/authority/player-wallet.cjs",
+      "find": " || seen.has(seat.seat_id)",
+      "replace": "",
+      "test": "test/player-wallet.test.cjs"
+    },
+    {
+      "id": "replayed-mixed",
+      "file": "src/authority/player-wallet.cjs",
+      "find": " || (replayed && replayed !== entries.length)",
+      "replace": "",
+      "test": "test/player-wallet.test.cjs"
+    },
+    {
+      "id": "refund-multi-room",
+      "file": "src/authority/player-wallet.cjs",
+      "find": "!room || seats.some(seat => seat?.room_id !== room)",
+      "replace": "!room",
+      "test": "test/player-wallet.test.cjs"
+    },
+    {
+      "id": "zero-debit",
+      "file": "src/authority/player-wallet.cjs",
+      "find": "!Number.isSafeInteger(amount) || amount <= 0",
+      "replace": "!Number.isSafeInteger(amount) || amount < 0",
+      "test": "test/player-wallet.test.cjs"
+    },
+    {
+      "id": "no-table-grouping",
+      "file": "src/host/table-web-host.cjs",
+      "find": "include_table_revision: true",
+      "replace": "include_table_revision: false",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "stale-frame-revision",
+      "file": "src/host/table-web-host.cjs",
+      "find": "frame.hand_revision === (projection.public_hand?.revision ?? null) &&",
+      "replace": "true &&",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "ignore-room-revision",
+      "file": "src/host/table-web-host.cjs",
+      "find": "frame?.table_revision === projection.table_revision",
+      "replace": "frame != null",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "ignore-seat-order",
+      "file": "src/host/table-web-host.cjs",
+      "find": "state?.seat_id === seats[i].seat_id",
+      "replace": "true",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "broadcast-confirmations",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "seatId === viewerSeatId && { public_scope_confirmation: state.public_scope_confirmation }",
+      "replace": "true && { public_scope_confirmation: state.public_scope_confirmation }",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "leak-active-id",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "active: state.active_turn_id !== null,",
+      "replace": "active: state.active_turn_id !== null, active_turn_id: state.active_turn_id,",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "legacy-no-viewer",
+      "file": "src/host/table-web-host.cjs",
+      "find": "const legacy = !Object.hasOwn(projection, \"table_revision\") &&",
+      "replace": "const legacy =",
+      "test": "test/table-view-frame.test.cjs"
+    }
+  ]
+}

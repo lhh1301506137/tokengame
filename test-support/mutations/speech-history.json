@@ -1,0 +1,174 @@
+{
+  "name": "speech-history",
+  "notes": "起评阶段、结算和过时状态分开。键盘回看、同步保护、焦点恢复与关闭。",
+  "mutations": [
+    {
+      "id": "after-hand",
+      "file": "web/table/table-experience.js",
+      "needle": "now > index || (now === index",
+      "replacement": "false || (now === index",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "at-settlement",
+      "file": "web/table/table-experience.js",
+      "needle": "now === index && status === \"complete\"",
+      "replacement": "now === index && false",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "based-on-settlement",
+      "file": "web/table/table-experience.js",
+      "needle": "message.based_on_settlement === true ? \"结算后\"",
+      "replacement": "false ? \"结算后\"",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "true-only",
+      "file": "web/table/table-experience.js",
+      "needle": "message.based_on_settlement === true ? \"结算后\"",
+      "replacement": "message.based_on_settlement ? \"结算后\"",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "origin-only",
+      "file": "web/table/table-experience.js",
+      "needle": "speechStage(message.based_on_street, view.room?.game_id)",
+      "replacement": "speechStage(view.hand?.street, view.room?.game_id)",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "late-label",
+      "file": "web/table/table-experience.js",
+      "needle": "message.late ? \"发言时已换阶段\"",
+      "replacement": "false ? \"发言时已换阶段\"",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "stage-allowlist",
+      "file": "web/table/table-experience.js",
+      "needle": "!game || game === \"zhajinhua\"",
+      "replacement": "true",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "round-cap",
+      "file": "web/table/table-experience.js",
+      "needle": "/^round_([1-9]|10)$/.exec(street)",
+      "replacement": "/^round_([1-9]|10|11)$/.exec(street)",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "private",
+      "file": "web/table/table-experience.js",
+      "needle": "(message.channel != null && message.channel !== \"TABLE_PUBLIC\")",
+      "replacement": "false",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "no-zero",
+      "file": "web/table/table-experience.js",
+      "needle": "if (!index) return {stage:",
+      "replacement": "if (false) return {stage:",
+      "test": "test/table-experience.test.cjs"
+    },
+    {
+      "id": "reuse-messages",
+      "file": "web/table/table.js",
+      "needle": "if (chat.review) syncSpeechReview();",
+      "replacement": "",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "press-no-wager",
+      "file": "web/table/table.js",
+      "needle": "if (state.timeline?.review) focusTableActions();",
+      "replacement": "if (state.timeline?.review) act(\"hand.act\",{});",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "anchor",
+      "file": "web/table/table.js",
+      "needle": "followingLatest = !chat.review && (unread",
+      "replacement": "followingLatest = (unread",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "unchanged-seat",
+      "file": "web/table/table.js",
+      "needle": "message.seat_id !== seat || message.hand_index !== hand || !validReviewRow",
+      "replacement": "message.hand_index !== hand || !validReviewRow",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "unchanged-hand",
+      "file": "web/table/table.js",
+      "needle": "message.seat_id !== seat || message.hand_index !== hand || !validReviewRow",
+      "replacement": "message.seat_id !== seat || !validReviewRow",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "stale-label",
+      "file": "web/table/table.js",
+      "needle": "const label = stale ? \"正在同步 · 牌况待确认\"",
+      "replacement": "const label = false ? \"正在同步 · 牌况待确认\"",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "visibility",
+      "file": "web/table/table.js",
+      "needle": "if (reset && prior?.review) clearSpeechReview();",
+      "replacement": "",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "rebind-focus",
+      "file": "web/table/table.js",
+      "needle": "reading && document.activeElement === reading",
+      "replacement": "reading",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "retain-focus",
+      "file": "web/table/table.js",
+      "needle": "if (refocus && state.timeline.review",
+      "replacement": "if (false && state.timeline.review",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "reopen",
+      "file": "web/table/table.js",
+      "needle": "chat.rows.get(sequence) !== row || row._seq",
+      "replacement": "row._seq",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "exit",
+      "file": "web/table/table.js",
+      "needle": "el(\"speech-review-origin\").textContent = \"\";",
+      "replacement": "",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "track",
+      "file": "web/table/table.js",
+      "needle": "review: reset ? null : prior.review,",
+      "replacement": "review: null,",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "highlight",
+      "file": "web/table/table.js",
+      "needle": "if (row) delete row.dataset.review;",
+      "replacement": "",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "show-button",
+      "file": "web/table/table.js",
+      "needle": "source.type = \"button\";",
+      "replacement": "source.type = \"submit\";",
+      "test": "test/table-speech-navigation.test.cjs"
+    }
+  ]
+}

@@ -11,7 +11,7 @@
 //
 //   1. 归属。按 seat_id 分组，不靠名字匹配——名字会重、会改，seat_id 不会。
 //   2. 顺序。用权威的 sequence，页面不重排。四个视图必须以同一顺序看到同一批发言。
-//   3. 约 10 秒后退出。这一条是几何要求的另一面：气泡不退出就会一直压在牌面上，而
+//   3. 换手或超过 10 秒后退出。这一条是几何要求的另一面：气泡不退出就会一直压在牌面上，而
 //      「压住了」这件事在窄屏上不可能靠缩小解决。
 //
 // 退出时刻由投影从权威时间算，不用客户端 setTimeout。理由是 state-management.md 那条
@@ -79,6 +79,24 @@ function seat(view, seatId) {
   assert.ok(found !== undefined, `没有这一席: ${seatId}`);
   return found;
 }
+
+test("离桌后的隐藏项按原身份逐层恢复，不与同位置新人共用控制", () => {
+  const extra = { playerId: "retired", event: { locally_hidden_for_viewer: true }, payload: { seat_index: 1 } };
+  const timeline = [
+    speech(1, "old", "PLAYER", "一", NOW, extra),
+    speech(2, "old", "SEAT_AI", "二", NOW, extra),
+    speech(3, "seat-2", "PLAYER", "三", NOW, { playerId: "player-2" }),
+  ];
+  const project = hidden => build(timeline, { extra: { localHidden: hidden } }).messages;
+  const both = project({ players: ["retired"], ais: ["old"], seats: ["old"] });
+  assert.deepEqual(both.map(m => m.restore_targets), [["player"], ["ai", "seat"], undefined]);
+  assert.deepEqual(both.map(m => m.seat_index), [1, 1, 1]);
+  assert.deepEqual(both.map(m => m.text), ["一", "二", "三"]);
+  assert.deepEqual(project({ seats: ["old"] }).map(m => m.restore_targets), [undefined, ["seat"], undefined]);
+  assert.deepEqual(project({}).map(m => m.restore_targets), [undefined, undefined, undefined]);
+  timeline[0].locally_hidden_for_viewer = false;
+  assert.equal(project({ players: ["retired"] })[0].restore_targets, undefined);
+});
 
 test("座位旁聊天：发言按 seat_id 归属到对应席位，不落到别席", () => {
   const view = build([
@@ -159,6 +177,38 @@ test("座位旁聊天：退出阈值在 10 秒量级，且边界内的那条还�
 
   const outside = build([speech(1, "seat-1", "PLAYER", "边界外", NOW - (ttl + 1))]);
   assert.equal(seat(outside, "seat-1").recent_speech.length, 0, "阈值外的那条没有退出");
+});
+
+test("座位旁聊天：手号零代表开局前，第一手开始后只留历史，当前手照常按时退出", () => {
+  const opening = speech(1, "seat-1", "PLAYER", "准备好了", NOW - 100, { payload: { hand_index: 0 } });
+  const roomState = { ...roomWith(["seat-1"]), hand_index: 0, hand_active: false };
+  const current = speech(2, "seat-1", "SEAT_AI", "开局了", NOW, { payload: { hand_index: 1 } });
+  const history = [opening, current];
+  const waiting = build(history, { extra: { roomState } });
+  assert.deepEqual(seat(waiting, "seat-1").recent_speech.map(m => m.sequence), [1]);
+  const started = build(history);
+  assert.deepEqual(started.messages.map(m => m.hand_index), [0, 1]);
+  assert.deepEqual(seat(started, "seat-1").recent_speech.map(m => m.sequence), [2]);
+  const atLimit = build(history, { now: NOW + viewModel.SEAT_SPEECH_TTL_MS });
+  assert.deepEqual(seat(atLimit, "seat-1").recent_speech.map(m => m.sequence), [2]);
+  const expired = build(history, { now: NOW + viewModel.SEAT_SPEECH_TTL_MS + 1 });
+  assert.deepEqual(seat(expired, "seat-1").recent_speech, []);
+  assert.deepEqual(expired.messages, started.messages);
+});
+
+test("座位旁聊天：缺少房间或消息手号时沿用旧版时限，不把缺失推断成开局前", () => {
+  const history = [
+    speech(1, "seat-1", "PLAYER", "旧版发言", NOW - 300),
+    speech(2, "seat-1", "SEAT_AI", "带手号的发言", NOW - 200, { payload: { hand_index: 5 } }),
+    speech(3, "seat-1", "PLAYER", "手号异常", NOW - 100, { payload: { hand_index: -1 } }),
+  ];
+  const roomState = roomWith(["seat-1"]);
+  delete roomState.hand_index;
+  const legacy = build(history, { extra: { roomState } });
+  assert.deepEqual(seat(legacy, "seat-1").recent_speech.map(m => m.sequence), [1, 2, 3]);
+  roomState.hand_index = -1;
+  assert.deepEqual(seat(build(history, { extra: { roomState } }), "seat-1").recent_speech, seat(legacy, "seat-1").recent_speech);
+  assert.deepEqual(seat(build(history), "seat-1").recent_speech.map(m => m.sequence), [1, 3]);
 });
 
 test("座位旁聊天：每条带 age_ms，页面据此做淡出而不用自己记时钟", () => {

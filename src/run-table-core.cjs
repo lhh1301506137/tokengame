@@ -44,6 +44,7 @@ async function main() {
   const token = process.env.TOKENGAME_AUTHORITY_TOKEN || DEFAULT_AUTHORITY_TOKEN;
 
   const service = createCommandServer({
+    walletFile: process.env.TOKENGAME_WALLET_FILE || require("./authority/player-wallet.cjs").DEFAULT_WALLET_FILE,
     internalToken: token,
     // 到期驱动保持默认开启。守护进程正是它存在的场合：没有客户端轮询时，
     // Ready 倒计时、行动截止与 120 秒保留窗仍然必须自己走完。

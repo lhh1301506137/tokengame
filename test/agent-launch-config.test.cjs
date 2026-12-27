@@ -24,6 +24,31 @@ function compileFixture(file, args) {
   fs.writeFileSync(args.find(arg => arg.startsWith("/out:")).slice(5), "compiled fixture - not executable");
   return { status: 0, signal: null, stdout: "", stderr: "" };
 }
+
+test("Claude准备命令生成独立v2实例，完整预检不启动宿主或修改认证", win, t => {
+  const f = setup(t), directory = path.join(f.directory, "claude-prepared");
+  const env = { ...f.env, ANTHROPIC_API_KEY: "synthetic-secret" }, before = { ...env };
+  const result = prepareAgent({ host: "claude_code", executable: f.executable, cwd: f.directory, directory }, env, { compile: compileFixture });
+  const value = JSON.parse(fs.readFileSync(result.file, "utf8"));
+  assert.equal(value.schema, "tokengold.agent.launch.v2"); assert.equal(value.host, "claude_code");
+  assert.equal(value.instance.port, 7811); assert.equal(value.instance.state_directory, path.join(directory, "state"));
+  assert.equal(Object.hasOwn(value, "config_cwd"), false); assert.deepEqual(env, before);
+  const out = output(); assert.equal(checkMain(["--json", "--config", result.file], { ...out, env }), 0);
+  const checked = JSON.parse(out.log.stdout); assert.equal(checked.claude_started, false); assert.equal(checked.real_model_calls, 0);
+  assert.equal(checked.status, "configuration_checks_passed"); assert.doesNotMatch(fs.readFileSync(result.file, "utf8"), /synthetic-secret|API_KEY/);
+  for (const [name, change, failingCheck] of [
+    ["wrapper", { executable: path.join(f.directory, "claude.ps1") }, "executable"],
+    ["overlap", { instance: { ...value.instance, state_directory: value.managed_package } }, "factory"],
+  ]) {
+    const variant = path.join(f.directory, name + ".json");
+    if (name === "wrapper") fs.writeFileSync(change.executable, "# synthetic wrapper");
+    fs.writeFileSync(variant, JSON.stringify({ ...value, ...change }));
+    const bad = output(); assert.equal(checkMain(["--json", "--config", variant], { ...bad, env }), 1);
+    const report = JSON.parse(bad.log.stdout);
+    assert.equal(report.checks.find(row => row.id === failingCheck).status, "fail");
+    assert.equal(report.real_model_calls, 0);
+  }
+});
 function cleanEnvironment(directory) {
   return { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("TOKENGAME_"))), LOCALAPPDATA: directory };
 }

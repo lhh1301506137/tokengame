@@ -32,6 +32,58 @@ function action(hand, playerId, type) {
   return hand.legalActions(playerId).find((entry) => entry.type === type);
 }
 
+function checkToShowdown(hand) {
+  while (hand.status === "active") {
+    hand.act({ playerId: hand.seats[hand.actorIndex].id, type: "check" });
+  }
+}
+
+test("小盲弃牌不产生边池，共同牌平分单池且只分一次零头", () => {
+  const hand = new HoldemHand({
+    seats: ["a", "b", "c"].map(id => ({ id, stack: 200 })),
+    deck: stackedDeck(["2d", "3d", "4d", "5d", "6d", "7d", "8c", "Th", "Jh", "Qh", "8s", "Kh", "9s", "Ah"]),
+  });
+  hand.act({ playerId: "a", type: "raise", amount: 6 });
+  hand.act({ playerId: "b", type: "fold" });
+  hand.act({ playerId: "c", type: "call" });
+  checkToShowdown(hand);
+  const { pots, refunds } = hand.publicProjection().settlement;
+  assert.equal(pots.length, 1);
+  assert.equal(pots[0].amount, 13);
+  assert.equal(pots[0].cap, 6);
+  assert.deepEqual(pots[0].contributor_ids, ["a", "b", "c"]);
+  assert.deepEqual(pots[0].eligible_player_ids, ["a", "c"]);
+  assert.deepEqual(pots[0].awards, [
+    { player_id: "c", amount: 7, odd_chip: true },
+    { player_id: "a", amount: 6, odd_chip: false },
+  ]);
+  assert.deepEqual(refunds, []);
+});
+
+test("弃牌的死钱合入主池，短码全下仍隔开真实边池", () => {
+  const hand = makeHand([200, 200, 5, 200], { smallBlind: 1, bigBlind: 2 });
+  hand.act({ playerId: "d", type: "raise", amount: 10 });
+  hand.act({ playerId: "a", type: "call" });
+  hand.act({ playerId: "b", type: "fold" });
+  hand.act({ playerId: "c", type: "call" });
+  checkToShowdown(hand);
+  const pots = hand.publicProjection().settlement.pots;
+  assert.deepEqual(pots.map(p => [p.amount, p.cap, p.eligible_player_ids]), [
+    [16, 5, ["a", "c", "d"]], [10, 10, ["a", "d"]],
+  ]);
+});
+
+test("全员弃给加注者时，单双盲归同一池，未跟注的部分单独退款", () => {
+  const hand = makeHand([200, 200, 200], { smallBlind: 1, bigBlind: 2 });
+  hand.act({ playerId: "a", type: "raise", amount: 6 });
+  hand.act({ playerId: "b", type: "fold" });
+  hand.act({ playerId: "c", type: "fold" });
+  const { pots, refunds } = hand.publicProjection().settlement;
+  assert.deepEqual(pots.map(p => p.amount), [5]);
+  assert.deepEqual(refunds, [{ player_id: "a", amount: 4 }]);
+  assert.equal(hand.seatById("a").stack, 203);
+});
+
 test("短额大盲仍建立完整大盲下注额，后位按完整大盲跟注与最小加注", () => {
   const hand = makeHand([200, 200, 3]);
 

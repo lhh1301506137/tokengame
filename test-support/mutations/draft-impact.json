@@ -1,0 +1,174 @@
+{
+  "name": "draft-impact",
+  "notes": "保存前两游戏对比、继承来源、敏感文字、无效基线和清理。仅在临时副本运行。",
+  "mutations": [
+    {
+      "id": "draft-empty",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "if (same(rules.validateProfileContent(base, { stored:true }), edited)) return null;",
+      "replacement": "void 0;",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-baseline",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "const base = profile?.content ?? rules.defaultProfileContent();",
+      "replacement": "const base = rules.defaultProfileContent();",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-game",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "snapshot(resolveDraft(edited, id), edited)",
+      "replacement": "snapshot(resolveDraft(edited, \"holdem\"), edited)",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-old",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "profile ? effective(profile, id) : snapshot(resolveDraft(base, id), base)",
+      "replacement": "snapshot(resolveDraft(edited, id), edited)",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-voice",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "from.source !== to.source",
+      "replacement": "false",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-equal",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "return to.startsWith(\"全局\") ? \"继承全局\" : \"改为专属\";",
+      "replacement": "return \"继承全局\";",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-avatar",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "if (key === \"avatar\") return to.endsWith(\"跟随昵称\")",
+      "replacement": "if (key === \"avatar\") return false",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-seconds",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "amount(key,to.value)",
+      "replacement": "to.value",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-leak",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "else identity.push(change(label));",
+      "replacement": "else identity.push(change(label + to.value));",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-modules",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "text:\"文本模块\", target:moduleTarget",
+      "replacement": "text:\"文本模块\" + after.modules[0]?.config.text, target:moduleTarget",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-numbers",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "[m.kind, m.name, m.config.text]",
+      "replacement": "[m.id,m.kind,m.name,m.config.text]",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-order",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "activeModules(after.modules))) identity.push",
+      "replacement": "activeModules(after.modules).sort())) identity.push",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-rev",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "profile.revision + \" 版对比\"",
+      "replacement": "1 + \" 版对比\"",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-authority",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "current.compareDraft === compareDraft",
+      "replacement": "true",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "draft-unauth",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "compareDraft && !busy && validated",
+      "replacement": "!busy && validated",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "draft-busy",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "compareDraft && !busy && validated",
+      "replacement": "compareDraft && validated",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "draft-clear",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "current = pending = null;\n    showDraftImpact(null);",
+      "replacement": "current = pending = null;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "draft-privacy",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "draftPanel.replaceChildren();",
+      "replacement": "void 0;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "draft-scope",
+      "file": "web/table/studio-companion.js",
+      "needle": "draft.games[g.id]?.companion?.[key] == null",
+      "replacement": "draft.games[g.id]?.companion?.[key] == null || draft.games[g.id]?.companion?.[key] === draft.companion?.[key]",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-inherit",
+      "file": "web/table/studio-companion.js",
+      "needle": "const styles = names(\"style\"), insights = names(\"insight\");",
+      "replacement": "const styles = names(\"style\"), insights = names(\"style\");",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-policy",
+      "file": "web/table/studio-companion.js",
+      "needle": "if (!draft.companion) {",
+      "replacement": "if (false) {",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-null-base",
+      "file": "web/table/table.js",
+      "needle": "agent.profileRevision !== (state.savedProfile?.revision ?? 0)",
+      "replacement": "agent.profileRevision !== state.savedProfile?.revision",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-unconfirmed",
+      "file": "web/table/table.js",
+      "needle": "!!state.studioConflict || !!state.studioUnconfirmed",
+      "replacement": "!!state.studioConflict",
+      "test": "test/draft-impact.test.cjs"
+    },
+    {
+      "id": "draft-conflict",
+      "file": "web/table/table.js",
+      "needle": "!!state.studioConflict || !!state.studioUnconfirmed",
+      "replacement": "!!state.studioUnconfirmed",
+      "test": "test/draft-impact.test.cjs"
+    }
+  ]
+}

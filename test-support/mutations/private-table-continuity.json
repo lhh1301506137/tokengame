@@ -1,0 +1,26 @@
+{
+  "name": "桌面助手和浏览器历史",
+  "note": "只用本机模拟测试，分开核对私测回执、在座权限和助手恢复。",
+  "mutations": [
+    { "id": "popstate-restores-obsolete-agent", "file": "web/table/table.js",
+      "find": "if (event?.type === \"popstate\") rememberManualAgentInstance(selectedAgentInstance, sessionEntry);",
+      "replace": "if (event?.type === \"popstate\") void 0;",
+      "test": "test/table-ui-layout.test.cjs", "note": "后退刷新不能悄悄换到旧的助手或重用失效的链接。" },
+    { "id": "private-cancel-forgets-owner", "file": "web/table/table.js",
+      "find": "(testing || agentRawView().state === \"checking\")",
+      "replace": "(agentRawView().state === \"checking\")",
+      "test": "test/table-wake-bootstrap.test.cjs", "note": "取消私测后原席仍可撤销，不清理其他席位。" },
+    { "id": "private-failure-closes-independent-device", "file": "src/agent/server.cjs",
+      "find": "if (independentApi) {",
+      "replace": "if (false) {",
+      "test": "test/agent-connection.test.cjs", "note": "已上桌时设备私测限流不应丢失独立的控制连接。" },
+    { "id": "private-failure-forgets-active-seat", "file": "web/table/agent-connection.mjs",
+      "find": "const apiSeat = device && readiness.companion?.host === \"api\" && activationId",
+      "replace": "const apiSeat = false && activationId",
+      "test": "test/agent-connection.test.cjs", "note": "设备私测失败后核对本机实际状态和用量，不能直接把仍运行的助手报成未连接。" },
+    { "id": "public-reply-limit-ignores-evaluation-budget", "file": "web/table/ai-usage.mjs",
+      "find": "? (cause ? 0 : Math.min(left, quota)) : null;",
+      "replace": "? (cause ? 0 : quota) : null;",
+      "test": "test/seat-budget.test.cjs", "note": "剩余评估比发言名额少时，不能向本人多报可用次数。" }
+  ]
+}

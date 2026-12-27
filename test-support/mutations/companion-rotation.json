@@ -1,0 +1,188 @@
+{
+  "name": "companion-rotation",
+  "notes": "隐藏的原身份与作用范围、聊天复用和用量显示。只在隔离副本执行。",
+  "mutations": [
+    {
+      "id": "hidden-key",
+      "file": "web/table/table.js",
+      "needle": "text: undefined, player_nickname: undefined, ai_identity: undefined",
+      "replacement": "player_nickname: undefined, ai_identity: undefined",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "hidden-seat-key",
+      "file": "web/table/table.js",
+      "needle": "{ ...speechForRenderKey(latest), age_ms: undefined }",
+      "replacement": "{ ...latest, age_ms: undefined }",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "hidden-unread",
+      "file": "web/table/table.js",
+      "needle": "!mine && !message.hidden && (message.sequence",
+      "replacement": "!mine && (message.sequence",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "restored-unread",
+      "file": "web/table/table.js",
+      "needle": "highest = Math.max(highest, message.sequence);",
+      "replacement": "if (!message.hidden) highest = Math.max(highest, message.sequence);",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "departed-target",
+      "file": "web/table/table.js",
+      "needle": "target === \"player\" ? message.player_id : message.seat_id",
+      "replacement": "message.seat_id",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "departed-ai",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "hidden.ais.includes(p.seat_id)",
+      "replacement": "hidden.ais.includes(p.player_id)",
+      "test": "test/seat-speech-projection.test.cjs"
+    },
+    {
+      "id": "departed-index",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "hidden.seats.includes(p.seat_id)",
+      "replacement": "hidden.seats.includes(oldIndex)",
+      "test": "test/seat-speech-projection.test.cjs"
+    },
+    {
+      "id": "departed-controls",
+      "file": "src/host/table-view-model.cjs",
+      "needle": "if (!prior.restore_targets.length) delete prior.restore_targets;",
+      "replacement": "if (!prior.restore_targets.length) prior.restore_targets = [target];",
+      "test": "test/seat-speech-projection.test.cjs"
+    },
+    {
+      "id": "projection-default",
+      "file": "src/authority/command-surface.cjs",
+      "needle": "p.omit_public_timeline !== true",
+      "replacement": "!p.omit_public_timeline",
+      "test": "test/command-surface.test.cjs"
+    },
+    {
+      "id": "projection-reads",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "omit_public_timeline: true",
+      "replacement": "omit_public_timeline: false",
+      "test": "test/hidden-visibility.test.cjs"
+    },
+    {
+      "id": "viewer-identity",
+      "file": "src/authority/command-surface.cjs",
+      "needle": "if (viewer.seat_id !== p.viewer_seat_id)",
+      "replacement": "if (false)",
+      "test": "test/hidden-visibility.test.cjs"
+    },
+    {
+      "id": "hidden-revision",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "hiddenRevision !== session.hidden_revision ||",
+      "replacement": "false ||",
+      "test": "test/hidden-visibility.test.cjs"
+    },
+    {
+      "id": "hidden-snapshot",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "snapshot.viewer_seat_id !== seatId ||",
+      "replacement": "false ||",
+      "test": "test/hidden-visibility.test.cjs"
+    },
+    {
+      "id": "cursor-identity",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "view.room.room_id, view.viewer_seat_id, view.messages,",
+      "replacement": "view.room.room_id, view.messages,",
+      "test": "test/hidden-visibility.test.cjs"
+    },
+    {
+      "id": "cursor-hide-change",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "view.viewer_seat_id, view.messages,",
+      "replacement": "view.viewer_seat_id, view.messages.map(m => m.sequence),",
+      "test": "test/hidden-visibility.test.cjs"
+    },
+    {
+      "id": "cursor-omission",
+      "file": "src/host/table-web-host.cjs",
+      "needle": "if (reuse) delete view.messages;",
+      "replacement": "if (reuse) view.messages = [];",
+      "test": "test/hidden-visibility.test.cjs"
+    },
+    {
+      "id": "cursor-scoped",
+      "file": "web/table/room-tools.js",
+      "needle": "view.viewer_seat_id !== previous.viewer_seat_id ||",
+      "replacement": "false ||",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "cursor-room",
+      "file": "web/table/room-tools.js",
+      "needle": "view.room.room_id !== previous.room?.room_id ||",
+      "replacement": "false ||",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "cursor-match",
+      "file": "web/table/room-tools.js",
+      "needle": "chatCursors.get(previous) !== cursor ||",
+      "replacement": "false ||",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "cursor-recovery",
+      "file": "web/table/room-tools.js",
+      "needle": "chatCursors.delete(previous);\n        throw new Error(\"chat_snapshot_changed\");",
+      "replacement": "throw new Error(\"chat_snapshot_changed\");",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "cursor-unchanged",
+      "file": "web/table/table.js",
+      "needle": "if (!reset && view.messages === previousView?.messages) return syncQuestionProgress(prior, view);",
+      "replacement": "if (false) return syncQuestionProgress(prior, view);",
+      "test": "test/table-speech-navigation.test.cjs"
+    },
+    {
+      "id": "show-cap",
+      "file": "web/table/room-tools.js",
+      "needle": "local.allowance?.capped && local.settled &&",
+      "replacement": "local.allowance?.capped &&",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "hide-cap",
+      "file": "web/table/room-tools.js",
+      "needle": "mine && local.ready && local.allowance?.capped",
+      "replacement": "local.ready && local.allowance?.capped",
+      "test": "test/room-tools.test.cjs"
+    },
+    {
+      "id": "watching-needs-hand",
+      "file": "web/table/table.js",
+      "needle": "me?.in_hand === false && me.connected && !me.leave_requested",
+      "replacement": "me.connected && !me.leave_requested",
+      "test": "test/table-ui-layout.test.cjs"
+    },
+    {
+      "id": "watching-next",
+      "file": "web/table/table.js",
+      "needle": "watching && me.state === \"READY\"",
+      "replacement": "false && watching && me.state === \"READY\"",
+      "test": "test/table-ui-layout.test.cjs"
+    },
+    {
+      "id": "watching-agent",
+      "file": "web/table/ai-usage.mjs",
+      "needle": "if (me.state === \"SEATED\") return \"本手没有入局。点「我准备好了」参加下一手。\";",
+      "replacement": "if (me.state === \"SEATED\") return \"请等待\";",
+      "test": "test/ai-usage-hand.test.cjs"
+    }
+  ]
+}

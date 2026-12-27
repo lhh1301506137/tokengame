@@ -8,8 +8,11 @@
 // 它的窗口模型，只复用 ProbeError 以保持错误形状一致。
 
 const { ProbeError } = require("./event-store.cjs");
+const { createHash } = require("node:crypto");
 const { types: { isProxy } } = require("node:util");
 const { epochChangeReason, policyEpoch } = require("./policy-epoch.cjs");
+const { LOCAL_TEST_WINDOW_MS } = require("../shared/test-table-timing.cjs");
+const { ownQuestion } = require("../shared/companion-presets.js");
 
 // 规则 3：LIVELY_V1。四层限制（单条 / 短窗 / 每手 / AI 启动间隔）不得取消。
 const LIVELY_V1 = Object.freeze({
@@ -131,29 +134,87 @@ function configurationText(value, maxGraphemes, maxCodeUnits) {
     && value.isWellFormed() && !/[\0\r\n\v\f\u0085\u2028\u2029]/.test(value) && countGraphemes(value) <= maxGraphemes;
 }
 
+// 只比较两个公开牌局快照。时间、评估租约和消耗不参与判定。
+function speechBasisChange(before, after) {
+  if (before?.status !== "active" || !after || before.hand_id !== after.hand_id) return null;
+  if (after.status === "complete") return "settled";
+  if (after.revision > before.revision) return after.current_bet > before.current_bet ? "wager" : "action";
+  return null;
+}
+
+// 复盘定位只比较两份公开的牌局进度，不读计时、配额、私牌或问题内容。
+function speechReviewSteps(before, after) {
+  if (!before?.hand_id || before.hand_id !== after?.hand_id ||
+      !Number.isSafeInteger(before.step) || before.step < 0 ||
+      !Number.isSafeInteger(after.step) || after.step < before.step) return null;
+  return { hand_id: before.hand_id, start: before.step, published: after.step };
+}
+
+const MODEL_SPEECH_LIMIT = 50;
+const CHAT_CHECK_MIN = 64;
+const isSpeech = e => e.type === "PLAYER_PUBLIC_SPEECH" || e.type === "AI_PUBLIC_SPEECH";
+
+// 只用于已验证上一份完整聊天的本席。未答问题可能早已离开气泡，保留本手的问答关系。
+// 时钟可能回拨，所以先筛时间再逐席取末尾，不能遇到过期发言就提前结束。
+function recentForView(speech, { since, limit }, handIndex, hasQuestions) {
+  const recent = [], counts = new Map();
+  for (let i = speech.length - 1; i >= 0; i--) {
+    const event = speech[i];
+    const { hand_index: hand, seat_id: seat } = event.payload;
+    if (Number.isSafeInteger(hand) && hand >= 0 && hand !== handIndex) continue;
+    if (!hasQuestions) {
+      if (event.at < since) continue;
+      const count = counts.get(seat) ?? 0;
+      if (count >= limit) continue;
+      counts.set(seat, count + 1);
+    }
+    recent.push(event);
+  }
+  return recent.reverse();
+}
+
 class SeatAiStore {
+  #recentSpeech = [];
+  #speechTotal = 0;
+  // 仅供凭据已核验的本人临时复盘。不写入公开事件、工作项或模型上下文。
+  #questionSteps = new Map();
+
+  forgetQuestionSteps(handIndex) {
+    this.#questionSteps.delete(handIndex);
+  }
+
   constructor({
     now = () => Date.now(),
     idFactory = () => require("node:crypto").randomUUID(),
     limits = LIVELY_V1,
     evaluationLeaseMs = EVALUATION_LEASE_MS,
     intentClaimLeaseMs = INTENT_CLAIM_LEASE_MS,
+    initialStreet = "preflop",
+    canWakeSeat = () => true,
+    testWindowMs,
   } = {}) {
+    if (testWindowMs !== undefined && testWindowMs !== LOCAL_TEST_WINDOW_MS) throw new TypeError("invalid test table window");
     this.now = now;
     this.idFactory = idFactory;
     this.limits = Object.freeze({ ...LIVELY_V1, ...limits });
     // 与 limits 分开存放，正是为了不把活性期限混进发言预算。
     this.evaluationLeaseMs = evaluationLeaseMs;
     this.intentClaimLeaseMs = intentClaimLeaseMs;
+    this.initialStreet = initialStreet;
+    this.canWakeSeat = canWakeSeat;
+    this.testWindowMs = testWindowMs;
     this.resetState();
   }
 
-  resetState() {
+  resetState({ keepListeners = false } = {}) {
     this.seats = new Map();
+    this.#questionSteps.clear();
     this.events = [];
-    this.listeners = new Set();
+    this.#recentSpeech = [];
+    this.#speechTotal = 0;
+    if (!keepListeners) this.listeners = new Set();
     this.handIndex = 0;
-    this.street = "preflop";
+    this.street = this.initialStreet;
     this.sequence = 0;
     // F5：待办工作项。intent_id -> item。权威持有，claim 只是打标不删除。
     //
@@ -246,16 +307,22 @@ class SeatAiStore {
     if (this.seats.has(seatId)) {
       throw new ProbeError("seat_already_registered", 409, { seat_id: seatId });
     }
+    const initial = input.initiallyOff === true ? { mode: "OFF", status: "OFF" } : { mode: "ON", status: "IDLE" };
     this.seats.set(seatId, {
       seat_id: seatId,
       player_id: playerId,
       ai_persona: typeof input.aiPersona === "string" ? input.aiPersona : null,
+      // 只在编排层绑定时取得桌号。离桌后别人可坐同一个位置，不能回查当下的占座人。
+      ...(Number.isSafeInteger(input.seatIndex) && input.seatIndex >= 0 ? { seat_index: input.seatIndex } : {}),
+      ...(typeof input.nickname === "string" ? { player_nickname: input.nickname } : {}),
       configuration_revision: 0,
       configuration: null,
+      // 由权威随本席保存，不随网页会话重建、换手或助手重启归零。
+      work_revision: 0,
+      last_work_cancellation: null,
       // 规则 1（F3）：该席自己的默认公开确认。新席位一律未确认——加入不等于表态。
       public_scope_confirmation: null,
-      mode: "ON",
-      status: "IDLE",
+      ...initial,
       hand_index: this.handIndex,
       player_published_this_hand: 0,
       player_recent_timestamps: [],
@@ -269,6 +336,8 @@ class SeatAiStore {
       detached_turn: null,
       // 规则 4：思考/冷却期间的新事件合并为一个待评估最新上下文，不排队。
       pending_context: null,
+      // 只跟踪真正进入本席评估的提问，最多每手玩家发言上限。不保存额外正文。
+      questions: new Map(),
       // F5 要求 3：该席上下文的版本号，每产生一份新上下文就 +1。宿主拿到的是只读快照，
       // 快照自带这个号，于是「我手上这份还是最新的吗」是宿主能自己回答的问题，不必去
       // 猜，也不必反过来读席位内部状态。
@@ -281,8 +350,7 @@ class SeatAiStore {
     return this.record("SEAT_AI_REGISTERED", {
       seat_id: seatId,
       player_id: playerId,
-      mode: "ON",
-      status: "IDLE",
+      ...initial,
     });
   }
 
@@ -313,7 +381,8 @@ class SeatAiStore {
     configurationObject(configuration, ["name", "avatar", "maxPublicPerHand", "responseTimeoutMs"]);
     if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0
       || input.expectedRevision >= Number.MAX_SAFE_INTEGER
-      || !configurationText(configuration.name, 40, 256) || !configurationText(configuration.avatar, 4, 64)
+      || !configurationText(configuration.name, 10, 256)
+      || (configuration.avatar !== configuration.name && !configurationText(configuration.avatar, 4, 64))
       || !Number.isSafeInteger(configuration.maxPublicPerHand) || configuration.maxPublicPerHand < 1
       || configuration.maxPublicPerHand > 12 || !Number.isSafeInteger(configuration.responseTimeoutMs)
       || configuration.responseTimeoutMs < 1_000 || configuration.responseTimeoutMs > 25_000) {
@@ -367,6 +436,31 @@ class SeatAiStore {
       status: seat.status,
       cancelled_turn_id: cancelledTurnId,
     });
+  }
+
+  // 暂离或最后一条连接消失时撤销本席工作，保留玩家的开关、配置、冷却与本手额度。
+  // 恢复只响应新事件，旧 claim 不能再启动，已启动的迟到回复沿用取消回合的丢弃规则。
+  cancelSeatWork(seatId) {
+    const seat = this.requireSeat(seatId);
+    if (this.detachTurn(seat, "cancelled")) seat.status = "IDLE";
+    seat.pending_context = null;
+    this.discardWorkItem(seatId);
+  }
+
+  // 明确撤销/替换助手时，迟到的旧请求不能再清掉新助手的工作。
+  // 不动开关、配置、公开历史、已用额度、冷却或来源去重。
+  cancelBindingWork(seatId, expectedRevision, operationId) {
+    const seat = this.requireSeat(seatId);
+    requiredString(operationId, "operation_id", 128);
+    // 仅同席、同次清理、紧邻的上一修订可补取肯定回执。期间产生的工作仍归当前修订。
+    if (seat.last_work_cancellation === operationId && expectedRevision === seat.work_revision - 1) {
+      return { work_revision: seat.work_revision };
+    }
+    if (seat.work_revision !== expectedRevision) throw new ProbeError("model_binding_changed", 409);
+    this.cancelSeatWork(seatId);
+    seat.work_revision += 1;
+    seat.last_work_cancellation = operationId;
+    return { work_revision: seat.work_revision };
   }
 
   pruneRollingWindow(seat, at) {
@@ -435,6 +529,8 @@ class SeatAiStore {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       speaker_type: "PLAYER",
+      ...(seat.seat_index === undefined ? {} : { seat_index: seat.seat_index }),
+      ...(seat.player_nickname ? { player_nickname: seat.player_nickname } : {}),
       text,
       graphemes,
       hand_index: this.handIndex,
@@ -443,13 +539,34 @@ class SeatAiStore {
       poker_action_effect: null,
     });
 
-    // 先发布，再进入 AI 上下文。
+    // 先发布，再进入 AI 上下文。仅排队的问题会让位给新问题，在途回合保留原问题。
+    const question = input.handActive !== false &&
+      ownQuestion(published.payload, seat.seat_id, seat.player_id, this.handIndex);
+    const previous = question && seat.questions.get(this.unstartedContext(seat)?.question_event_id);
     const evaluations = this.notifyDomainEvent({
       type: "PLAYER_PUBLIC_SPEECH",
       eventId: published.event_id,
       payload: published.payload,
     });
+    if (question && this.unstartedContext(seat)?.question_event_id === published.event_id) {
+      if (previous) previous.replaced = true;
+      seat.questions.set(published.event_id, { sequence: published.sequence });
+      const pos = input.questionPosition;
+      if (input.handActive === true && pos?.hand_index === this.handIndex && typeof pos.hand_id === "string" &&
+          pos.hand_id && Number.isSafeInteger(pos.step) && pos.step >= 0) {
+        let positions = this.#questionSteps.get(this.handIndex);
+        if (!positions) {
+          positions = new Map();
+          this.#questionSteps.set(this.handIndex, positions);
+        }
+        positions.set(published.sequence, { seat: seat.seat_id, hand: pos.hand_id, step: pos.step });
+      }
+    }
     return { published, local_control: false, evaluations };
+  }
+
+  unstartedContext(seat) {
+    return seat.pending_context ?? this.findWorkItemBySeat(seat.seat_id)?.context;
   }
 
   cooldownRemainingMs(seat, at) {
@@ -548,9 +665,12 @@ class SeatAiStore {
   // 驱动那一步问。只在驱动里问，判定就取决于 tick 落在请求的哪一边——同一次 claim，
   // 抢在 tick 前到达拿不到活、晚到就拿得到。
   releaseExpiredIntentClaims() {
-    const at = this.now();
+    return this.#releaseExpiredClaims(this.workItems.values(), this.now());
+  }
+
+  #releaseExpiredClaims(items, at) {
     const released = [];
-    for (const item of this.workItems.values()) {
+    for (const item of items) {
       if (item.claim_deadline_at === null || at < item.claim_deadline_at) continue;
       item.claimed_at = null;
       item.claim_deadline_at = null;
@@ -570,12 +690,17 @@ class SeatAiStore {
 
   // 领取待办。取走即打标，不删除——这正是 F5 的修复点。
   claimIntents(input = {}) {
+    return this.claimWork(input).intents;
+  }
+
+  claimWork(input, { questionOnly = false, skipWork = false, handActive = false } = {}) {
     // 先按当前时钟促进与释放，再领。同 reclaimSeatIfExpired 的道理：判定不能取决于
     // 驱动的 tick 落在这次请求的哪一边。冷却刚好过期 10 毫秒时，抢在 tick 前领取的
     // 宿主拿不到活、晚到的拿得到——同样的输入两种活性结果，而 tick 间隔是宿主选项。
     this.promotePendingContexts();
     this.releaseExpiredIntentClaims();
     const seatId = input.seatId === undefined ? null : requiredString(input.seatId, "seatId", 64);
+    if ((questionOnly || skipWork) && seatId === null) throw new ProbeError("invalid_field", 400, { field: "seatId" });
     const at = this.now();
     const claimed = [];
     for (const item of this.workItems.values()) {
@@ -585,6 +710,15 @@ class SeatAiStore {
       // 已被别人领着且未到期的跳过。这一条保住了双宿主语义：先轮询的一方不会把另一方
       // 负责的席位吞掉，而它此前是靠「取走即删除」实现的，代价就是丢失窗口。
       if (item.claim_deadline_at !== null) continue;
+      // 本席已用尽额度或明确只接待答问题。不要为空跑的静默占用一次冷却，
+      // 尤其不能拖慢下一手。已发出的租约仍由原领取人负责。
+      if (skipWork || questionOnly) {
+        const question = seat.questions.get(item.context.question_event_id);
+        if (skipWork || !handActive || item.context.hand_index !== this.handIndex || !question || question.replaced) {
+          this.workItems.delete(item.intent_id);
+          return { intents: [], skippedHand: this.handIndex };
+        }
+      }
       item.claimed_at = at;
       item.claim_deadline_at = at + this.intentClaimLeaseMs;
       item.claim_count += 1;
@@ -599,7 +733,7 @@ class SeatAiStore {
       item.claim_token = `claim-${this.idFactory()}`;
       claimed.push(this.intentSnapshot(item));
     }
-    return claimed;
+    return { intents: claimed };
   }
 
   // 回合结束或冷却到期后，把唯一的 dirty context 变成可领工作项（要求 4）。
@@ -662,7 +796,7 @@ class SeatAiStore {
     const intents = [];
 
     for (const seat of this.seats.values()) {
-      if (seat.mode === "OFF") {
+      if (seat.mode === "OFF" || !this.canWakeSeat(seat.seat_id, type)) {
         continue;
       }
       // 规则 2：每个来源事件对每席最多触发一次评估，防止 AI 互相无限对话。
@@ -695,6 +829,16 @@ class SeatAiStore {
       // tick 两边有两种结果。
       this.reclaimSeatIfExpired(seat);
 
+      // Only carry the newest own question from unstarted work. The actual
+      // source and revision stay current. An active/consumed turn cannot donate
+      // a question to the next evaluation, even on a later timeout.
+      const unstarted = this.unstartedContext(seat);
+      if (type === "PLAYER_PUBLIC_SPEECH" && ownQuestion(payload, seat.seat_id, seat.player_id, this.handIndex)) {
+        context.question_event_id = eventId;
+      } else if (type !== "HAND_SETTLED" && unstarted?.hand_index === this.handIndex && unstarted.question_event_id) {
+        // 手内新动作仍携带排队问题。结算独立唤醒，已开始的回答继续沿用原回合。
+        context.question_event_id = unstarted.question_event_id;
+      }
       const cooldown = this.cooldownRemainingMs(seat, at);
       if (seat.active_turn !== null || cooldown > 0) {
         // 规则 4：合并为一个待评估的最新上下文，不为每条事件排队调用。
@@ -816,6 +960,9 @@ class SeatAiStore {
     //
     // 位置在跨席检查之后：intent_seat_mismatch 是要求 5 点名的用例，它的错误码不该被
     // 围栏改写成一个更含糊的「世代不对」。
+    // 即使定时扫描还未执行，启动时也要按本次启动时刻核对这一份领取的期限。
+    const at = this.now();
+    this.#releaseExpiredClaims([item], at);
     if (item.claim_token !== null && input.claimToken !== item.claim_token) {
       // details 里不回显正确令牌，否则这里就成了一个取令牌的接口。
       throw new ProbeError("intent_claim_superseded", 409, {
@@ -833,7 +980,6 @@ class SeatAiStore {
         turn_id: seat.active_turn.turn_id,
       });
     }
-    const at = this.now();
     const cooldown = this.cooldownRemainingMs(seat, at);
     if (cooldown > 0) {
       throw new ProbeError("evaluation_cooldown", 429, {
@@ -853,6 +999,9 @@ class SeatAiStore {
     // claim 着——租约到期后重新可领，不会因为一次冷却拒绝就丢掉这次唤醒。
     this.workItems.delete(intentId);
     const context = item.context;
+    // 牌局可能已经结束而结算事件尚未派发。按实际起评时的权威状态核对。
+    if (input.handBasis?.status === "complete") delete context.question_event_id;
+    const responseWindowMs = this.testWindowMs ?? seat.configuration?.responseTimeoutMs;
     seat.active_turn = {
       turn_id: `turn-${this.idFactory()}`,
       seat_id: seat.seat_id,
@@ -860,13 +1009,14 @@ class SeatAiStore {
       // 规则 5 判定所需：记录回合启动时的手序与街道。
       started_hand_index: this.handIndex,
       started_street: this.street,
+      started_basis: input.handBasis ?? null,
       started_at: at,
       // 租约期限。适配器死在这之后就再也不会回来，权威到期自己收回。
       lease_deadline_at: at + this.evaluationLeaseMs,
       ...(seat.configuration === null ? {} : {
         configuration_snapshot: this.configurationSnapshot(seat),
-        response_deadline_at: at + seat.configuration.responseTimeoutMs,
       }),
+      ...(responseWindowMs === undefined ? {} : { response_deadline_at: at + responseWindowMs }),
     };
     seat.last_evaluation_started_at = at;
     seat.status = "THINKING";
@@ -889,8 +1039,9 @@ class SeatAiStore {
     }
     const turn = seat.active_turn;
     return { ...clone(turn.context), ...(turn.configuration_snapshot === undefined ? {} : {
-      ai_configuration: clone(turn.configuration_snapshot), response_deadline_at: turn.response_deadline_at,
-    }) };
+      ai_configuration: clone(turn.configuration_snapshot),
+    }), ...(turn.response_deadline_at === undefined ? {} : { response_deadline_at: turn.response_deadline_at }),
+    ...(this.testWindowMs === undefined ? {} : { test_response_window_ms: this.testWindowMs }) };
   }
 
   // 回合结束即促进（F5 要求 4 的前半句「回合结束后」）。
@@ -968,9 +1119,7 @@ class SeatAiStore {
     // 理由在此刻计算而非摘下时固定：同一个被取消的回合，席位仍 OFF 时理由是
     // seat_ai_off，已经重新打开时是 turn_cancelled。这两支都得留着。
     if (seat.mode === "OFF" || detached !== null) {
-      // 状态跟 mode 走。以前这里无条件写 OFF，在「取消后又打开」的情况下会把一个
-      // ON 的席位改成 OFF——等于丢弃一条迟到输出顺手又静音一次。
-      seat.status = seat.mode === "OFF" ? "OFF" : "IDLE";
+      // 取消或回收时已更新状态。迟到回复不能覆盖新回合的 THINKING 或更新后的故障状态。
       return this.record("SEAT_AI_OUTPUT_DISCARDED", {
         seat_id: seat.seat_id,
         turn_id: turnId,
@@ -1050,6 +1199,21 @@ class SeatAiStore {
 
     // 规则 5：同手内迟到仍可公开；已跨街必须醒目标注。
     const crossedStreet = turn.started_street !== this.street;
+    // 与跨街迟到分开。只比较评估开始及发布两帧，不把之后发生的事追记到旧发言上。
+    const basisChange = crossedStreet ? null : speechBasisChange(turn.started_basis, input.handBasis);
+    const steps = speechReviewSteps(turn.started_basis, input.handBasis);
+    // 结算后仍保留最后一街。只有同一手已结束的两帧才能说明起评时就看到了结果。
+    const settledOrigin = turn.started_basis?.status === "complete" && input.handBasis?.status === "complete"
+      && this.handIndex > 0 && !crossedStreet && typeof steps?.hand_id === "string" && steps.start === steps.published;
+    // 后续动作会更新 source_event_id。只认实际启动的这一轮带走的、同手本席的问题。
+    const question = seat.questions.get(turn.context.question_event_id);
+    if (question) {
+      // 只给已公开回答的本人复盘保留一个时刻。沿用手牌复盘的淘汰周期，
+      // 不把调度时刻写入公开发言、模型上下文或执行回执。
+      const origin = this.#questionSteps.get(this.handIndex)?.get(question.sequence);
+      if (origin?.seat === seat.seat_id && origin.hand === steps?.hand_id) origin.startedAt = turn.started_at;
+      seat.questions.delete(turn.context.question_event_id);
+    }
     seat.ai_published_this_hand += 1;
     seat.status = "IDLE";
 
@@ -1058,6 +1222,8 @@ class SeatAiStore {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       speaker_type: "SEAT_AI",
+      ...(seat.seat_index === undefined ? {} : { seat_index: seat.seat_index }),
+      ...(seat.player_nickname ? { player_nickname: seat.player_nickname } : {}),
       ...(turn.configuration_snapshot === undefined ? {} : {
         ai_identity: { name: turn.configuration_snapshot.name, avatar: turn.configuration_snapshot.avatar },
       }),
@@ -1068,6 +1234,10 @@ class SeatAiStore {
       hand_index: this.handIndex,
       street: this.street,
       based_on_street: turn.started_street,
+      ...(settledOrigin && { based_on_settlement: true }),
+      ...(question && { question_sequence: question.sequence }),
+      ...(basisChange && { basis_change: basisChange }),
+      ...(steps && { review_steps: steps }),
       late_annotation: crossedStreet ? "延迟 · 基于前一街" : null,
       poker_action_effect: null,
     });
@@ -1090,13 +1260,14 @@ class SeatAiStore {
 
   startHand() {
     this.handIndex += 1;
-    this.street = "preflop";
+    this.street = this.initialStreet;
     for (const seat of this.seats.values()) {
       seat.hand_index = this.handIndex;
       seat.player_published_this_hand = 0;
       seat.player_recent_timestamps = [];
       seat.ai_published_this_hand = 0;
       seat.consumed_source_events = new Set();
+      seat.questions.clear();
       seat.pending_context = null;
       // 上一手的待办不带进新一手：它的 hand_index/street 都是旧的，起来就是对着
       // 已经结束的牌面说话。规则 5 本来会在 resolve 时按 hand_advanced 丢弃它，
@@ -1151,26 +1322,121 @@ class SeatAiStore {
     };
   }
 
+  // 仅供已验证的查看者。一次同步读取同时确定逐条标记和按钮状态，
+  // 包括从未发言的对象。返回独立数组，调用方不能借此改写本席偏好。
+  viewerTimeline(seatId, check) {
+    const viewer = this.requireSeat(seatId);
+    // 与本人可见的聊天一起读取。评估可能被跳过、超时或取消，不能从没有回话推断原因。
+    // 到达响应截止后本次回答已不能公开。这里只更新进度，不提前释放工作租约。
+    const turn = viewer.active_turn;
+    const active = turn && (turn.response_deadline_at === undefined || this.now() < turn.response_deadline_at)
+      ? turn.context.question_event_id : undefined;
+    const waiting = this.unstartedContext(viewer)?.question_event_id;
+    const progress = Array.from(viewer.questions, ([id, question]) => ({
+      sequence: question.sequence,
+      state: question.replaced ? "replaced" : id === active ? "active" : id === waiting ? "waiting" : "closed",
+    }));
+    const hidden = {
+      players: [...viewer.local_hidden.players],
+      ais: [...viewer.local_hidden.ais],
+      seats: [...viewer.local_hidden.seats],
+    };
+    let timeline, digest, reuse = false;
+    if (this.#speechTotal >= CHAT_CHECK_MIN && Number.isSafeInteger(check?.since) &&
+        Number.isSafeInteger(check.limit) && check.limit > 0 && check.limit <= CHAT_CHECK_MIN) {
+      const speech = this.events.filter(isSpeech);
+      // 序号相同仍可能有内容更正或提问定位到期。只对公开事件和本次投影依据求摘要。
+      const positions = [];
+      for (const [hand, steps] of this.#questionSteps) {
+        for (const [sequence, point] of steps) {
+          if (point.seat === seatId) positions.push([hand, sequence, point]);
+        }
+      }
+      digest = createHash("sha256").update(JSON.stringify([
+        viewer.seat_id, viewer.player_id, this.handIndex, hidden, positions, speech,
+      ])).digest("hex");
+      reuse = check.digest === digest;
+      timeline = this.#projectSpeech(viewer, reuse
+        ? recentForView(speech, check, this.handIndex, progress.length > 0) : speech);
+    } else {
+      timeline = this.publicTimeline({ viewerSeatId: viewer.seat_id });
+    }
+    // 公开副本和模型回执始终只带起评、公开两处位置。本人隐藏任一端时也不加提问位置。
+    if (!viewer.local_hidden.players.has(viewer.player_id)) {
+      for (const event of timeline) {
+        const p = event.payload;
+        if (event.type !== "AI_PUBLIC_SPEECH" || event.locally_hidden_for_viewer ||
+            p.seat_id !== viewer.seat_id || p.player_id !== viewer.player_id || !p.question_sequence) continue;
+        const origin = this.#questionSteps.get(p.hand_index)?.get(p.question_sequence);
+        const steps = p.review_steps;
+        if (origin?.seat === p.seat_id && origin.hand === steps?.hand_id &&
+            Number.isSafeInteger(steps.start) && origin.step <= steps.start &&
+            Number.isSafeInteger(steps.published) && steps.start <= steps.published) {
+          steps.asked = origin.step;
+          if (Number.isSafeInteger(origin.startedAt)) p.question_started_at = origin.startedAt;
+        }
+      }
+    }
+    return {
+      viewer_seat_id: viewer.seat_id,
+      timeline,
+      ...(digest && { timeline_digest: digest, timeline_recent: reuse }),
+      ...(progress.length && { question_progress: progress }),
+      local_hidden: hidden,
+    };
+  }
+
+  // 模型只复制最近的公开发言。日志从序号 1 开始且只追加，早期未答问题可按本人
+  // 问题记录直接定位。保留该问题时让出最早一格，聊天回看仍使用完整事件流。
+  modelSpeechWindow(seatId, questionId) {
+    const recent = this.#recentSpeech.slice();
+    if (questionId && this.#speechTotal > recent.length && !recent.some(row => row.event_id === questionId)) {
+      const pending = this.requireSeat(seatId).questions.get(questionId);
+      const original = pending && this.events[pending.sequence - 1];
+      if (original?.event_id === questionId && original.type === "PLAYER_PUBLIC_SPEECH" &&
+          original.payload.seat_id === seatId) recent[0] = original;
+    }
+    return {
+      timeline: recent.map(event => ({ ...clone(event), locally_hidden_for_viewer: false })),
+      total: this.#speechTotal,
+    };
+  }
+
   // 规则 7：隐藏只在渲染层标记；权威事件与顺序保持不变，回放与审计不受影响。
   publicTimeline({ viewerSeatId = null } = {}) {
     const viewer = viewerSeatId === null ? null : this.requireSeat(viewerSeatId);
-    const chatTypes = ["PLAYER_PUBLIC_SPEECH", "AI_PUBLIC_SPEECH"];
-    return this.events
-      .filter((event) => chatTypes.includes(event.type))
-      .map((event) => {
-        let hiddenForViewer = false;
-        if (viewer !== null) {
-          const { seat_id: seatId, speaker_type: speakerType, player_id: playerId } =
-            event.payload;
-          hiddenForViewer = viewer.local_hidden.seats.has(seatId)
-            || (speakerType === "PLAYER" && viewer.local_hidden.players.has(playerId))
-            || (speakerType === "SEAT_AI" && viewer.local_hidden.ais.has(seatId));
-        }
-        return {
-          ...clone(event),
-          locally_hidden_for_viewer: hiddenForViewer,
-        };
-      });
+    return this.#projectSpeech(viewer, this.events.filter(isSpeech));
+  }
+
+  #projectSpeech(viewer, speech) {
+    return speech.map((event) => {
+      let hiddenForViewer = false;
+      if (viewer !== null) {
+        const { seat_id: seatId, speaker_type: speakerType, player_id: playerId } = event.payload;
+        hiddenForViewer = viewer.local_hidden.seats.has(seatId)
+          || (speakerType === "PLAYER" && viewer.local_hidden.players.has(playerId))
+          || (speakerType === "SEAT_AI" && viewer.local_hidden.ais.has(seatId));
+      }
+      return {
+        ...clone(event),
+        locally_hidden_for_viewer: hiddenForViewer,
+      };
+    });
+  }
+
+  // 和聊天同步取本桌展示字段，不把工作项、回合标识或别人的确认交给查看者。
+  tableSeatState(seatId, viewerSeatId) {
+    const state = this.seatState(seatId);
+    return {
+      seat_id: state.seat_id,
+      mode: state.mode,
+      status: state.status,
+      active: state.active_turn_id !== null,
+      ai_hand_quota_remaining: state.ai_hand_quota_remaining,
+      cooldown_remaining_ms: state.cooldown_remaining_ms,
+      ...(state.configuration && { configuration: state.configuration }),
+      ...(seatId === viewerSeatId && { public_scope_confirmation: state.public_scope_confirmation }),
+    };
   }
 
   seatState(seatIdValue) {
@@ -1222,6 +1488,11 @@ class SeatAiStore {
       payload: clone(payload) ?? {},
     };
     this.events.push(event);
+    if (isSpeech(event)) {
+      this.#speechTotal++;
+      this.#recentSpeech.push(event);
+      if (this.#recentSpeech.length > MODEL_SPEECH_LIMIT) this.#recentSpeech.shift();
+    }
     for (const listener of this.listeners) {
       try {
         listener(clone(event));
@@ -1229,7 +1500,7 @@ class SeatAiStore {
         // 监听器故障不得影响权威记账。
       }
     }
-    return event;
+    return clone(event);
   }
 
   onEvent(listener) {

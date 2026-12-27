@@ -4,8 +4,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createSeatRunner } = require("../src/agent/seat-runner.cjs");
 const { CONTRACT_VERSION } = require("../src/shared/contract-version.cjs");
+const { LOCAL_TEST_WINDOW_MS } = require("../src/shared/test-table-timing.cjs");
 const TOKEN = "t".repeat(32);
-const { resolveAiProfile } = require("../src/shared/ai-profile.cjs");
+const { resolveAiProfile, defaultProfileContent } = require("../src/shared/ai-profile.cjs");
 
 function resolvedProfile() {
   return resolveAiProfile({ schema: "tokengold.ai.profile.v1", profile_id: "01234567-89ab-4def-8123-0123456789ab",
@@ -23,7 +24,7 @@ function configuredContext() {
 test("runner 每回合核对权威修订与房间收紧额度，调用者及driver不能改写后续快照", async () => {
   const snapshot = resolvedProfile(), calls = [], inputs = [];
   const runner = createSeatRunner({ connection: { origin: "http://127.0.0.1:7802", token: TOKEN },
-    profileSnapshot: snapshot, configurationRevision: 3,
+    profileSnapshot: snapshot, configurationRevision: 3, now: () => 0,
     driver: { async evaluate(input) {
       inputs.push(structuredClone({ profile: input.aiProfile, timeout: input.timeoutMs }));
       input.aiProfile.identity.persona = "被改写";
@@ -107,7 +108,7 @@ test("席位 runner 串行执行 take → start → evaluate → resolve，drive
     async evaluate(input) {
       driverSignals.push(input.signal);
       assert.deepEqual(input.modelContext.hand.board, ["As"]);
-      assert.deepEqual(input.aiProfile, {});
+      assert.deepEqual(input.aiProfile, { identity: { persona: defaultProfileContent().global.persona } });
       return { output: { kind: "public_speech", text: "我有点东西。" } };
     },
   };
@@ -172,19 +173,21 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture({ hold, override, driverOutput, ...options } = {}) {
+function fixture({ hold, override, driverOutput, canEvaluate, ...options } = {}) {
   const entered = deferred();
   const gate = deferred();
   const calls = [];
   const fatals = [];
   const signals = [];
+  const timeouts = [];
   let evaluations = 0;
   const runner = createSeatRunner({
     connection: { origin: "http://127.0.0.1:7802", token: TOKEN },
     onFatal: (code) => fatals.push(code),
     ...options,
-    driver: { async evaluate(input) {
+    driver: { canEvaluate, async evaluate(input) {
       evaluations += 1;
+      timeouts.push(input.timeoutMs);
       signals.push(input.signal);
       if (hold === "evaluate") { entered.resolve(); await gate.promise; }
       if (driverOutput instanceof Error) throw driverOutput;
@@ -205,8 +208,74 @@ function fixture({ hold, override, driverOutput, ...options } = {}) {
       return response({ ok: true, result: { resolved: { turn_id: request.params.turn_id } } });
     },
   });
-  return { runner, calls, entered, gate, fatals, signals, evaluations: () => evaluations };
+  return { runner, calls, entered, gate, fatals, signals, timeouts, evaluations: () => evaluations };
 }
+
+test("启动回执已过期或不足一毫秒时仅静默释放，下一条新消息仍能使用本手唯一额度", async () => {
+  let clock = 1_000_000, turn = 0;
+  const delays = [1500, 1000, 999.5, 999];
+  const f = fixture({ now: () => clock, profileSnapshot: resolvedProfile(), configurationRevision: 3,
+    usagePolicy: { mode: "standard", per_hand: 1, per_session: 1 },
+    override({ command, params }) {
+      if (command === "ai.take_intents") clock += 2000; // 领任务的等待发生在权威启动之前。
+      if (command === "ai.start") {
+        clock += delays[turn++];
+        const context = configuredContext();
+        const started = { turn_id: "turn-" + turn, seat_id: "s", hand_index: 1, source_event_id: "e-" + turn };
+        const model_context = { schema: "tokengame.seat-ai-context.v1", seat_id: "s", turn_id: started.turn_id,
+          room: { room: { room_binding_id: "r" }, hand_index: 1 },
+          source_event: { ...context.source_event, source_event_type: "PLAYER_PUBLIC_SPEECH", hand_index: 1,
+            source_event_id: started.source_event_id } };
+        return response({ ok: true, result: { started, model_context } });
+      }
+      if (command === "ai.resolve") {
+        const resolved = { turn_id: params.turn_id, seat_id: "s", ...(turn < 4
+          ? { reason: "response_timeout", decision: params.decision }
+          : { hand_index: 1, source_event_id: "e-4", scope: "TABLE_PUBLIC", speaker_type: "SEAT_AI",
+            text: params.text, poker_action_effect: null }) };
+        return response({ ok: true, result: { resolved } });
+      }
+    } });
+  for (let i = 1; i <= 3; i++) {
+    assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 1 });
+    assert.deepEqual(f.calls.at(-1).params, { turn_id: "turn-" + i, decision: "silent" });
+    assert.equal(f.evaluations(), 0);
+    assert.equal(f.runner.usage().calls, 0);
+  }
+  assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 1 });
+  assert.deepEqual(f.timeouts, [1]);
+  assert.equal(f.runner.usage(true).skipped_expired, 3);
+  assert.equal(f.runner.handUsage(true).skipped_expired, 3);
+  assert.equal(f.runner.handUsage(true).skipped_mode, 0);
+  assert.deepEqual(f.runner.handUsage(), { hand_index: 1, calls: 1, published: 1, silent: 0, discarded: 0,
+    unknown: 0, skipped_mode: 3, skipped_budget: 0 });
+  assert.equal(f.calls.filter(c => c.command === "ai.resolve").length, 4);
+  assert.deepEqual(f.fatals, []);
+  assert.deepEqual(await f.runner.stop(), { cleanup_ok: true });
+});
+
+test("只用单调时钟收紧带截止的驱动时长，保留本机上限、独立测试窗和旧版行为", async () => {
+  for (const [source, options, expected] of [
+    [configuredContext().source_event, {}, 749],
+    [configuredContext().source_event, { turnTimeoutMs: 500 }, 500],
+    [{ response_deadline_at: 123, test_response_window_ms: LOCAL_TEST_WINDOW_MS },
+      { testWindowMs: LOCAL_TEST_WINDOW_MS }, LOCAL_TEST_WINDOW_MS - 251],
+    [{ response_deadline_at: 123, test_response_window_ms: LOCAL_TEST_WINDOW_MS }, {}, 25_000],
+    [undefined, { turnTimeoutMs: 500 }, 500],
+  ]) {
+    let clock = 10_000;
+    const f = fixture({ ...options, now: () => clock,
+      canEvaluate() { clock += 0.5; return true; },
+      override({ command }) {
+        if (command !== "ai.start") return;
+        clock += 250;
+        return response({ ok: true, result: { started: { turn_id: "turn-1" }, model_context: { source_event: source } } });
+      } });
+    assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 1 });
+    assert.deepEqual(f.timeouts, [expected]);
+    assert.deepEqual(await f.runner.stop(), { cleanup_ok: true });
+  }
+});
 
 for (const hold of ["ai.take_intents", "ai.start", "evaluate", "ai.resolve"]) {
   test(`stop 等待手动 tick 的 ${hold} 返回，迟到结果不追加公开或新回合`, async () => {
@@ -422,7 +491,7 @@ for (const output of [new Error(TOKEN), { output: { kind: "public_speech", text:
     const f = fixture({ driverOutput: output });
     assert.deepEqual(await f.runner.tick(), { claimed: 1, resolved: 1 });
     assert.equal(f.fatals.length, 1);
-    assert.equal(f.fatals[0], output instanceof Error ? "agent_driver_failed" : "agent_ai_test_failed");
+    assert.equal(f.fatals[0], output instanceof Error ? "agent_driver_failed" : "driver_response_invalid");
     assert.deepEqual(f.calls.at(-1).params, { turn_id: "turn-1", decision: "silent" });
     assert.deepEqual(await f.runner.stop(), { cleanup_ok: true });
     await f.runner.tick();

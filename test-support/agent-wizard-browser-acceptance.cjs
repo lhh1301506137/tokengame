@@ -9,6 +9,7 @@ const path = require("node:path");
 const { LocalAgent } = require("../src/agent/server.cjs");
 const { startBeta } = require("../src/run-beta.cjs");
 const { loadPlaywright, describeMissing } = require("./playwright-resolve.cjs");
+const { prepareAgentWebRoot } = require("./manual-profile-browser-acceptance.cjs");
 
 async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), `tokengold-agent-wizard-evidence-${Date.now()}`)) {
   const playwright = loadPlaywright();
@@ -16,7 +17,7 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
   const output = path.resolve(outputDirectory);
   fs.mkdirSync(output, { recursive: true });
   const stateDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "tokengold-agent-wizard-"));
-  const agent = new LocalAgent({ stateDirectory, port: 7810 });
+  const agent = new LocalAgent({ stateDirectory, port: 0 });
   let beta;
   let browser;
   let page;
@@ -43,6 +44,7 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
         TOKENGAME_REMOTE_WAKE: "0",
       },
     });
+    prepareAgentWebRoot(beta, agent, stateDirectory);
     browser = await playwright.chromium.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1280, height: 820 } });
     context.on("page", (popup) => {
@@ -62,6 +64,7 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
     await page.getByRole("button", { name: "设置", exact: true }).click();
     check("打开设置不访问 Agent 或加载向导模块",
       !requestPaths.some((item) => item.origin === agent.origin || item.path === "/agent-connection.mjs"));
+    await page.locator("#agent-advanced > summary").click();
     await page.getByRole("button", { name: "检查连接", exact: true }).click();
     await page.waitForFunction(() => {
       const state = JSON.parse(window.render_game_to_text()).agent_connection;
@@ -72,10 +75,11 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
     check("检查连接未开启真实 AI 测试", await page.locator("#agent-test-ai").isDisabled());
     check("设置页没有横向溢出", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
-    await page.getByRole("button", { name: "连接我的 Codex", exact: true }).click();
+    await page.getByRole("button", { name: "连接我的 AI", exact: true }).click();
     await page.locator("#agent-approval").waitFor({ state: "visible" });
     const approvalUrl = await page.locator("#agent-approval-link").getAttribute("href");
-    assert.match(approvalUrl, /^http:\/\/127\.0\.0\.1:7810\/pair\/[0-9a-f-]{36}$/);
+    assert.equal(new URL(approvalUrl).origin, agent.origin);
+    assert.match(new URL(approvalUrl).pathname, /^\/pair\/[0-9a-f-]{36}$/);
     const popupPromise = context.waitForEvent("page");
     await page.locator("#agent-approval-link").click();
     const approval = await popupPromise;
@@ -86,8 +90,9 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
     await page.locator("#agent-status-chip").filter({ hasText: "网页已授权" }).waitFor({ timeout: 10_000 });
     check("批准后向导只完成本机与网页两步", await page.locator("#agent-progress").evaluate((node) => node.value === 2));
     const pendingSteps = await page.locator(".agent-steps li[data-state='pending'] small").allTextContents();
-    check("设备 Codex/AI 两步待接入，本席另列", pendingSteps.length === 2
-      && pendingSteps[0] === "等待设备连接" && pendingSteps[1] === "等待测试"
+    check("未配置载体时第三步说明原因，第四步等待响应测试", pendingSteps.length === 2
+      && pendingSteps[0] === "本机助手尚未配置设备载体" && pendingSteps[1] === "等待你发起响应测试"
+      && await page.locator("#agent-step-ai").getAttribute("data-state") === "pending"
       && (await page.locator("#agent-seat-status").textContent()).includes("不计入设备进度"));
     check("未发生模型调用入口开放", await page.locator("#agent-test-ai").isDisabled());
     const machine = await page.evaluate(() => JSON.parse(window.render_game_to_text()).agent_connection);
@@ -104,7 +109,9 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
       beforeNavigation === requestPaths.filter((item) => item.origin === agent.origin).length);
     await page.screenshot({ path: path.join(output, "settings-agent-desktop.png"), fullPage: true });
 
+    await page.locator("#settings-appearance-tab").click();
     await page.selectOption("#appearance-theme", "dark");
+    await page.locator("#settings-connection-tab").click();
     await page.setViewportSize({ width: 320, height: 640 });
     await page.screenshot({ path: path.join(output, "settings-agent-mobile-dark.png"), fullPage: true });
     check("深色窄屏向导无横向溢出", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -137,7 +144,7 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
         sawModule();
         await moduleGate;
         await route.fulfill({ status: 200, contentType: "text/javascript",
-          body: fs.readFileSync(path.resolve(__dirname, "../web/table/agent-connection.mjs"), "utf8") });
+          body: fs.readFileSync(path.join(beta.host.webRoot, "agent-connection.mjs"), "utf8") });
       });
       const slowPage = await slowContext.newPage();
       slowPage.on("pageerror", (error) => pageErrors.push(error.message));
@@ -145,6 +152,7 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
       try {
         await slowPage.goto(beta.publicOrigin);
         await slowPage.locator("#nav-settings").click();
+        await slowPage.locator("#agent-advanced > summary").click();
         await slowPage.locator("#agent-check").click();
         await moduleRequested;
         check(`${mode}：组件加载期间可见等待与取消入口`,
@@ -180,14 +188,17 @@ async function main(outputDirectory = process.argv[2] ?? path.join(os.tmpdir(), 
     await deniedPopup.getByRole("button", { name: "拒绝", exact: true }).click();
     await page.waitForFunction(() => !document.querySelector("#agent-connect").disabled);
     check("拒绝授权呈现可重试错误且没有 grant",
+      await page.locator("#agent-step-origin").getAttribute("data-state") === "error" &&
       (await page.locator("#agent-status-chip").textContent()) === "连接未完成" && agent.grants.size === 0
       && await page.locator("#agent-error").isVisible());
     await deniedPopup.close();
     await agent.stop();
+    await page.locator("#agent-advanced > summary").click();
     await page.locator("#agent-check").click();
     await page.waitForFunction(() => !document.querySelector("#agent-check").disabled);
     check("Agent 未运行时显示失败与高级回退",
       (await page.locator("#agent-error").textContent()).includes("未能连接本机助手")
+      && await page.locator("#agent-step-local").getAttribute("data-state") === "error"
       && await page.locator("#model-connection-panel").isVisible());
     await page.screenshot({ path: path.join(output, "settings-agent-unavailable.png"), fullPage: true });
     // 等待本机批准时 /complete 按协议返回409；浏览器会将该HTTP状态写入console。

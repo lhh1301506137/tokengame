@@ -41,8 +41,8 @@
     {
       "id": "timeline-filter-removed",
       "file": "src/host/table-view-model.cjs",
-      "find": "  return events.filter((event) => event !== null && typeof event === \"object\").map((event) => {",
-      "replace": "  return events.map((event) => {",
+      "find": "  const messages = events.filter((event) => event !== null && typeof event === \"object\").map((event) => {",
+      "replace": "  const messages = events.map((event) => {",
       "note": "时间线里混进一条 null 就在读 event.payload 时抛。"
     },
     {

@@ -10,10 +10,10 @@ test("无档案的自动接入配置6/25默认值，不伪造档案绑定", asyn
     expectedRevision: 0, seatId: "seat-a", isCurrent: () => true,
     configure: async (body) => {
       assert.deepEqual(body, { expected_revision: 0, configuration: {
-        name: "我的 AI", avatar: "AI", maxPublicPerHand: 6, responseTimeoutMs: 25000,
+        name: "我的 AI", avatar: "我的 AI", maxPublicPerHand: 6, responseTimeoutMs: 25000,
       } });
       return { ok: true, result: { seat_id: "seat-a", configuration: {
-        revision: 1, name: "我的 AI", avatar: "AI", max_public_per_hand: 6, response_timeout_ms: 25000,
+        revision: 1, name: "我的 AI", avatar: "我的 AI", max_public_per_hand: 6, response_timeout_ms: 25000,
       } } };
     },
   });
@@ -21,7 +21,7 @@ test("无档案的自动接入配置6/25默认值，不伪造档案绑定", asyn
   await assert.rejects(m.configureProfileForSeat(null, { expectedRevision: 0, seatId: "seat-a",
     isCurrent: () => true, configure: async () => ({ ok: true }) }), { code: "model_configuration_invalid" });
 });
-const profile = (content, revision = 1) => ({ schema: "tokengold.ai.profile.v1", profile_id: id, revision, content });
+const profile = (content, revision = 1) => ({ schema: "tokengold.ai.profile.v2", profile_id: id, revision, content });
 
 test("浏览器严格内容合同与本机一致，null继承/空人格/组合表情不截断", async () => {
   const m = await modulePromise, content = m.defaultProfileContent();
@@ -72,7 +72,7 @@ test("肯定配置回执映射私有binding，权威只收身份与德扑限额�
   let sent;
   const binding = await m.configureProfileForSeat(p, { expectedRevision: 3, seatId: "seat-a", isCurrent: () => true,
     configure: async (body) => { sent = body; return { ok: true, result: { seat_id: "seat-a", configuration: {
-      revision: 4, name: "我的 AI", avatar: "AI", max_public_per_hand: 2, response_timeout_ms: 25000,
+      revision: 4, name: "我的 AI", avatar: "我的 AI", max_public_per_hand: 2, response_timeout_ms: 25000,
     } } }; } });
   assert.deepEqual(binding, { profile_id: id, revision: 1, configuration_revision: 4 });
   assert.doesNotMatch(JSON.stringify(sent), /PRIVATE_PERSONA|profile_id|persona/);
@@ -87,7 +87,7 @@ for (const [label, mutate] of [
   ["响应时限不符", (r) => { r.result.configuration.response_timeout_ms = 120000; }],
 ]) test(`配置回执${label}不得生成binding`, async () => {
   const m = await modulePromise, receipt = { ok: true, result: { seat_id: "seat-a", configuration: {
-    revision: 1, name: "我的 AI", avatar: "AI", max_public_per_hand: 6, response_timeout_ms: 25000,
+    revision: 1, name: "我的 AI", avatar: "我的 AI", max_public_per_hand: 6, response_timeout_ms: 25000,
   } } }; mutate(receipt);
   await assert.rejects(m.configureProfileForSeat(profile(m.defaultProfileContent()), {
     expectedRevision: 0, seatId: "seat-a", isCurrent: () => true, configure: async () => receipt,

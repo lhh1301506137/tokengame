@@ -1,0 +1,121 @@
+{
+  "name": "rank-guide",
+  "note": "牌型速查与错题课。逐道经正式游戏发牌和结算，检查答题时机、隔离和重练。",
+  "test": "test/rank-guide.test.cjs",
+  "mutations": [
+    {
+      "id": "correct-order",
+      "file": "web/table/rank-guide.js",
+      "find": "value.category !== examples[game].length - i - 1",
+      "replace": "false"
+    },
+    {
+      "id": "unsupported-table",
+      "file": "web/table/rank-guide.js",
+      "find": "if (!Object.hasOwn(examples, game)) return null;",
+      "replace": "if (false) return null;"
+    },
+    {
+      "id": "winner",
+      "file": "web/table/rank-guide.js",
+      "find": "mine.score > theirs.score",
+      "replace": "mine.score < theirs.score"
+    },
+    {
+      "id": "split",
+      "file": "web/table/rank-guide.js",
+      "find": "!challenger ? \"split\"",
+      "replace": "!challenger ? \"you\""
+    },
+    {
+      "id": "compare-tie",
+      "file": "web/table/rank-guide.js",
+      "find": "challenger === \"you\" ? \"other\" : \"you\"",
+      "replace": "challenger === \"you\" ? \"you\" : \"other\""
+    },
+    {
+      "id": "early-answer",
+      "file": "web/table/rank-guide.js",
+      "find": "result: pick ?",
+      "replace": "result: true ?"
+    },
+    {
+      "id": "snapshot",
+      "file": "web/table/rank-guide.js",
+      "find": "return structuredClone({",
+      "replace": "return ({ "
+    },
+    {
+      "id": "no-skip",
+      "file": "web/table/rank-guide.js",
+      "find": "if (!pick || current + 1 >= items.length)",
+      "replace": "if (current + 1 >= items.length)"
+    },
+    {
+      "id": "double-guess",
+      "file": "web/table/rank-guide.js",
+      "find": "if (pick || ![",
+      "replace": "if (!["
+    },
+    {
+      "id": "invalid-guess",
+      "file": "web/table/rank-guide.js",
+      "find": "if (pick || ![\"you\", \"other\", \"split\"].includes(answer))",
+      "replace": "if (pick)"
+    },
+    {
+      "id": "mistakes",
+      "file": "web/table/rank-guide.js",
+      "find": "if (answer !== items[current].result.winner)",
+      "replace": "if (answer === items[current].result.winner)"
+    },
+    {
+      "id": "repeat",
+      "file": "web/table/rank-guide.js",
+      "find": "items = wrongOnly ? missed : all;",
+      "replace": "items = all;"
+    },
+    {
+      "id": "midround",
+      "file": "web/table/rank-guide.js",
+      "find": "current !== items.length - 1 || (wrongOnly && !missed.length)",
+      "replace": "(wrongOnly && !missed.length)"
+    },
+    {
+      "id": "no-wrong",
+      "file": "web/table/rank-guide.js",
+      "find": "(wrongOnly && !missed.length)",
+      "replace": "false"
+    },
+    {
+      "id": "retry-once",
+      "file": "web/table/rank-guide.js",
+      "find": "missed = [];\n      current = 0;",
+      "replace": "current = 0;"
+    },
+    {
+      "id": "challenger",
+      "file": "web/table/rank-guide.js",
+      "find": "challenger: challenger ?? null",
+      "replace": "challenger: null"
+    },
+    {
+      "id": "step-counter",
+      "file": "web/table/rank-guide.js",
+      "find": "current + Number(!!pick)",
+      "replace": "current + 1"
+    },
+    {
+      "id": "game-over",
+      "file": "web/table/rank-guide.js",
+      "find": "last: current === items.length - 1",
+      "replace": "last: current === items.length - 2"
+    },
+    {
+      "id": "gate",
+      "file": "web/table/hand-guide.js",
+      "find": "!Object.hasOwn(names, game) || !Number.isInteger(category)",
+      "replace": "!Object.hasOwn(names, game)"
+    }
+  ]
+}

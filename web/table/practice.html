@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>单人练习桌 · TokenGold</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/practice.css">
+<link rel="stylesheet" href="/showdown.css">
+<script type="module" src="/practice.mjs"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="TokenGold 私人牌桌"><span class="monogram" aria-hidden="true">TG</span><span>TokenGold</span></a>
+  <span class="divider"></span><h1>单人练习桌</h1>
+  <div class="tools">
+    <button id="practice-sound" type="button" aria-label="练习音效" aria-pressed="false" title="开启本页音效">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3z"/>
+        <path class="muted" d="m16 10 5 5m0-5-5 5"/>
+        <path class="playing" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
+      </svg>
+      <span id="sound-label">音效关</span>
+    </button>
+    <button id="change" aria-haspopup="dialog" disabled><span aria-hidden="true">♧</span> 切换练习</button>
+    <a href="/" class="rooms">回到私人牌桌 <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
+<main>
+  <div class="desk">
+    <div class="table-title">
+      <h2 id="game-name">准备牌桌…</h2>
+      <span id="table-setup"></span>
+      <button id="rank-open" aria-haspopup="dialog" disabled>牌型速查</button>
+      <button id="pause" disabled aria-pressed="false">暂停电脑</button>
+    </div>
+    <section class="felt" aria-label="练习牌桌" aria-busy="true">
+      <div id="opponents" class="opponents"></div>
+      <section class="middle" aria-labelledby="street">
+        <div class="potline">
+          <span id="street">发牌中</span>
+          <div class="pot"><i class="chip" aria-hidden="true"></i><span>底池</span><b id="pot">0</b></div>
+        </div>
+        <p id="last-move" aria-live="polite" aria-atomic="true"></p>
+        <div id="community" class="cards community" aria-label="公共牌"></div>
+        <div id="three-note" hidden></div>
+        <div id="outcome" hidden role="status"></div>
+      </section>
+      <div id="hero" class="hero"></div>
+    </section>
+    <section id="move-panel" aria-label="决策区">
+      <div class="move-heading">
+        <h3 id="turn" aria-live="polite" aria-atomic="true" tabindex="-1">加载本地规则…</h3>
+        <div class="history">
+          <button id="undo" disabled title="退回到你上次行动之前">↶ 撤回一步</button>
+          <button id="retry" disabled title="保持座次和牌序，从这手开局重来">⟳ 同牌重打</button>
+        </div>
+      </div>
+      <section id="trial" aria-label="同牌试打" hidden></section>
+      <div id="amount" hidden>
+        <div class="amount-head">
+          <label for="wager" id="wager-label">加到</label>
+          <input id="wager" inputmode="numeric" autocomplete="off" type="number" step="1">
+          <span id="wager-cost"></span>
+        </div>
+        <input type="range" id="slider" step="1" aria-label="选择下注总额">
+        <div id="sizes"></div>
+      </div>
+      <div id="compare-targets" hidden></div>
+      <div id="actions"></div>
+      <div id="turn-hint"></div>
+    </section>
+    <p id="mistake" role="alert" hidden></p>
+    <noscript>请开启浏览器脚本后再进入练习桌。</noscript>
+  </div>
+  <aside>
+    <section class="panel lesson">
+      <header><h2>桌边教练</h2><span class="local">本地试算</span></header>
+      <div id="guide"></div>
+      <details open id="estimate"><summary>摊牌试算</summary><div id="insight"></div></details>
+      <details id="rules-panel"><summary>这桌怎么玩</summary><p id="rules"></p></details>
+    </section>
+    <section class="panel notebook">
+      <header><h2>本手记录</h2><span id="record-number"></span></header>
+      <ol id="actions-log" tabindex="0" aria-label="行动，最近的在上面"></ol>
+    </section>
+    <section class="panel summary">
+      <header><h2>本次练习</h2><span id="comparison"></span></header>
+      <dl class="stats">
+        <div><dt>完成</dt><dd id="completed">0</dd></div>
+        <div><dt>净赢手数</dt><dd id="wins">0</dd></div>
+        <div><dt>筹码净变化</dt><dd id="net">0</dd></div>
+      </dl>
+      <p>每手 200 练习筹码，重打只计最后一次结果。关闭或刷新后清空，不影响钱包和个人战绩。</p>
+    </section>
+  </aside>
+</main>
+<footer><span>TokenGold　/　练习模式</span>只在本页运行 · 对手由规则驱动 · 不连接 AI 或消耗模型额度</footer>
+<dialog id="rank-dialog" aria-labelledby="rank-title">
+  <header>
+    <h2 id="rank-title">牌型课</h2>
+    <button type="button" id="rank-close">回练习桌</button>
+  </header>
+  <div class="rank-tools" role="group" aria-label="学习方式">
+    <button type="button" id="rank-list" autofocus aria-pressed="true">牌型速查</button>
+    <button type="button" id="rank-play" aria-pressed="false">看牌猜输赢</button>
+  </div>
+  <div id="rank-page" tabindex="0" role="region" aria-label="牌例和说明"></div>
+</dialog>
+<dialog id="decision-dialog" aria-labelledby="decision-title" aria-describedby="decision-help">
+  <header>
+    <h2 id="decision-title">从哪一步重打？</h2>
+    <button id="close-decisions" autofocus>返回</button>
+  </header>
+  <p id="decision-help">选你做过的一个决定，回到出手前。牌序和此前的动作保持不变，发下一手前可还原原局。</p>
+  <ol id="decision-list"></ol>
+</dialog>
+<dialog id="config" aria-labelledby="config-title">
+  <form id="practice-options">
+    <h2 id="config-title">换一组练习</h2>
+    <label>游戏<select id="choose-game"><option value="holdem">德州扑克</option><option value="zhajinhua">炸金花</option></select></label>
+    <label>人数<select id="choose-count"><option value="2">双人对局</option><option value="3">三人桌</option><option value="4">四人桌</option></select></label>
+    <label>电脑风格<select id="choose-level"><option value="gentle">入门 · 多看几轮</option><option value="balanced">均衡 · 有攻有守</option><option value="bold">进攻 · 更常加注</option></select></label>
+    <p>确认后重新发牌，清空本次练习的记录与统计。</p>
+    <div><button id="cancel-config" type="button">先不换</button><button class="primary" type="submit">重新开始</button></div>
+  </form>
+</dialog>
+</body>
+</html>

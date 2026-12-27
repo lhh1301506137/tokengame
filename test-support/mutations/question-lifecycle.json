@@ -1,0 +1,55 @@
+{
+  "name": "question-lifecycle",
+  "note": "回应硬截止、工作租约和结算前后的提问归属",
+  "mutations": [
+    {
+      "id": "question-window-inclusive",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "this.now() < turn.response_deadline_at",
+      "replace": "this.now() <= turn.response_deadline_at",
+      "test": "test/question-lifecycle.test.cjs"
+    },
+    {
+      "id": "question-waits-for-lease",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "this.now() < turn.response_deadline_at",
+      "replace": "this.now() < turn.lease_deadline_at",
+      "test": "test/question-lifecycle.test.cjs"
+    },
+    {
+      "id": "question-legacy-window",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "turn.response_deadline_at === undefined || this.now() <",
+      "replace": "this.now() <",
+      "test": "test/question-lifecycle.test.cjs"
+    },
+    {
+      "id": "question-releases-lease",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "const turn = viewer.active_turn;",
+      "replace": "const turn = viewer.active_turn; if (turn && this.now() >= turn.response_deadline_at) viewer.active_turn = null;",
+      "test": "test/question-lifecycle.test.cjs"
+    },
+    {
+      "id": "question-inherit-settlement",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "type !== \"HAND_SETTLED\" && unstarted?.hand_index",
+      "replace": "unstarted?.hand_index",
+      "test": "test/question-lifecycle.test.cjs"
+    },
+    {
+      "id": "question-ignore-complete-start",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "if (input.handBasis?.status === \"complete\") delete context.question_event_id;",
+      "replace": "",
+      "test": "test/question-lifecycle.test.cjs"
+    },
+    {
+      "id": "question-detach-already-started",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "const question = seat.questions.get(turn.context.question_event_id);",
+      "replace": "const question = input.handBasis?.status !== \"complete\" && seat.questions.get(turn.context.question_event_id);",
+      "test": "test/question-lifecycle.test.cjs"
+    }
+  ]
+}

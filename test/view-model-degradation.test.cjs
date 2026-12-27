@@ -80,6 +80,37 @@ function build(input, label) {
   return null;
 }
 
+test("问答只按先前可见的本席本手预设建立，拒绝错人、错手、单边隐藏、重复与伪造引用", () => {
+  const actor = { seat_id:"seat-a", player_id:"alice", hand_index:1, scope:"TABLE_PUBLIC" };
+  const q = { type:"PLAYER_PUBLIC_SPEECH", sequence:7,
+    payload:{...actor, speaker_type:"PLAYER", text:"搭档，继续跟注要多少？"} };
+  const a = { type:"AI_PUBLIC_SPEECH", sequence:10,
+    payload:{...actor, speaker_type:"SEAT_AI", text:"试算", question_sequence:7} };
+  const project = (...timeline) => viewModel.build({...BASE,timeline}).messages;
+  const good = project(q,a,{...a,sequence:11});
+  assert.deepEqual(good.map(m=>[m.reply_sequence,m.question_sequence]),
+    [[10,undefined],[undefined,7],[undefined,undefined]]);
+  const altered = (source,fields) => ({...source,payload:{...source.payload,...fields}});
+  for(const pair of [
+    [a,q],[q,{...a,sequence:6}],[q,{...a,locally_hidden_for_viewer:true}],
+    [{...q,locally_hidden_for_viewer:true},a],[{...q,type:"OTHER"},a],[q,{...a,type:"OTHER"}],
+    ...[{scope:"LOCAL_CONTROL"},{speaker_type:"PLAYER"},{hand_index:2},{player_id:"bob"},
+      {seat_id:"seat-b"},{question_sequence:"7"},{question_sequence:0}].map(change=>[q,altered(a,change)]),
+    ...[{text:"搭档，继续跟注要多少？嗯"},{scope:"LOCAL_CONTROL"},{speaker_type:"SEAT_AI"}]
+      .map(change=>[altered(q,change),a]),
+  ]) assert.ok(project(...pair).every(m=>!m.reply_sequence && !m.question_sequence),JSON.stringify(pair));
+
+  const status = {sequence:7,state:"active"};
+  const progress = (timeline,questionProgress,viewerSeatId="seat-a") =>
+    viewModel.build({...BASE,timeline,questionProgress,viewerSeatId}).question_progress;
+  assert.deepEqual(progress([q],[false,null,{...status,turn_id:"private"},status]),[status]);
+  assert.equal(progress([q],[status],"seat-b"),undefined);
+  assert.equal(progress([q,a],[status]),undefined);
+  assert.equal(progress([q],[{...status,state:"constructor"}]),undefined);
+  assert.equal(progress([altered(q,{hand_index:2})],[status]),undefined);
+  assert.equal(progress([altered(q,{player_id:"bob"})],[status]),undefined);
+});
+
 test("seats 不是数组时产出空席位表，而不是抛", () => {
   for (const seats of ["nope", 42, {}, true]) {
     const label = `seats=${JSON.stringify(seats)}`;
@@ -107,6 +138,19 @@ test("缺 seat_id 的席位被丢掉：它无法被任何后续逻辑指认", ()
   assertRenderable(view, "缺 seat_id");
   assert.equal(view.seats.length, 1);
   assert.equal(view.seats[0].seat_id, "seat-a");
+});
+
+test("保留权威的非连续桌内座号；旧版或损坏的编号整组回退且保持唯一", () => {
+  const numbered = (indices) => build({ ...BASE, roomState: { ...BASE.roomState,
+    seats: BASE.roomState.seats.map((seat, i) => ({ ...seat, seat_index: indices[i] })) },
+    timeline: [{ type: "PLAYER_PUBLIC_SPEECH", payload: { seat_id: "seat-b", player_id: "bob", text: "在桌" } }],
+  }, "桌内座号");
+  const valid = numbered([1, 3]);
+  assert.deepEqual(valid.seats.map(s => s.seat_index), [1, 3]);
+  assert.equal(valid.messages[0].seat_index, 3);
+  for (const malformed of [[undefined, undefined], [2, 2], [0, 4]]) {
+    assert.deepEqual(numbered(malformed).seats.map(s => s.seat_index), [0, 1]);
+  }
 });
 
 test("timeline 不是数组或混进 null 时不抛，坏条目被丢掉", () => {

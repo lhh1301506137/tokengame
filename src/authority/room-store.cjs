@@ -15,6 +15,10 @@
 const crypto = require("node:crypto");
 const { ProbeError } = require("./event-store.cjs");
 
+// 只用于分进程 Web 连接。正常网页约 8 秒由协调器摘除连接，另留一次扫描和传输余量。
+// 这与席位保留期分开。没有声明 Web 连接的直连客户端仍自行断开。
+const WEB_CONNECTION_TTL_MS = 12_000;
+
 // 规则 1～2 的时间参数。合同锁定了 3 秒倒计时、3 秒手间展示与 120 秒恢复窗，
 // 也锁定了「至少两名可参与玩家即可开始」与「最多四席」。
 const TABLE_LIFECYCLE_V1 = Object.freeze({
@@ -90,13 +94,23 @@ function sameSecret(left, right) {
   return crypto.timingSafeEqual(leftBytes, rightBytes);
 }
 
+// 短期保留离席结果，便于失联页面确认已经释放。旧席只对应旧凭据。
+// 公开发言和结算已有各自的历史，不能通过保留全量座位对象来支撑回放。
+const RELEASED_SEAT_LIMIT = 32;
+
 class RoomStore {
+  #released = [];
+  #onForgetSeat;
+
   constructor({
     now = () => Date.now(),
     idFactory = () => crypto.randomUUID(),
     tokenFactory = () => crypto.randomBytes(32).toString("base64url"),
     limits = TABLE_LIFECYCLE_V1,
     startingStack = DEFAULT_STARTING_STACK,
+    playerWallet,
+    onForgetSeat,
+    gameId = "holdem",
   } = {}) {
     this.now = now;
     this.idFactory = idFactory;
@@ -106,16 +120,26 @@ class RoomStore {
     // 往里加键会让「已确认的规则常量」和「可调的桌面参数」混成一个对象。合同也明确
     // 把具体起始筹码留给实现（excluded 第五条），所以它是构造选项，不是受保护规则。
     this.startingStack = positiveStack(startingStack, "startingStack");
+    this.playerWallet = playerWallet;
+    this.#onForgetSeat = onForgetSeat;
+    this.gameId = gameId;
+    this.listeners = new Set();
+    this.resetRoom();
+  }
+
+  resetRoom() {
+    this.#released.length = 0;
     this.room = null;
+    this.walletRoom = false;
     this.seats = new Map();
     this.invites = new Map();
     // 玩家 -> 绑定状态。规则 3 用它拦截「未 UNBOUND 就换房换席」。
     this.bindings = new Map();
     this.events = [];
-    this.listeners = new Set();
     this.sequence = 0;
     this.handIndex = 0;
     this.handActive = false;
+    this.openingStacks = null;
     // 规则 1：首手与后续手的开局条件不同，需要区分是否已开过第一手。
     this.firstHandStarted = false;
     this.countdown = null;
@@ -127,7 +151,9 @@ class RoomStore {
   // SESSION-LAUNCH：创建一个临时私人房，并把创建者绑定到第一个座位。
   // 创建者不因创建而获得任何牌局权威——规则 plausible_but_wrong 明确禁止。
   createRoom(input = {}) {
-    if (this.room !== null) {
+    const replacing = this.room !== null && input.playerIdentity
+      && !this.handActive && this.occupiedSeats().length === 0;
+    if (this.room !== null && !replacing) {
       throw new ProbeError("room_already_exists", 409, { room_id: this.room.room_id });
     }
     const hostPlayerId = requiredString(input.hostPlayerId, "hostPlayerId", 64);
@@ -147,7 +173,8 @@ class RoomStore {
       });
     }
 
-    this.room = {
+    const room = {
+      game_id: this.gameId,
       room_id: `room-${this.idFactory()}`,
       // 绑房标识给 seat-ai-store 的默认公开确认使用；桌规版本变化必须重新确认。
       room_binding_id: `bind-${this.idFactory()}`,
@@ -157,6 +184,10 @@ class RoomStore {
       created_at: this.now(),
       created_by: hostPlayerId,
     };
+    const reserved = this.reserveSeat(hostPlayerId, room, input.playerIdentity, input.entryDigest);
+    if (replacing) this.resetRoom();
+    this.walletRoom = Boolean(input.playerIdentity);
+    this.room = room;
     this.record("ROOM_CREATED", {
       room_id: this.room.room_id,
       room_binding_id: this.room.room_binding_id,
@@ -167,7 +198,7 @@ class RoomStore {
     });
 
     const invite = this.issueInvite();
-    const seat = this.seatPlayer(hostPlayerId);
+    const seat = this.seatPlayer(hostPlayerId, input.playerIdentity, reserved, input);
     return { room: clone(this.room), invite, seat: seat.projection, credential: seat.credential };
   }
 
@@ -200,29 +231,53 @@ class RoomStore {
     }
   }
 
-  occupiedSeats() {
-    return [...this.seats.values()].filter((seat) => seat.state !== "RELEASED");
+  // 按实际绑定顺序取快照。到期、结算可能在遍历过程中释放席位。
+  #boundSeats() {
+    return Array.from(this.bindings.values(), binding => this.seats.get(binding.seat_id));
   }
 
-  seatPlayer(playerId) {
+  occupiedSeats() {
+    return this.#boundSeats().sort((left, right) => left.seat_index - right.seat_index);
+  }
+
+  reserveSeat(playerId, room, identity, entryDigest) {
     this.requireUnbound(playerId);
-    if (this.occupiedSeats().length >= this.room.max_seats) {
-      throw new ProbeError("room_full", 409, { max_seats: this.room.max_seats });
+    const occupied = new Set(this.occupiedSeats().map((seat) => seat.seat_index));
+    let seatIndex = 0;
+    while (occupied.has(seatIndex)) seatIndex++;
+    if (seatIndex >= room.max_seats) {
+      throw new ProbeError("room_full", 409, { max_seats: room.max_seats });
     }
     const seatId = `seat-${this.idFactory()}`;
     const credential = this.tokenFactory();
+    if (identity) this.playerWallet.buyIn(playerId, room.room_id, seatId, this.startingStack, entryDigest);
+    return { seatId, seatIndex, credential };
+  }
+
+  seatPlayer(playerId, identity, { seatId, seatIndex, credential }, { withoutAi, initialConnectionRequired } = {}) {
     const seat = {
+      // Only used synchronously when registering this new seat. The live mode
+      // belongs to SeatAiStore. Never reapply the entry choice on recovery.
+      ...(withoutAi === true ? { initially_without_ai: true } : {}),
       seat_id: seatId,
+      seat_index: seatIndex,
       player_id: playerId,
+      ...(identity ? { player_identity: { nickname: identity.nickname, avatar: identity.avatar } } : {}),
       room_id: this.room.room_id,
       // 规则 1：新入座者是旁观，必须自己明确 Ready 才计入可参与席。
       state: "SEATED",
       recovery_credential: credential,
       credential_revoked: false,
       connections: new Set(),
-      // 规则 2：保留窗从最后一个有效连接消失起算。
+      webLeases: new Map(),
+      requiresConnection: initialConnectionRequired === true,
+      participationRevision: 0,
+      // 所有钱包席和协调器入口都须在保留窗内完成首次连接，否则未交付的
+      // 座位无人能释放。旧直连脚本可先占位再手工连入，仍沿用原行为。
+      // 首次连接清除此时钟，之后从最后一个有效连接消失起重新计时。
       last_connection_lost_at: null,
-      retention_expires_at: null,
+      retention_expires_at: identity || initialConnectionRequired === true
+        ? this.now() + this.limits.recoveryRetentionMs : null,
       // 规则 1：中途加入者最早从下一手参与。
       eligible_from_hand_index: this.handIndex + 1,
       // 跨手筹码账本。stack 跟着席位走，不跟着某一手走：HoldemHand 只对一手负责，
@@ -240,6 +295,7 @@ class RoomStore {
     this.bindings.set(playerId, { state: "BOUND", seat_id: seatId });
     this.record("SEAT_BOUND", {
       seat_id: seatId,
+      seat_index: seatIndex,
       player_id: playerId,
       room_id: this.room.room_id,
       state: "SEATED",
@@ -249,18 +305,51 @@ class RoomStore {
     return { projection: this.seatProjection(seat), credential };
   }
 
-  // SESSION-LAUNCH：凭邀请加入同一个房间，而不是新建命名空间或第二身份。
-  joinRoom(input = {}) {
+  requireInvitation(value) {
     const room = this.requireRoom();
-    const playerId = requiredString(input.playerId, "playerId", 64);
-    const inviteCode = requiredString(input.inviteCode, "inviteCode", 512);
+    const inviteCode = requiredString(value, "inviteCode", 512);
     const invite = [...this.invites.values()].find(
       (candidate) => sameSecret(candidate.invite_code, inviteCode),
     );
     if (invite === undefined || invite.room_id !== room.room_id) {
       throw new ProbeError("invite_rejected", 403);
     }
-    const seat = this.seatPlayer(playerId);
+    return room;
+  }
+
+  // 预览不触碰席位、钱包、倒计时和事件。过期席仅在正式操作时回收。
+  previewInvite(value) {
+    const room = this.requireInvitation(value);
+    const now = this.now();
+    const presentCount = this.occupiedSeats().filter(seat => {
+      let expires = seat.retention_expires_at;
+      // 若扫描尚未运行，所有连接都有期限时可推算最后一个页面失联后的释放时间。
+      // 存在任一自行断开的直连时，不能仅按网页期限排除这一席。
+      if (seat.webLeases.size && seat.webLeases.size === seat.connections.size) {
+        let last = -Infinity;
+        for (const lease of seat.webLeases.values()) last = Math.max(last, lease.deadline);
+        expires = last + this.limits.recoveryRetentionMs;
+      }
+      return expires === null || expires > now || this.inCurrentHand(seat);
+    }).length;
+    if (!presentCount) throw new ProbeError("invite_rejected", 403);
+    return {
+      game_id: room.game_id,
+      rules_version: room.table_rules_version,
+      max_seats: room.max_seats,
+      occupied: presentCount,
+      hand_active: this.handActive,
+      buy_in: this.startingStack,
+    };
+  }
+
+  // SESSION-LAUNCH：凭邀请加入同一个房间，而不是新建命名空间或第二身份。
+  joinRoom(input = {}) {
+    const room = this.requireInvitation(input.inviteCode);
+    const playerId = requiredString(input.playerId, "playerId", 64);
+    if (this.walletRoom !== Boolean(input.playerIdentity)) throw new ProbeError("room_wallet_mismatch", 409);
+    const reserved = this.reserveSeat(playerId, room, input.playerIdentity, input.entryDigest);
+    const seat = this.seatPlayer(playerId, input.playerIdentity, reserved, input);
     return { room: clone(room), seat: seat.projection, credential: seat.credential };
   }
 
@@ -310,11 +399,15 @@ class RoomStore {
     // SIT_OUT，否则它既不能 Ready（要求先补筹）又不能补筹（只接受 SIT_OUT），会形成死状态。
     const previousState = seat.state;
     seat.state = seat.stack === 0 ? "SIT_OUT" : "SEATED";
-    seat.last_connection_lost_at = null;
-    seat.retention_expires_at = null;
+    // 校验恢复凭据并不代表已连上。钱包席和网页访客须等真正的 seat.connect 清除保留窗，
+    // 否则在恢复和连接之间再次断网会让买入一直留在空席上。
+    if ((!seat.player_identity && !seat.requiresConnection) || seat.connections.size > 0) {
+      seat.last_connection_lost_at = null;
+      seat.retention_expires_at = null;
+    }
     // 规则 1：恢复的玩家最早从下一手参与。
     seat.eligible_from_hand_index = this.handIndex + 1;
-    this.record("SEAT_RECOVERED", {
+    this.#recordParticipationChange("SEAT_RECOVERED", {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       room_id: room.room_id,
@@ -328,8 +421,32 @@ class RoomStore {
   markConnected(input = {}) {
     const seat = this.requireSeat(input.seatId);
     const connectionId = requiredString(input.connectionId, "connectionId", 128);
-    if (seat.state === "RELEASED") {
+    const generation = input.webLease;
+    if ((input.renewOnly || generation !== undefined) &&
+        (!Number.isSafeInteger(generation) || generation < 1)) {
+      throw new ProbeError("invalid_field", 400, { field: "web_lease" });
+    }
+    this.releaseSeatIfExpired(seat);
+    if (seat.state === "RELEASED" || seat.credential_revoked) {
       throw new ProbeError("seat_released", 409, { seat_id: seat.seat_id });
+    }
+    const lease = seat.webLeases.get(connectionId);
+    if (input.renewOnly && !lease) throw new ProbeError("seat_not_connected", 409);
+    if (lease && (generation === undefined || generation < lease.generation ||
+        (input.renewOnly && generation !== lease.generation))) {
+      throw new ProbeError("connection_superseded", 409);
+    }
+    if (generation !== undefined) {
+      seat.webLeases.set(connectionId, { generation, deadline: this.now() + WEB_CONNECTION_TTL_MS });
+    }
+    if (input.renewOnly) {
+      // 续约不生成入桌事件，不改变 Ready、行动时钟或本席 AI。
+      return { payload: { seat_id: seat.seat_id, connection_id: connectionId,
+        connection_count: seat.connections.size, state: seat.state } };
+    }
+    if (seat.state === "DISCONNECTED") {
+      seat.state = seat.stack === 0 ? "SIT_OUT" : "SEATED";
+      seat.eligible_from_hand_index = this.handIndex + 1;
     }
     seat.connections.add(connectionId);
     seat.last_connection_lost_at = null;
@@ -346,9 +463,27 @@ class RoomStore {
   markDisconnected(input = {}) {
     const seat = this.requireSeat(input.seatId);
     const connectionId = requiredString(input.connectionId, "connectionId", 128);
-    seat.connections.delete(connectionId);
-    if (seat.connections.size > 0) {
-      // 还有别的有效连接，不算掉线，也不启动保留窗。
+    const now = this.now();
+    this.#expireWebConnections(seat, now);
+    const lease = seat.webLeases.get(connectionId);
+    if (lease && input.webLease !== lease.generation) throw new ProbeError("connection_superseded", 409);
+    return this.#disconnect(seat, connectionId, now);
+  }
+
+  #expireWebConnections(seat, now) {
+    if (seat.webLeases.size === 0) return;
+    // 服务短暂停顿可能一次赶上多个截止点。按实际截止顺序断开，避免按插入顺序
+    // 误用更早的截止点，或从恢复走表时起重新给满 120 秒。
+    const due = [];
+    for (const [id, lease] of seat.webLeases) if (lease.deadline <= now) due.push([id, lease.deadline]);
+    for (const [id, at] of due.sort((a, b) => a[1] - b[1])) this.#disconnect(seat, id, at);
+  }
+
+  #disconnect(seat, connectionId, at) {
+    seat.webLeases.delete(connectionId);
+    const wasConnected = seat.connections.delete(connectionId);
+    if (!wasConnected || seat.connections.size > 0) {
+      // 页面关闭通知可能重复或迟到，只有最后一条真实连接消失才开始计时。
       return this.record("SEAT_CONNECTION_CLOSED", {
         seat_id: seat.seat_id,
         connection_id: connectionId,
@@ -358,7 +493,6 @@ class RoomStore {
       });
     }
 
-    const at = this.now();
     seat.last_connection_lost_at = at;
     seat.retention_expires_at = at + this.limits.recoveryRetentionMs;
     const previousState = seat.state;
@@ -367,7 +501,7 @@ class RoomStore {
     if (previousState !== "SIT_OUT") {
       seat.state = "DISCONNECTED";
     }
-    return this.record("SEAT_CONNECTION_CLOSED", {
+    return this.#recordParticipationChange("SEAT_CONNECTION_CLOSED", {
       seat_id: seat.seat_id,
       connection_id: connectionId,
       connection_count: 0,
@@ -381,6 +515,13 @@ class RoomStore {
   // 规则 1：Ready 必须由玩家明确表示；未 Ready 的已入座玩家保持旁观。
   setReady(input = {}) {
     const seat = this.requireSeat(input.seatId);
+    // 第三人补位前先处理已过期的其他 Web 连接，避免补位掩盖曾经不足两席的间隙。
+    if (this.countdown !== null && seat.state !== "READY" && input.ready !== false) {
+      const now = this.now();
+      for (const participant of this.participableSeats()) this.#expireWebConnections(participant, now);
+    }
+    // 扫描器还没走到本席时，也不能让已过期的网页连接替玩家准备。
+    this.releaseSeatIfExpired(seat);
     const ready = input.ready !== false;
     if (seat.state === "RELEASED") {
       throw new ProbeError("seat_released", 409, { seat_id: seat.seat_id });
@@ -392,6 +533,7 @@ class RoomStore {
       // 掉线席位不能被别处代为 Ready。
       throw new ProbeError("seat_not_connected", 409, { seat_id: seat.seat_id });
     }
+    this.#checkParticipation(seat, input.expectedParticipation);
     if (ready && seat.stack === 0) {
       // 破产后继续留在原席，但「补测试筹码」和「准备下一手」是两个独立的真人决定。
       // 直接把 0 筹码席切回 READY 会制造一个看似可参与、实际发不了牌的状态。
@@ -399,6 +541,12 @@ class RoomStore {
     }
 
     const previousState = seat.state;
+    // 撤回只针对尚未兑现的 Ready。若已经发牌，迟到的撤回不能改掉 ACTIVE；
+    // 结算后也不能把归零的 SIT_OUT 改成无法补筹的 SEATED。
+    if (!ready && previousState !== "READY") return this.seatProjection(seat);
+    if (ready && (previousState === "READY" || previousState === "ACTIVE") && !seat.sit_out_after_hand) {
+      return this.seatProjection(seat);
+    }
     if (ready) {
       // 已在牌局中的 ACTIVE 席位无需重复 Ready。
       seat.state = previousState === "ACTIVE" ? "ACTIVE" : "READY";
@@ -413,7 +561,7 @@ class RoomStore {
     } else {
       seat.state = "SEATED";
     }
-    this.record("SEAT_READY_CHANGED", {
+    this.#recordParticipationChange("SEAT_READY_CHANGED", {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       ready,
@@ -429,6 +577,7 @@ class RoomStore {
   // 悄悄长成充值、转账或跨房筹码账户。
   refillTestChips(input = {}) {
     const seat = this.requireSeat(input.seatId);
+    this.releaseSeatIfExpired(seat);
     if (seat.state === "RELEASED") {
       throw new ProbeError("seat_released", 409, { seat_id: seat.seat_id });
     }
@@ -438,6 +587,12 @@ class RoomStore {
     if (this.handActive) {
       throw new ProbeError("test_chip_refill_during_hand", 409, { seat_id: seat.seat_id });
     }
+    // 只检查余额为零，无法区分两次输光。钱包席必须绑定玩家确认时的手号，
+    // 即使同一座位再度归零也不能用上一手的请求扣款。
+    if ((seat.player_identity || input.expectedHandIndex !== undefined) && input.expectedHandIndex !== this.handIndex) {
+      throw new ProbeError("test_chip_refill_stale", 409);
+    }
+    if (seat.player_identity && seat.connections.size === 0) throw new ProbeError("seat_not_connected", 409);
     if (seat.state !== "SIT_OUT" || seat.stack !== 0) {
       throw new ProbeError("test_chip_refill_not_available", 409, {
         seat_id: seat.seat_id,
@@ -447,9 +602,10 @@ class RoomStore {
     }
 
     const previousStack = seat.stack;
+    if (seat.player_identity) this.playerWallet.refill(seat.seat_id, this.startingStack);
     seat.stack = this.startingStack;
     seat.all_in = false;
-    this.record("SEAT_TEST_CHIPS_REFILLED", {
+    this.#recordParticipationChange("SEAT_TEST_CHIPS_REFILLED", {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       hand_index: this.handIndex,
@@ -483,6 +639,38 @@ class RoomStore {
     );
   }
 
+  // 只绑定手次、手内/手间、本席的参与决定。对手准备、聊天和普通心跳不应令本席点击过期。
+  #participationVersion(seat) {
+    return [this.handIndex, Number(this.handActive), seat.participationRevision].join(".");
+  }
+
+  #checkParticipation(seat, expected) {
+    // 兼容旧版直连命令。新版页面对准备、暂离和离桌都带上刚才看到的版本。
+    if (expected !== undefined && expected !== this.#participationVersion(seat)) {
+      throw new ProbeError("seat_participation_changed", 409);
+    }
+  }
+
+  // 两次操作之间可能没有走表或读取投影。首手倒计时期间，只要有一次
+  // 资格变化使人数不足，就立即取消；还有至少两席时保留原截止时间。
+  #recordParticipationChange(type, payload) {
+    this.seats.get(payload.seat_id).participationRevision++;
+    const event = this.record(type, payload);
+    if (this.countdown !== null) {
+      const count = this.seatsEligibleForNextHand().filter(seat => seat.state === "READY").length;
+      if (count < this.limits.minParticipants) this.#cancelCountdown(count);
+    }
+    return event;
+  }
+
+  #cancelCountdown(gateCount) {
+    this.countdown = null;
+    this.record("HAND_START_COUNTDOWN_CANCELLED", {
+      reason: this.firstHandStarted ? "insufficient_participants" : "ready_withdrawn",
+      gate_count: gateCount,
+    });
+  }
+
   // 规则 1：开局门禁。首手要求至少两席明确 Ready 后进入 3 秒权威倒计时；
   // 此后只要至少两席仍为 ACTIVE 或 READY，就在 3 秒手间展示后自动开始下一手。
   // 规则 2：可参与席不足两名时只暂停下一手开始，不影响正在进行的这一手。
@@ -510,13 +698,7 @@ class RoomStore {
     const readyCount = roster.filter((seat) => seat.state === "READY").length;
     const gateCount = this.firstHandStarted ? roster.length : readyCount;
     if (gateCount < this.limits.minParticipants) {
-      if (this.countdown !== null) {
-        this.countdown = null;
-        this.record("HAND_START_COUNTDOWN_CANCELLED", {
-          reason: this.firstHandStarted ? "insufficient_participants" : "ready_withdrawn",
-          gate_count: gateCount,
-        });
-      }
+      if (this.countdown !== null) this.#cancelCountdown(gateCount);
       return {
         // 规则 2：只暂停下一手开始，当前手（若有）不受影响。
         can_start: false,
@@ -587,17 +769,17 @@ class RoomStore {
     this.firstHandStarted = true;
     this.countdown = null;
 
-    const roster = [];
+    const roster = decision.roster;
     // 名单带上筹码。牌局引擎需要每席的起始 stack，而它只能来自账本——从别处取一次
     // 就等于又开了一个筹码来源，F1 的缺陷正是这么产生的。
     const stacks = [];
-    for (const seat of this.seats.values()) {
-      if (decision.roster.includes(seat.seat_id)) {
-        seat.state = "ACTIVE";
-        roster.push(seat.seat_id);
-        stacks.push({ seat_id: seat.seat_id, player_id: seat.player_id, stack: seat.stack });
-      }
+    for (const seatId of roster) {
+      const seat = this.seats.get(seatId);
+      seat.state = "ACTIVE";
+      stacks.push({ seat_id: seat.seat_id, player_id: seat.player_id, stack: seat.stack });
     }
+    // 与返回给引擎的事件分离。中途加入、重新连接、掉线及离桌都不改变本手名单。
+    this.openingStacks = Object.freeze(stacks.map(Object.freeze));
     return this.record("HAND_STARTED", {
       hand_index: this.handIndex,
       roster,
@@ -606,14 +788,35 @@ class RoomStore {
     });
   }
 
+  inCurrentHand(seat) {
+    return this.handActive && this.openingStacks.some(entry => entry.seat_id === seat.seat_id);
+  }
+
+  // 游戏裁定输赢。平台只允许原班人马在本手原有筹码总额内重新分配。
+  verifySettlement(handIndex, resolved) {
+    if (!this.handActive || this.handIndex !== handIndex || resolved.length !== this.openingStacks.length) {
+      throw new ProbeError("settlement_invalid", 409);
+    }
+    const remaining = new Map(this.openingStacks.map(entry => [entry.seat_id, entry]));
+    let delta = 0n;
+    for (const { seat, stack } of resolved) {
+      const original = remaining.get(seat.seat_id);
+      if (!original || seat.state === "RELEASED" || original.player_id !== seat.player_id
+        || seat.room_id !== this.room.room_id || original.stack !== seat.stack) {
+        throw new ProbeError("settlement_invalid", 409);
+      }
+      remaining.delete(seat.seat_id);
+      // 各席都是安全整数，但几个极大值相加仍可能超出 Number 的精度范围。
+      delta += BigInt(stack) - BigInt(original.stack);
+    }
+    if (remaining.size || delta !== 0n) throw new ProbeError("settlement_invalid", 409);
+  }
+
   // 结算回写。牌局引擎算完一手后，把每席的最终 stack 交回账本。
   //
   // 幂等按 hand_index：同一手回写两次的第二次是空操作。这不是防御性代码，是必需的——
   // F2 要求官方动作可重放，而重放一个导致结算的动作会再次走到这里；如果第二次也生效，
   // 筹码会被算两遍。
-  //
-  // 只回写、不判定赢家：谁赢多少是德扑裁决，属于 holdem.cjs。本方法唯一的规则是
-  // 「账本等于引擎交回的值」。
   settleStacks(input = {}) {
     // 不用 Number() 转：幂等靠 handIndex 比大小，收下 "2" 这种字符串就等于把类型错误
     // 推到「为什么第二手的筹码没回写」那一步才暴露。
@@ -628,6 +831,7 @@ class RoomStore {
     const resolved = input.stacks.map((entry) => ({
       seat: this.requireSeat(entry?.seatId),
       stack: nonNegativeStack(entry?.stack, "stack"),
+      won: entry?.won === true,
     }));
     if (this.stacksSettledForHandIndex >= handIndex) {
       return {
@@ -637,6 +841,8 @@ class RoomStore {
         settled_hand_index: this.stacksSettledForHandIndex,
       };
     }
+    this.verifySettlement(handIndex, resolved);
+    if (this.walletRoom) this.playerWallet.settle(handIndex, resolved, this.gameId);
     this.stacksSettledForHandIndex = handIndex;
     const applied = [];
     for (const { seat, stack } of resolved) {
@@ -658,21 +864,30 @@ class RoomStore {
     if (!this.handActive) {
       throw new ProbeError("no_active_hand", 409);
     }
+    if (this.walletRoom && this.stacksSettledForHandIndex !== this.handIndex) {
+      throw new ProbeError("settlement_invalid", 409);
+    }
+    // 退款可能遇到 SQLite 忙。所有退款同一事务完成后才发布结算并开启展示窗，
+    // 未成功时保留本手名单与开局门禁，避免处理一半就进入下一手。
+    const leaving = this.walletRoom ? this.occupiedSeats().filter(seat => seat.leave_requested) : [];
+    const returned = leaving.length ? this.playerWallet.cashOutTogether(leaving) : null;
     this.handActive = false;
+    this.openingStacks = null;
     const at = this.now();
     const settled = this.record("HAND_SETTLED", { hand_index: this.handIndex });
 
-    for (const seat of [...this.seats.values()]) {
-      if (seat.state === "RELEASED") {
-        continue;
-      }
+    for (const seat of this.#boundSeats()) {
       // all_in 是单手状态；无论这一手赢、输、暂离还是离桌，结算之后都不能粘在下一手投影。
       seat.all_in = false;
       // 规则 3：「离开牌桌」在本手结束后释放席位并吊销凭据。
       if (seat.leave_requested) {
-        this.releaseSeat(seat, "left_table");
+        this.#finishRelease(seat, seat.expiredDuringHand ? "recovery_window_expired" : "left_table",
+          returned?.get(seat.seat_id));
         continue;
       }
+      // 本手的暂离约定到此为止，归零或仍断线时也不得把预约带到下一手。
+      const scheduled = seat.sit_out_after_hand;
+      seat.sit_out_after_hand = false;
       // 筹码归零就进 sit out。好友现金桌合同要求它留在原席但不参与下一手，随后只能
       // 在手间由真人固定补回起始测试筹码；补筹与 Ready 是两个独立决定。
       //
@@ -701,8 +916,7 @@ class RoomStore {
         continue;
       }
       // 规则 3：「本手后暂离」保留房间、座位与任务公开绑定。
-      if (seat.sit_out_after_hand) {
-        seat.sit_out_after_hand = false;
+      if (scheduled) {
         seat.state = "SIT_OUT";
         this.record("SEAT_SAT_OUT", {
           seat_id: seat.seat_id,
@@ -721,17 +935,21 @@ class RoomStore {
   // 规则 3：「本手后暂离」——完成当前手后进入 sit out，保留房间、座位与公开绑定。
   requestSitOutAfterHand(input = {}) {
     const seat = this.requireSeat(input.seatId);
+    this.releaseSeatIfExpired(seat);
     if (seat.state === "RELEASED") {
       throw new ProbeError("seat_released", 409, { seat_id: seat.seat_id });
     }
     if (seat.leave_requested) {
       throw new ProbeError("seat_leaving", 409, { seat_id: seat.seat_id });
     }
-    if (!this.handActive || seat.state !== "ACTIVE") {
+    this.#checkParticipation(seat, input.expectedParticipation);
+    if (seat.sit_out_after_hand || seat.state === "SIT_OUT") return this.seatProjection(seat);
+    // 手内重连后可能是 SEATED 或 READY，本手是否发过牌应认开手名单。
+    if (!this.inCurrentHand(seat)) {
       // 不在手里就立即生效，没有「本手」可等。
       seat.state = "SIT_OUT";
       seat.sit_out_after_hand = false;
-      this.record("SEAT_SAT_OUT", {
+      this.#recordParticipationChange("SEAT_SAT_OUT", {
         seat_id: seat.seat_id,
         player_id: seat.player_id,
         reason: "requested_immediate",
@@ -740,7 +958,7 @@ class RoomStore {
       return this.seatProjection(seat);
     }
     seat.sit_out_after_hand = true;
-    this.record("SEAT_SIT_OUT_SCHEDULED", {
+    this.#recordParticipationChange("SEAT_SIT_OUT_SCHEDULED", {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       hand_index: this.handIndex,
@@ -757,20 +975,23 @@ class RoomStore {
       throw new ProbeError("seat_released", 409, { seat_id: seat.seat_id });
     }
     if (seat.leave_requested) {
-      return this.seatProjection(seat);
+      return this.finishLeave(seat);
     }
 
+    // 本机收尾和网络传输可能跨过开手或结算。首次离桌只能作用于玩家确认时
+    // 的本席和手次。已受理的重查在上方返回，不能因设过隐私围栏而被拒绝。
+    this.#checkParticipation(seat, input.expectedParticipation);
     seat.leave_requested = true;
     // 隐私栅栏立即生效，不等本手结束。
     seat.privacy_fence = true;
     seat.sit_out_after_hand = false;
     const binding = this.bindings.get(seat.player_id);
     binding.state = "LEAVING";
-    const inHand = this.handActive && seat.state === "ACTIVE";
+    const inHand = this.inCurrentHand(seat);
     // 已经 all-in 的席位不能弃牌，必须正常参与结算。
     seat.pending_fold = inHand && !seat.all_in;
 
-    this.record("SEAT_PRIVACY_FENCED", {
+    this.#recordParticipationChange("SEAT_PRIVACY_FENCED", {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       stops_public_routing: true,
@@ -781,11 +1002,17 @@ class RoomStore {
       binding_state: binding.state,
     });
 
-    if (!inHand) {
-      // 不在手里，立即释放。
-      this.releaseSeat(seat, "left_table");
-    }
-    return this.seatProjection(seat);
+    return this.finishLeave(seat);
+  }
+
+  // 只在本人的离桌回执中报告实际退款。手内仍待结算，重复请求不重复触发隐私围栏。
+  // 若钱包事务曾回滚，原席可在手外重试释放。
+  finishLeave(seat) {
+    const released = this.inCurrentHand(seat) ? null : this.releaseSeat(seat, "left_table");
+    const result = this.seatProjection(seat);
+    if (seat.player_identity) result.cash_out = released
+      ? { state: "returned", amount: released.payload.returned_stack } : { state: "pending" };
+    return result;
   }
 
   // 规则 3：宿主在当前手的下一个合法行动点调用本方法，取得应执行的强制动作。
@@ -819,34 +1046,42 @@ class RoomStore {
   // 规则 2 + 规则 3：释放席位必须同时吊销恢复凭据，并把绑定推进到 UNBOUND，
   // 玩家才能加入新房或新席。
   releaseSeat(seat, reason) {
+    const returned = seat.player_identity ? this.playerWallet.cashOut(seat.seat_id, seat) : null;
+    return this.#finishRelease(seat, reason, returned);
+  }
+
+  #finishRelease(seat, reason, returned) {
     seat.state = "RELEASED";
     seat.credential_revoked = true;
     seat.recovery_credential = null;
     seat.connections = new Set();
+    seat.webLeases.clear();
     seat.pending_fold = false;
     seat.retention_expires_at = null;
-    // 筹码随席位离桌，并把带走的数额记进事件。合同排除了跨房筹码账户，所以这些
-    // 不可兑现测试筹码在这里就消失了；但必须记下消失了多少，否则「跨手账本守恒」
-    // 这件事在有人离桌之后就再也无法复核了。
+    // 钱包桌返还余额，历史独立筹码桌保留原有离桌记账。
     const forfeited = seat.stack;
     seat.stack = 0;
-    const binding = this.bindings.get(seat.player_id);
-    binding.state = "UNBOUND";
-    binding.seat_id = null;
-    return this.record("SEAT_RELEASED", {
+    this.bindings.delete(seat.player_id);
+    this.#released.push(seat.seat_id);
+    if (this.#released.length > RELEASED_SEAT_LIMIT) {
+      const forgotten = this.#released.shift();
+      this.seats.delete(forgotten);
+      this.#onForgetSeat?.(forgotten);
+    }
+    return this.#recordParticipationChange("SEAT_RELEASED", {
       seat_id: seat.seat_id,
       player_id: seat.player_id,
       reason,
       credential_revoked: true,
       binding_state: "UNBOUND",
-      forfeited_stack: forfeited,
+      ...(seat.player_identity ? { returned_stack: returned } : { forfeited_stack: forfeited }),
     });
   }
 
   // 规则 2：自最后一个有效玩家连接消失起保留原席与恢复凭据 120 秒，随后释放。
   releaseExpiredSeats() {
     const released = [];
-    for (const seat of [...this.seats.values()]) {
+    for (const seat of this.#boundSeats()) {
       if (this.releaseSeatIfExpired(seat)) released.push(seat.seat_id);
     }
     return released;
@@ -857,8 +1092,15 @@ class RoomStore {
   // recoverSeat 抢在 tick 前到达就恢复成功，凭据活过了它自己的窗口。而 tick 间隔是宿主
   // 选项（dueWorkIntervalMs），那等于让宿主配置决定「120 秒」实际是多少秒。
   releaseSeatIfExpired(seat) {
+    if (seat.webLeases.size) this.#expireWebConnections(seat, this.now());
     if (seat.state === "RELEASED" || seat.retention_expires_at === null) return false;
     if (this.now() < seat.retention_expires_at) return false;
+    if (this.inCurrentHand(seat)) {
+      seat.expiredDuringHand = true;
+      seat.credential_revoked = true;
+      this.leaveTable({ seatId: seat.seat_id });
+      return false;
+    }
     this.releaseSeat(seat, "recovery_window_expired");
     return true;
   }
@@ -875,16 +1117,20 @@ class RoomStore {
     const testChipRefillAvailable = !this.handActive
       && seat.state === "SIT_OUT"
       && seat.stack === 0
+      && (!seat.player_identity || seat.connections.size > 0)
       && !seat.leave_requested;
     return {
       seat_id: seat.seat_id,
+      seat_index: seat.seat_index,
       player_id: seat.player_id,
       room_id: seat.room_id,
+      ...(seat.player_identity ? { player_identity: { ...seat.player_identity } } : {}),
       state: seat.state,
       connected: seat.connections.size > 0,
-      binding_state: this.bindings.get(seat.player_id).state,
+      binding_state: seat.state === "RELEASED" ? "UNBOUND" : this.bindings.get(seat.player_id).state,
       eligible_from_hand_index: seat.eligible_from_hand_index,
       stack: seat.stack,
+      participation_version: this.#participationVersion(seat),
       sit_out_after_hand: seat.sit_out_after_hand,
       leave_requested: seat.leave_requested,
       privacy_fence: seat.privacy_fence,
@@ -943,7 +1189,7 @@ class RoomStore {
         // 监听器故障不得影响权威记账。
       }
     }
-    return event;
+    return clone(event);
   }
 
   onEvent(listener) {

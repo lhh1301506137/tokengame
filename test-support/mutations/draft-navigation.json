@@ -1,0 +1,132 @@
+{
+  "name": "draft-navigation",
+  "notes": "按字段定位继承来源、模块位置、隐私和失效入口。只在隔离副本运行。",
+  "mutations": [
+    {
+      "id": "navigate-game-select",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "game?.companion?.[field] != null || saved?.companion?.[field] != null",
+      "replacement": "false",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-restored-select",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "saved?.companion?.[field] != null",
+      "replacement": "false",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-inherited-number",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "if (saved?.behavior.mode === \"custom\") return local",
+      "replacement": "if (false) return local",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-default-number",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "draft.global_behavior?.mode === \"custom\" ? suffix",
+      "replacement": "true ? suffix",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-numeric-field",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "field === perHand ? \"max-speeches\" : \"max-wait\"",
+      "replacement": "\"max-speeches\"",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-inherit-identity",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "saved?.identity[field] != null",
+      "replacement": "false",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-game-identity",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "if (game?.identity[field] != null) return local",
+      "replacement": "if (false) return local",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-module-index",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "items.findIndex(m => m.id === item.id)",
+      "replacement": "0",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-module-part",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "existing.enabled ? \"scope\" : \"enabled\"",
+      "replacement": "\"enabled\"",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-module-removed",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "if (!to || old.some(m => m.id === to.id)) return section;",
+      "replacement": "if (!to) return section;",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-module-text",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "prior.config.text !== to.config.text ? \"text\" : \"name\"",
+      "replacement": "\"name\"",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-module-kind",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "prior.kind !== to.kind ? \"kind\"",
+      "replacement": "false ? \"kind\"",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-module-privacy",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "index:items.findIndex(m => m.id === item.id), part",
+      "replacement": "index:items.findIndex(m => m.id === item.id), part, text:item.config.text",
+      "test": "test/draft-navigation.test.cjs"
+    },
+    {
+      "id": "navigate-no-submit",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "link.type = \"button\";",
+      "replacement": "link.type = \"submit\";",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "navigate-detached",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "link.isConnected && !draftPanel.hidden",
+      "replacement": "!draftPanel.hidden",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "navigate-hidden",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "link.isConnected && !draftPanel.hidden",
+      "replacement": "link.isConnected",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "navigate-field-id",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "link.setAttribute(\"data-draft-field\", field);",
+      "replacement": "link.setAttribute(\"data-draft-field\", \"style\");",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "navigate-target",
+      "file": "web/table/profile-lab.mjs",
+      "needle": "locateDraft(row.id, field, target, label)",
+      "replacement": "locateDraft(row.id, field, null, label)",
+      "test": "test/profile-lab.test.cjs"
+    }
+  ]
+}

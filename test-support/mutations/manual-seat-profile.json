@@ -20,8 +20,8 @@
       "id": "manual-profile-late-read-updates-new-owner",
       "file": "web/table/table.js",
       "find": "savedProfile = await local.readProfile();\n      if (!isCurrent()) return;",
-      "replace": "savedProfile = await local.readProfile();\n      if (automatic && !isCurrent()) return;",
-      "note": "普通接入取消或换席后的迟到读取不能更新当前保存档案。"
+      "replace": "savedProfile = await local.readProfile();\n      if (!automatic) state.savedProfile = savedProfile;\n      if (!isCurrent()) return;",
+      "note": "模拟普通接入在核对席位前错误回写工作室缓存。只跳过第一道检查会被导入后的检查拦住，无法重现迟到写入。"
     },
     {
       "id": "manual-profile-skips-default-configuration",
@@ -33,8 +33,8 @@
     {
       "id": "revoke-skips-shared-terminal-render",
       "file": "web/table/table.js",
-      "find": "resumeWakeControls(wakeTicket);\n    setModelBindingBusy(false);\n  }\n});",
-      "replace": "resumeWakeControls(wakeTicket);\n    modelBindingBusy = false;\n  }\n});",
+      "find": "resumeWakeControls(wakeTicket);\n    setModelBindingBusy(false);\n    if (offerConsent",
+      "replace": "resumeWakeControls(wakeTicket);\n    modelBindingBusy = false;\n    if (offerConsent",
       "note": "撤销成功、失败和停止等待后都必须同步恢复共享控件。"
     },
     {

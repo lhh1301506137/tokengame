@@ -33,13 +33,15 @@ const MODEL_TOKEN = "mcp-surface-test-model-token-0001";
 async function coreAt(t, { token = DEFAULT_AUTHORITY_TOKEN } = {}) {
   const service = createCommandServer({ internalToken: token });
   const origin = await service.start({ host: "127.0.0.1", port: 0 });
-  t.after(() => service.stop());
+  let host;
+  t.after(async () => {
+    try { await host?.stop(); } finally { await service.stop(); }
+  });
 
   // 协调器接同一个核心。真人命令与模型命令都落到它这一份托管上。
   const core = new HttpCoreClient({ origin, token });
-  const host = new TableWebHost({ core, modelBindingEnabled: true });
+  host = new TableWebHost({ core, modelBindingEnabled: true });
   const tableOrigin = await host.start({ port: 0 });
-  t.after(() => host.stop());
 
   const saved = {
     command: process.env.TOKENGAME_COMMAND_ORIGIN,

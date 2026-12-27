@@ -1,0 +1,90 @@
+{
+  "name": "platform-chat-poll",
+  "note": "长局聊天复用的身份、消息内容、手牌版本、气泡时限及并发回执。",
+  "mutations": [
+    {
+      "id": "no-check",
+      "file": "src/authority/command-surface.cjs",
+      "find": "p.include_table_ai === true ? p.timeline_check : undefined",
+      "replace": "undefined",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "sequence-only",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "hidden, positions, speech,",
+      "replace": "hidden, positions, speech.map(e => e.sequence),",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "forget-mask",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "this.handIndex, hidden, positions,",
+      "replace": "this.handIndex, null, positions,",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "forget-question-positions",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "hidden, positions, speech,",
+      "replace": "hidden, [], speech,",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "ttl-strict",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "event.at < since",
+      "replace": "event.at <= since",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "drop-old-question",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "this.handIndex, progress.length > 0",
+      "replace": "this.handIndex, false",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "one-seat-limit",
+      "file": "src/authority/seat-ai-store.cjs",
+      "find": "counts.get(seat) ?? 0",
+      "replace": "counts.get('any') ?? 0",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "ignore-frame",
+      "file": "src/host/table-web-host.cjs",
+      "find": "chat.previous?.frame === frame",
+      "replace": "chat.previous",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "trust-partial",
+      "file": "src/host/table-web-host.cjs",
+      "find": "snapshot.timeline_recent && snapshot.timeline_digest !== previous?.digest",
+      "replace": "false",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "late-borrows-next",
+      "file": "src/host/table-web-host.cjs",
+      "find": "chat_cursor: chat.previous.cursor",
+      "replace": "chat_cursor: session.chatReceipt.cursor",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "partial-history-leak",
+      "file": "src/host/table-web-host.cjs",
+      "find": "delete view.messages;\n      sendJson(response, 200, { ok: true, view, chat_cursor: chat.previous.cursor",
+      "replace": "sendJson(response, 200, { ok: true, view, chat_cursor: chat.previous.cursor",
+      "test": "test/table-view-frame.test.cjs"
+    },
+    {
+      "id": "wire-coercion",
+      "file": "src/host/table-web-host.cjs",
+      "find": "session.chatReceipt?.cursor === body.chat_cursor",
+      "replace": "session.chatReceipt?.cursor !== undefined",
+      "test": "test/table-view-frame.test.cjs"
+    }
+  ]
+}

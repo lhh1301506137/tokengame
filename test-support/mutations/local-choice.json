@@ -1,0 +1,189 @@
+{
+  "name": "local-choice",
+  "note": "本机确认在等待与实际写入时分别核对对象。拒绝跨玩家、跨版本或跨连接的旧同意。",
+  "test": "test/local-choice.test.cjs",
+  "mutations": [
+    {
+      "id": "cancel-grants",
+      "file": "web/table/table-experience.js",
+      "find": "cancel.addEventListener(\"click\", () => finish());",
+      "replace": "cancel.addEventListener(\"click\", () => finish(true));",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "duplicates",
+      "file": "web/table/table-experience.js",
+      "find": "if (waiting) return Promise.resolve(false);",
+      "replace": "if (waiting) return Promise.resolve(true);",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "invalid-session",
+      "file": "web/table/table-experience.js",
+      "find": "if (update()?.valid && !waiting.stale) finish(true);",
+      "replace": "if (waiting && !waiting.stale) finish(true);",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "sticky-warning",
+      "file": "web/table/table-experience.js",
+      "find": "if (!active || !active.valid) waiting.stale = true;",
+      "replace": "waiting.stale = !active || !active.valid;",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "back-guard",
+      "file": "web/table/table-experience.js",
+      "find": "if (!update()?.canReturn) return;",
+      "replace": "if (!waiting) return;",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "prompt-failure",
+      "file": "web/table/table-experience.js",
+      "find": "try { modal.showModal(); } catch { finish(); }",
+      "replace": "try { modal.showModal(); } catch { finish(true); }",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "return-not-confirm",
+      "file": "web/table/table-experience.js",
+      "find": "finish();\n      returnToTable();",
+      "replace": "finish(true);\n      returnToTable();",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "wipe-message",
+      "file": "web/table/table-experience.js",
+      "find": "title.textContent = message.textContent = yes.textContent = clock.textContent = \"\";",
+      "replace": "title.textContent = yes.textContent = clock.textContent = \"\";",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "timer",
+      "file": "web/table/table-experience.js",
+      "find": "const cue = active?.turn ?? \"\";",
+      "replace": "const cue = \"\";",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "delayed-close",
+      "file": "web/table/table-experience.js",
+      "find": "if (!modal.open) finish();",
+      "replace": "finish();",
+      "test": "test/local-choice.test.cjs"
+    },
+    {
+      "id": "changed-data",
+      "file": "web/table/hand-library.mjs",
+      "find": "owner === generation && previous === snapshot",
+      "replace": "owner === generation",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "clear-locked",
+      "file": "web/table/hand-library.mjs",
+      "find": "if (!unchanged()) return draw(\"牌谱已变化，未清空。请核对最新记录。\");",
+      "replace": "void 0;",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "identity-reset",
+      "file": "web/table/hand-library.mjs",
+      "find": "const unchanged = () => owner === generation && previous === snapshot;",
+      "replace": "const unchanged = () => previous === snapshot;",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "corrupt-replaced",
+      "file": "web/table/hand-library.mjs",
+      "find": "previous = raw;\n      data = empty();",
+      "replace": "previous = undefined;\n      data = empty();",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "delete-changed",
+      "file": "web/table/hand-library.mjs",
+      "find": "JSON.stringify(hand) === JSON.stringify(current())",
+      "replace": "true",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "delete-locked",
+      "file": "web/table/hand-library.mjs",
+      "find": "if (!unchanged()) return draw(\"本手或保存状态已变化，未删除。请先核对记录。\");",
+      "replace": "void 0;",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "same-consent",
+      "file": "web/table/hand-library.mjs",
+      "find": "&& capture === data.capture &&",
+      "replace": "&& true &&",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "omit-rating",
+      "file": "web/table/hand-library.mjs",
+      "find": "\" 手。会同时移除这手的搭档反馈。此操作无法撤销，钱包和战绩会保留。\"",
+      "replace": "\" 手。此操作无法撤销，钱包和战绩会保留。\"",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "read-when-linked",
+      "file": "web/table/hand-library.mjs",
+      "find": "if (owner !== generation) return;\n      refresh();\n      operation();",
+      "replace": "if (owner !== generation) return;\n      operation();",
+      "test": "test/hand-library.test.cjs"
+    },
+    {
+      "id": "ignore-changed-draft",
+      "file": "web/table/profile-lab.mjs",
+      "find": "atClick === current && !pending && same(source, selected())",
+      "replace": "!pending && same(source, selected())",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "ignore-new-selection",
+      "file": "web/table/profile-lab.mjs",
+      "find": "!pending && same(source, selected())",
+      "replace": "!pending",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "apply-late",
+      "file": "web/table/profile-lab.mjs",
+      "find": "if (!unchanged()) return;",
+      "replace": "void 0;",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "skip-approval",
+      "file": "web/table/profile-lab.mjs",
+      "find": "if (!same(current.profile.content, current.draft) && !await ask?.({",
+      "replace": "if (false && !await ask?.({",
+      "test": "test/profile-lab.test.cjs"
+    },
+    {
+      "id": "handoff-expired",
+      "file": "web/table/table.js",
+      "find": "syncEpoch === modelSyncEpoch && modelViewCurrent() && modelBindingMatches(bindingId) && !modelBindingBusy",
+      "replace": "modelViewCurrent() && modelBindingMatches(bindingId) && !modelBindingBusy",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "handoff-busy",
+      "file": "web/table/table.js",
+      "find": "agentRawView().seatSlotOccupied !== true && modelSeatAvailable(state.view);",
+      "replace": "modelSeatAvailable(state.view);",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    },
+    {
+      "id": "handoff-epoch",
+      "file": "web/table/table.js",
+      "find": "const generation = state.viewGeneration;\n  let local = agentConnection, completeBinding;",
+      "replace": "const generation = reviewGeneration;\n  let local = agentConnection, completeBinding;",
+      "test": "test/table-wake-bootstrap.test.cjs"
+    }
+  ]
+}

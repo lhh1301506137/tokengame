@@ -393,6 +393,29 @@ test("F2：公开发言的重放不得多出一条时间线记录，也不得多
   );
 });
 
+test("手内提问只能首次发到原手，跨手重试只核对原回执，新问相同内容仍可送达", () => {
+  const ctx = harness({ playerCount: 2 });
+  begin(ctx);
+  const question = sayParams(ctx, { text:"搭档，这手怎么看？", question_hand_id:ctx.o.hand.id });
+  const first = ctx.s.dispatch("chat.say", question);
+  assert.equal(first.published.hand_index, 1);
+  ctx.s.dispatch("hand.act", actParams(ctx, { action:"fold" }));
+  const delayed = { ...question, idempotency_key:"late" };
+  assert.throws(() => ctx.s.dispatch("chat.say", delayed), probe("hand_mismatch"));
+  ctx.advance(TABLE_LIFECYCLE_V1.interHandDisplayMs + 1);
+  ctx.s.dispatch("hand.start_if_due", {});
+  assert.notEqual(ctx.o.hand.id, question.question_hand_id);
+  assert.throws(() => ctx.s.dispatch("chat.say", delayed), probe("hand_mismatch"));
+  const replay = ctx.s.dispatch("chat.say", question);
+  assert.equal(replay.replay,true);
+  assert.deepEqual(replay.published,first.published);
+  const current = { ...question, question_hand_id:ctx.o.hand.id };
+  assert.throws(() => ctx.s.dispatch("chat.say", current), probe("idempotency_key_conflict"));
+  const second = ctx.s.dispatch("chat.say", { ...current, idempotency_key:"new-question" });
+  assert.equal(second.published.hand_index, 2);
+  assert.equal(ctx.s.dispatch("view.timeline").timeline.filter(e=>e.type==="PLAYER_PUBLIC_SPEECH").length,2);
+});
+
 test("F2：发言同键不同内容确定性拒绝", () => {
   const ctx = harness({ playerCount: 2 });
   begin(ctx);
@@ -482,6 +505,9 @@ const CLASSIFICATION = {
 
   // 配置按当前席位修订提交；同一预期修订只生效一次，重放被冲突门拒绝。
   revision_guarded_configuration: ["ai.configure"],
+
+  // 撤旧只允许消耗对应的本席工作修订，迟到或重放不能清理下一任助手。
+  revision_guarded_work: ["ai.cancel_work"],
 
   // 权威自己的到期处置。没有客户端，也就没有「重试」这回事；判定是当前时钟的函数，
   // 同一时刻重复调用得到同一结论。给它们编幂等键等于让权威给自己发明客户端身份。
