@@ -1,10 +1,34 @@
 # 本机宿主驱动
 
+## 来源变更和本地诊断
+
+1. **触发**　配置或技能来源检查失败时拒收。读取技能列表继续使用强制重读。通知即使缺少目录或目录不同，也不能据此放行。发送前再次对照当前通知计数，避免在异步快照返回后花费一次已经失效的请求。
+2. **接口**　App Server 客户端及本机游戏驱动提供只读 `localDiagnostics()`。连接前可为空，退出后可读最终快照。驱动重新建立客户端时清空旧记录。诊断读取不得改变清理判定。
+3. **数据**　累计收取的字节按配置读取、技能列表、恢复会话、启动回合、其他响应、通知、标准错误和未分类分组。按真实帧字节含换行累计，分片及被拒帧仍计入总量。客户端计数与原生监督器退出回执分别核对。
+4. **故障**　`app_server_sources_changed` 记录准备确认、快照比对、回合前、派发前或终态五个位置。只在真正比对过时标记比较结果。快照阶段比较两次配置，派发阶段比较准备时来源指纹。终态不额外读取来源。最近通知记录到达时间、是否恰有技能列表在途、单一目录字符串是否完全相同，无法比较时为空。
+5. **可见性**　只供本机测试进程读取。网页状态、公开事件和模型输入均不得附带计数或内部细节。本人可见已登记错误说明和手动游戏路径。禁止记录原文、标识、路径、技能名和指纹。
+6. **验证**　`test/codex-source-policy.test.cjs` 检查五处拒收、分片中文、退出后计量及零次误派发。`test/agent-connection.test.cjs` 检查仅向本人说明、静默释放和不重试。双页故障场景见[好友内测](friend-alpha.md)。
+7. **反例**　技能通知不证明配置有实质变化。看到终态不代表允许公开。累计总量无法推断逐次成本。不得仅凭这些计数提升上限、忽略通知或自动重试。
+
+### 原聊天接管诊断
+
+仅指定原聊天的客户端在 `localDiagnostics().adoption` 提供三个固定枚举。首次核对身份与模型后的 `first_status` 记录 `idle`、`notLoaded`、`active` 或 `unknown`，没有完成读取时为空。原聊天的 `direct_resume` 分别记录未尝试、未确认、明确占用、其他拒绝或已确认。仅当前目标的精确写入冲突可标记 `writer_busy`。`relay` 单独记录转发不可用、具备配置、已尝试或已接通。转发结果不得改写原会话的直接接管结果。
+
+读取快照无副作用，禁止包含会话标识、原始状态文本、标题、路径或错误正文。诊断不改变工具权限、回退策略或重试条件。参见 `test/session-model-binding.test.cjs` 的空闲仍被占用、其他会话拒绝、状态未知和转发检查。
+
 ## 1. 范围与触发
 
 适用于 `src/host/codex-game-driver.cjs` 和有界 App Server 客户端。驱动属于本机宿主接入，不是扑克权威、Web 命令面或调度器；当前候选尚未接入 Agent 默认路径。
 
+Codex 与 Claude Code 共用 `game-ai-contract.cjs` 的上下文、提示、JSON Schema 和决定解析。Codex 使用 App Server 游戏任务，Claude Code 在显式选择的本机助手中按次运行独立 CLI 会话。Claude Desktop 普通聊天有单独的验证范围。[Claude Code 驱动](./claude-code-driver.md)
+
 ## 2. 签名
+
+显式绑定 Codex 聊天时，本机命令以当前 `CODEX_THREAD_ID` 签发限来源、五分钟、单次使用的配对链接。浏览器只在本人点击后提交票据。设备、席位与默认任务分别持有游戏历史。驱动在连接和每次新评估前用 `thread/read(includeTurns:false)` 读取指定来源的模型、提供商和推理强度，执行设置仅采用这三个字段。新建或恢复游戏任务时传入选定值并核对回执，回合固定使用已核实的模型与强度。来源缺失、取错身份或回退均停止，来源会话仅接受该只读查询。
+
+设置页的「Agent 连接」可展开查看载体、游戏会话和模型来源。绑定 Codex 聊天时，使用同一份已核实身份的宿主回执中的可选 `thread.name` 作为本人设置页上的来源会话名称。标题与执行用的三项模型设置分开，只向协商 `tokengold.agent.host.connection.v4` 的当前授权网页提供 `source_session_label`。缺少可显示的名称时按站点与来源会话生成简短识别码；直连时该字段为 `null`。旧网页仍可协商原有回执。设置详情不采用会话预览或路径，也不把标题送入模型、牌桌或持久化任务记录。第四步在私测前可显示连接时核实的设置，有本设备有效私测回执后才显示实际响应模型、推理强度与耗时。
+
+普通网页直连时，模型与提供商由本机 Codex 选择。恢复游戏任务的 `thread/resume` 复用当前目录既有的两次 `config/read`。两次都报告同一默认推理强度时，将它传给该游戏任务并核对恢复回执。未配置强度时省略该字段。配置在读取中变化或回执未确认所传值时，连接报告 `agent_runtime_settings_unconfirmed` 并在模型回合前结束。旧版临时诊断单独核对游戏任务与临时任务的模型、提供商和强度。新版设置页在已选游戏会话发出一次固定测试并复核对应回执。[游戏会话选择与测试](./managed-host.md#游戏会话选择)
 
 ```js
 createCodexGameDriver({ clientOptions, setupTimeoutMs? }, dependencies?)
@@ -15,7 +39,8 @@ dependencies.taskStore = {
 }
 driver.connect({ signal? })
 driver.evaluate({ modelContext, aiProfile?, timeoutMs?, signal? })
-driver.testAiResponse({ timeoutMs?, signal? })
+driver.testAiResponse({ timeoutMs?, signal? }) // 临时任务兼容诊断
+driver.testGameSession({ timeoutMs?, signal? }) // 当前已选游戏会话的私有测试
 driver.status()
 driver.close()
 ```
@@ -34,7 +59,7 @@ driver.close()
 - 创建、恢复均设置只读及不交互批准，不覆盖模型或强度。运行信息来自任务回执并标注来源；不是每次生成的独立模型测量。未知强度保留 `unknown`。
 - 调用者负责提供经过权威和本席授权裁剪的上下文。驱动再做有界复制：48 KiB、有限深度/节点数，拒绝访问器、环及凭据形状字段；唯一公开状态例外是布尔 `credential_revoked`。字段检查不是秘密检测器，更不能替代上游授权。
 - 同时只有一个连接、评估或诊断操作；忙时拒绝，不隐式排队。失败由调用者处理权威 `silent` 结算，驱动不能把异常伪造成成功沉默。
-- 评估和诊断生成上限 25 秒，可缩短；创建/恢复的准备上限独立为 60 秒。时限按单调时钟在异步边界复查，不能只等定时器回调。
+- 牌桌评估和临时诊断生成上限为 25 秒。设置页测试当前已绑定的 Codex 游戏会话，允许单独等待 60 秒。创建和恢复的准备上限也独立计算为 60 秒。时限按单调时钟在异步边界复查，不能只等定时器回调。
 - 私有诊断新建临时任务，不继承牌局历史。其模型、提供商、强度必须与当前游戏任务回执一致；只返回当前一次性测试 ID、净化运行信息、正文和分段耗时，不公开原生线程/回合 ID。测试无牌桌发布接口。
 - 临时任务成功后取消本客户端的订阅。肯定回执不等于立即卸载全部宿主资源；失败或驱动关闭还会关闭自有 App Server 进程。
 - 只读和提示词不构成完整工具沙箱，`tool_isolation` 保持 `not_verified`。真实工具权限门禁通过前不能放行不可信玩家上下文到默认产品路径。
@@ -303,7 +328,7 @@ driver.close()
 - 新状态 `tokengold.agent.status.v2` 保留旧字段和旧 `gates.driver/ai_test` 的本席含义，新增 `host_connection`。本 grant 自有连接为 `{state:"connecting"|"connected",connection_id,driver_ready,ai_test,test_id}`，其中 test_id 只在当前私测通过时为合法 UUID，否则为 null；无自有连接为 `{state:"inactive"|"in_use",driver_ready:false,ai_test:false}`。状态不能向其他 grant 回显设备私测成功、连接 ID 或 test_id。HTTP 状态读取传入已鉴权 grant；原设备批准字段不变。
 - `ai.test` 优先使用当前同 grant 的已连接设备 driver；设备结果 schema 为 `tokengold.agent.ai.test.result.v2`，在旧结果字段上增加 `scope:"device"` 与 `connection_id`，回执绑定当前连接/grant/test_id。没有设备连接时保留旧本席私测 v1 兼容路径，不能把其回执升级为设备通过。新的私测、撤销、重连、过期后旧回执不再背书。
 - 设置向导按本机可达、来源已批准、设备 Codex 已连接、设备私测完成显示 4 步；牌桌本席状态单列，不进入设备进度。`connect()` 和首次批准后的继续连接可以调用 host.connect；单独 `check()`、打开设置、刷新页面不得因此启动 driver 或模型。设备状态读取使用无牌桌副作用的 `/v1/status`，本席激活/旧私测继续使用既有诊断检查。
-- 前端保留 `driverReady/aiReady` 表示本席，另用 `deviceDriverReady/deviceAiReady/hostState`；严格校验 v1/v2 精确字段、布尔关联、连接 ID 和当前一次性私测回执。私测后的状态必须同时匹配 connection_id 与 test_id，不能只看另一次测试留下的 true；这些 ID 不进入公开快照或 DOM。取消、pagehide、迟到、失去 grant 或新 boot 都清除本页证明。普通 5 秒、宿主准备不超过现有 70 秒传输包络，私测不超过 92 秒；模型响应仍 25 秒。
+- 前端保留 `driverReady/aiReady` 表示本席，另用 `deviceDriverReady/deviceAiReady/hostState`。严格校验 v1/v2 字段、布尔关联、连接 ID 和当前一次性私测回执。私测后的状态必须同时匹配 connection_id 与 test_id。这些 ID 不进入公开快照或 DOM。取消、pagehide、迟到、失去 grant 或新 boot 都清除本页证明。普通请求 5 秒，宿主准备不超过 70 秒传输包络。临时私测的模型上限为 25 秒，传输包络为 92 秒。已绑定 Codex 游戏会话的私测模型上限为 60 秒，网页轮询总预算为 127 秒，含准备、清理余量和 HTTP。
 - 普通 check 与本席激活只能核对本页已有设备私测证明，不从服务器的 true 新建证明，也不因单纯读状态要求再付费私测。同一 connection_id/test_id 且仍成功可保留净化回执；新私测、显式重连、身份变化、取消或失败后不恢复旧证明。等待过程中可暂时隐藏就绪，不能让中间状态授权第二个操作。
 - 私测提示不包含控制用测试 ID。Agent 和前端分别拒绝正文原样回显本次已知控制 ID（大小写不敏感）；不依靠提示词防回显，也不宣称这能识别任意秘密或混淆编码。前后端私测正文上限均为 4096 个 UTF-16 码元，driver 仍另限 140 字素；私测 HTTP 响应独立限 32 KiB，其他控制面响应继续 8 KiB，以容纳合法复杂 emoji、组合字符与运行信息，不扩大普通响应预算。
 

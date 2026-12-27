@@ -1,5 +1,37 @@
 # TokenGame 项目决策记录
 
+## DEC-20261202-001　指定 Codex 聊天作为游戏模型来源
+
+metadata:
+  date: 2026-12-02
+  source: user_direct
+  scope: route
+  status: user_confirmed
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/prd.md, docs/LOCAL-AGENT.md]
+
+玩家在设置私测中看到本机默认模型，希望沿用当前 Codex 聊天选定的模型和推理强度。用户确认增加会话链接入口，也同意在试玩中仅更新 A 助手。
+
+从哪个 Codex 聊天生成链接，设备和席位助手就从那个聊天读取模型配置。每次私测或牌桌发言前重新读取，进行中的回复使用启动时的设置。工作聊天和游戏各自保存历史。直接从普通网页进入时沿用本机默认配置，设置页显示实际来源。
+
+## DEC-20261015-001：先接 Claude Code，保留真人验收边界
+
+metadata:
+  date: 2026-10-15
+  source: user_direct
+  scope: route
+  status: user_confirmed
+  affected_docs: [.trellis/tasks/09-05-platform-navigation-ai-studio/info.md, STATUS.md]
+
+question: Claude 先接哪种使用方式？建议接 Claude Code 运行时：游戏仍在 Web，AI 使用独立 Claude 游戏会话；这不等于控制 Claude Desktop 的普通聊天框。
+why_it_matters: 用户希望先在一台电脑操作两个不同宿主联调；Desktop 普通聊天、Cowork 和 Code 的可调用接口不同，不能只凭品牌名称认定兼容。
+recommended_answer: 先接 Claude Code 运行时，复用现有牌桌、权威上下文及 AI 调度，再处理同机两席的 Agent 隔离。
+user_answer: “接受 Claude Code 运行时（推荐）”。
+decision: 先推进 Claude Code 接入，不同时适配 DeepSeek Harness、ZCode 或 Claude Desktop 普通聊天。保持外接 Web、AI 仅沉默或公开发言、工作与游戏上下文隔离、不要求用户另填 API Key。单人跨宿主联调是中间技术验证，不替代双设备双真人验收。本次选择不重新开启真实模型费用窗口，不授权修改认证或全局宿主配置、安装软件、提交或推送。
+follow_up: 首片完成默认不启用的协议与驱动候选，使用合成传输验证；真实登录、原生生命周期、同机两席及产品入口分别补证。未验证的 Claude Desktop/Cowork 门禁仍保持原状态。
+resulting_changes:
+  - doc: .trellis/tasks/09-05-platform-navigation-ai-studio/info.md
+    change: 当前恢复点转为 Claude Code 候选接入；保留 UI 成果与真人验收缺口。
+
 ## DEC-20260913-001：授权好友候选两笔提交及公开推送
 
 metadata:

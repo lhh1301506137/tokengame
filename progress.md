@@ -2,6 +2,18 @@ Original prompt: 继续（恢复并实现 TG-L3-CODEX-BRIDGE-SPIKE 本地聚焦�
 
 # TokenGame 开发进度
 
+## 2026-12-27 — 桌面声画同步
+
+德扑、炸金花和单人练习已复用动作顺序和时间参数。桌面程序 `44e723966c79` 的[五手实录](artifacts/desktop-fx/20261227/44e723966c79/index.html)、[源码对照与复测](docs/OPEN-SOURCE-REFERENCES/TOKENGOLD-MOTION-EVENTS-20261227.md)、[当前恢复点](.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点)。下一步由本人体验，重点看多人动作与分池是否容易辨认。
+
+## 2026-12-27 — 私人牌桌声音
+
+公开动作、两款游戏的提示和浏览器复验见[专项对照](docs/OPEN-SOURCE-REFERENCES/TOKENGOLD-SOUND-EVENTS-20261227.md)。后续从[当前恢复点](.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点)继续。
+
+## 2026-09-14 — Stitch 三页落地与合成复验
+
+用户选定三页已接入原生 HTML/CSS/JS，保留权威牌局、三字段继承、设备/本席分离及旧高级路径。必要连接为三步，私测单列可选；标签只切换可见性，继承回切保留独立草稿。最终定向 297/297、真实 HTTP＋假 driver 浏览器 128/128，通过桌面/390px/320px深色及动态四席检查，选定稿和实际图已分别查看。新上下文审查的继承名称、倒计时重复播报已修复。原技能客户端最终 smoke 与机器采样通过；自有资源已关闭，真实模型/费用 0，未提交推送。精确失败、时长和证据归任务 research/stitch-ui-implementation-20260914.md；唯一恢复点仍为 info.md，下一步用户体验及好友真实验收，不把本片当作 MVP 通过。
+
 ## 2026-09-12 — 一次准备与显式启动文件复用
 
 新增agent:prepare与检查/启动的--config入口，四路径只存本机、复用构建及正式工厂、旧环境方式保留。182项相邻、10条变异通过，实际固定编译器与新进程检查、真实Agent发现/关闭已执行；不连接Codex。中间异步stdout拦截使报告少计，移除后完整计数通过；原件及约67.092秒记录成本归research/agent-launch-20260912.md。未配置用户机器、无模型费用/提交推送；下一步真实环境准备与真实AI条件，不再叠加安全矩阵。

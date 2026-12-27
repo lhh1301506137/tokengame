@@ -1,6 +1,392 @@
 # TokenGame 项目状态
 
-更新日期：2026-09-13
+更新于 2026-12-27
+
+## 桌面首版可以开始本人本机验收
+
+[五手声画回放](artifacts/desktop-fx/20261227/44e723966c79/index.html) · [离线回放包](artifacts/desktop-fx/20261227/44e723966c79/TokenGold-Motion-44e723966c79.zip) · [体验卡](artifacts/friends-alpha/TokenGold-Playtest-532a1691e9de.html) · [Windows 试玩包](artifacts/friends-alpha/TokenGold-Alpha-e5a294b46dd0.zip) · [离线练习](artifacts/friends-alpha/TokenGold-Practice-f70768b50b85.html) · [五项目对照与检验](docs/OPEN-SOURCE-REFERENCES/TOKENGOLD-MOTION-EVENTS-20261227.md)
+
+当前程序 `44e723966c79`。两款游戏按实际席位、动作与结算安排动画和声音。全库 3,686 项、解压包双页四手 62 项通过。建议先看「全下平分」和「桌边对话」，再在牌桌「桌面」开声体验。实录使用指定牌例与脚本搭档，真实模型、异地好友和本人感受仍待验收。
+
+### 之前的桌面声音版本
+
+[逐项试听及两手实录](artifacts/desktop-fx/20261227/1dc6cd4d9648/index.html) · [离线试听包](artifacts/desktop-fx/20261227/TokenGold-Sounds-1dc6cd4d9648.zip) · [体验卡](artifacts/friends-alpha/TokenGold-Playtest-03b86cb6be06.html) · [Windows 试玩包](artifacts/friends-alpha/TokenGold-Alpha-f4bf5064b03f.zip) · [源码对照与验证](docs/OPEN-SOURCE-REFERENCES/TOKENGOLD-SOUND-EVENTS-20261227.md)
+
+当前程序 `1dc6cd4d9648`。德扑和炸金花共 27 类声音，新增公开动作同步、分开的发言提示和本席最后一秒提醒。入座后打开「桌面」开启音效。全库 3,677 项通过，双页四手及掉线恢复 24 项通过。两种 AI 提示使用模拟发言。真人听感、真实模型和异地体验仍待验收。
+
+### 上一版桌面拟音
+
+[声画实录与试听](artifacts/desktop-fx/20261227/b7c1bcd7fcec/index.html) · [新版体验卡](artifacts/friends-alpha/TokenGold-Playtest-90b25d77b2c1.html) · [Windows 试玩包](artifacts/friends-alpha/TokenGold-Alpha-99dad7cdc9d1.zip) · [验证范围](MODEL-UPGRADE/20261219-1959-advisor_guided/DESKTOP-FX-20261227.md)
+
+当前版本 `b7c1bcd7fcec` 在私人牌桌的「桌面」菜单新增音色和音量，首次默认静音。全下时先翻完公牌，再向赢家收池。搭档的用量更新不再打断气泡和头像。全库 3,660 项通过。两页实录使用隔离测试钱包，搭档发言为模拟回复，平分使用固定牌例。真人体验、真实模型与异地验收仍待完成。
+
+### 12 月 27 日早些时候的候选包
+
+[两席画面预览](artifacts/gemini-review/20261227-desktop/preview.html) · [体验卡](artifacts/friends-alpha/TokenGold-Playtest-288aefaef9cb.html) · [试玩包](artifacts/friends-alpha/TokenGold-Alpha-c4f5aa61a753.zip) · [改动与验证范围](MODEL-UPGRADE/20261219-1959-advisor_guided/DESKTOP-READINESS-20261227.md) · [当前开发位置](.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点)
+
+程序 `aa590a550b21` 修复跨手离桌、API 私测失败后的状态、助手选择恢复、主动亮牌、预算显示和桌内回放。新版通过本机两页 10 手德扑及 1 手炸金花、模拟双搭档发言、刷新和离线回放。最终全库 3,652 项通过。此次由 Codex 实施和复核，Gemini Web 未完成本版复核。真实模型、异地好友和真人体验仍待验。
+
+### 12 月 25 日的候选包
+
+[本机候选包](artifacts/friends-alpha/TokenGold-Alpha-6561b30a2753.zip) · [试玩步骤与共同结论](MODEL-UPGRADE/20261219-1959-advisor_guided/GEMINI-WEB-API-20261225.md) · [当前开发位置](.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点)
+
+程序 `7c73c63cbd10` 在原有 Codex、Claude Code 以外新增可选的自定义模型 API，支持授权后接回原助手和型号。全库 3,634 项通过。解压包的德扑、炸金花和双 Codex 刷新均用模拟模型复核。Gemini Web 和 Codex 建议先由本人在本机体验。真实提供商、异地联调及真人验收均待完成。
+
+### 12 月 20 日的候选包
+
+[本机候选包](./artifacts/friends-alpha/TokenGold-Alpha-b15d4da8c1b5.zip) · [当前开发位置](.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点) · [第四轮交付状态](MODEL-UPGRADE/20261219-1959-advisor_guided/REVIEW-DELIVERY-R4.md)
+
+程序 `0357a8c006e0` 在私人牌桌显示「搭档已接回」，分别列出本手沉默和未采用次数。[双页模拟一手](artifacts/dual-v300-20261220/sim2/result.json)通过，未新增真实模型调用。Gemini 等额度恢复后再复核，若无法恢复则按用户决定直接进入本人验收。
+
+[前版程序](./artifacts/friends-alpha/TokenGold-Alpha-34a9300e5245.zip) `def9025ab1d9` 的[发牌前恢复实测](MODEL-UPGRADE/20261219-1959-advisor_guided/REFRESH-SEAT-20261219.md)已验证两席正常发言。[B 评估途中刷新](MODEL-UPGRADE/20261219-1959-advisor_guided/INFLIGHT-20261220.md)时旧评估被取消，接回原助手后新提问送达，B 选择沉默。两页均显示 A 的两条发言，结算一致。[此前五手](MODEL-UPGRADE/20261219-1959-advisor_guided/LIVE-FIVE-20261219.md)另记。
+
+### 12 月 14 日的基建审计与候选包
+
+12 月 14 日 [多游戏平台基建专项审计](docs/OPEN-SOURCE-REFERENCES/TOKENGOLD-PLATFORM-AUDIT-20261214.md) · [桌面体验卡](./artifacts/friends-alpha/TokenGold-Playtest-6b91510ce9c4.html) · [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-ff66d500fb7c.zip) · [本机核对记录](artifacts/platform-comparison/20261214/verification.json)
+
+当前程序版本 `172701ca5444`。本轮对照九份源码，修复旧席绑定和到期确认，强化钱包结算和重试回执隔离。稳定牌桌读取减少到三次，长聊天复用时仍逐席检查可见性和提问进度。旧包保留。
+
+全库 3,573 项、Node 22 和 24 定向各 871 项、隔离变异 526 项通过。两种本机部署各完成 16 桌并发请求。最后一版解压包的两页 HTTPS 脚本模型、掉线与回放、长聊天隐藏恢复均通过。真实模型调用为零，当前包的双会话、异地双人和主观体验等待玩家验收。可信私人房之外的公开匹配与生产部署未开放。
+
+### 上一轮桌面体验交付
+
+12 月 14 日 [桌面体验卡](./artifacts/friends-alpha/TokenGold-Playtest-d550e89bdde3.html) · [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-911ea91e15bb.zip) · [离线练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [本轮记录](.trellis/tasks/09-05-platform-navigation-ai-studio/research/desktop-acceptance-20261214.md)
+
+程序版本 dc1b1d4ef9b7。完整解压后打开 `00-Open.html`。双 Codex 使用各自的助手和游戏会话，连接私测保留实际原文和回复。复盘可区分排队与处理时间、在决定前的局面试调搭档，离桌前可与好友核对筹码和发言次序。
+
+当前可交给玩家验收。最终包的两页本机 HTTPS 演练使用脚本模型，十手 49 次行动、20 条发言，40 次页面观察均可见。另用默认模式走完一手，双方各评估 3 次、静默 2 次、公开 1 次。全库 3,535 项通过。当前包的真实双会话长局、异地双人网络与玩家体验仍需真人验证，手机端适配暂停。
+
+### 上一轮桌面个人复盘
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-cd4e395900a3.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-00fd511be9f1.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 e381096c62ab。结算后在「本桌复盘 → 我的提问」查看本人提问、回复及前后的行动。两款游戏双页演练覆盖同文问答、评估时加注、换街和跨手迟到，匿名回放不包含个人进度。全库 3,489 项、隔离变异 149 条通过，解压包 11 手 56 次行动。[桌面个人复盘记录](.trellis/tasks/09-05-platform-navigation-ai-studio/research/desktop-question-recap-20261214.md)。脚本助手与内存钱包通过本机演练，真实双会话长局、异地真人仍待验收。手机端适配暂停。
+
+### 上一轮桌面提问反馈
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-eb2f13237a4c.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-d780ab1baf14.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 0f0737949122。桌面快捷提问支持键盘选择、替换前确认和本人进度定位。修复响应截止后仍显示处理中、未起评提问误关联结算感言的问题。全库 3,473 项、隔离变异 166 条通过。双席演练 68 项、跨手 140 项、四人桌 36 项，解压包 11 手 56 次行动。[桌面提问反馈记录](.trellis/tasks/09-05-platform-navigation-ai-studio/research/desktop-question-feedback-20261214.md)。本轮使用脚本助手与内存钱包，真实双会话长局及异地好友待验收。手机端适配暂停。
+
+### 上一轮桌面多人问答
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-ad4423b580ce.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-e094295a1c81.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 a635142dbbd9。桌面「我的问答」可以回看本桌有效的公开预设问答。待答与已答分开，点击原话再返回行动区，保留草稿。两款游戏四人桌 36 项检查、跨手回看 70 项、切回牌桌 39 项通过。解压包 11 手 56 次行动。[桌面多人问答记录](.trellis/tasks/09-05-platform-navigation-ai-studio/research/desktop-questions-20261214.md)。本轮使用脚本助手和内存钱包，真实双会话长局、异地好友待验收。手机端适配暂停。
+
+### 上一轮桌面跨手回看
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-37115d7c88da.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-09edada3f4c0.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 89731d0d07d6。点击 AI 发言旁的阶段即可回看当时的依据。已结束的手牌明确提示仅供回顾，点击「回到当前」定位最新对话与行动区。德扑和炸金花双页跨手演练通过 70 项检查，解压演练 11 手 56 次行动。[桌面跨手回看记录](.trellis/tasks/09-05-platform-navigation-ai-studio/research/desktop-history-20261214.md)。本轮仅使用脚本助手，真实双会话长局和异地好友待验收。手机端适配暂停。
+
+### 上一轮离开期间的发言回看
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-7186dc064baf.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-580225056226.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 ba71d18df77b。桌面侧栏可回看暂时离开时错过的 AI 发言。可以先出牌，随后逐条定位原话，或一次略过。双页脚本 AI 共 39 项检查通过，解压版另完成 11 手 56 次行动。[桌面发言回看记录](.trellis/tasks/09-05-platform-navigation-ai-studio/research/desktop-catchup-20261214.md)。手机端适配暂停，真实双会话长局及异地好友待验收。
+
+### 上一轮桌面回桌与出牌核对
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-97980488f8b1.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-5ded77d40208.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 528c73b13a47。桌面回桌先核对当前行动，保留同一轮尚未提交的金额。未知回执不重发，看牌后原位不能误点弃牌。德扑和炸金花双页共 48 项检查通过。解压包完成 11 手 56 次行动。[桌面对战及回执记录](.trellis/tasks/09-05-platform-navigation-ai-studio/research/desktop-turn-20261214.md)。暂停手机端适配，真实双会话长局及异地好友待验收。
+
+### 上一轮触屏与异常数据保护
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-78e873fe9af9.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-8ac29d97897e.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 67656c043473。矮横屏可同时看到牌面与行动栏，旋转时保留聊天选区和加注金额。长昵称菜单支持按席隐藏、恢复。坏帧触发同步提示并暂停下注。三张模拟桌共 51 个状态，四窗口到第 13 手，215 项通过。[触屏与恢复记录](.trellis/tasks/09-05-platform-navigation-ai-studio/research/touch-table-20261214.md)。真机输入法、真实双会话长局及异地好友仍待验收。
+
+### 上一轮多人桌发言与断线恢复
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-9d544b10c19a.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-13c2fa0731e9.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 d9ffcababc99。三、四人桌同时发言时，席号、AI 和时效提示与正文分行。小屏加注时保留筹码和手牌，断线能进设置。两款游戏共 77 个页面状态、275 个气泡实例通过本机检查。真实双会话长局和异地好友待验收。[多人发言与断线验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/crowded-table-20261214.md) · [核对清单](./artifacts/crowded-table-20261214/verification.json)
+
+### 上一轮发言时效与换手同步
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-4c2738ac03cb.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-256e67db84b7.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 23d27890be2c。两款游戏区分搭档思考期间和发言后的局势变化。收起的搭档卡能说明本手沉默或预算跳过。换手刷新遇到混版时只重读一次。十手模拟对局中，15 条发言在双页共 30 次均于行动截止前显示。真实模型延迟和异地体验仍待验收。[发言时效与换手验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-visibility-20261214.md) · [核对清单](./artifacts/companion-visibility-20261214/verification.json)
+
+### 上一轮回桌继续编辑与搭档状态恢复
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-2487e26d7eab.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-778201e49f33.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 c41bbc114209。出牌后重返工作室，点「继续编辑」恢复字段和选区。前台搭档状态偶发中断时，先按 3 秒节奏补查一次，连续失败再回到 20 秒。双搭档模拟十手与两款游戏的解压包验证通过。[回桌与助手状态记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/studio-resume-20261214.md) · [核对清单](./artifacts/studio-resume-20261214/verification.json)
+
+### 上一轮从保存前对照找到设置
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-e719afa65ea7.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-a4a8c248bc2a.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 45088371eb8f。点工作室保存前的变化，可定位全局或本游戏的具体设置及生效模块。改好后点「返回保存前对照」，回到原标签和变化项。返回不会保存或切换已连接的席位。[从对照找到设置](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/draft-navigation-20261214.md) · [核对清单](./artifacts/draft-navigation-20261214/verification.json)
+
+### 上一轮保存前核对两款游戏的变化
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-32a76563cc71.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-8f29d38f54f4.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 f7c32a0b348e。在 AI 工作室直接编辑搭档时，可分别查看哪些游戏沿用全局风格和计算。保存前按德扑、炸金花列出变化。若其他页面抢先保存或上次写入结果未确认，旧对照会收起，主动重读后保留草稿。已连接的席位继续使用原配置。[保存前核对两款游戏的变化](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/draft-impact-20261214.md) · [核对清单](./artifacts/draft-impact-20261214/verification.json)
+
+### 上一轮在预演中撤回搭档试调
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-8f061bcb19fe.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-7d7056192802.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 2ba2280f1e95。从发言或本机牌谱进入预演，首次开启计算前就能看到与全局风格的联动。「撤回本次试调」只恢复本游戏的试调选项，继承项跟随最新全局设置。保留其他草稿和复盘笔记，不自动保存或变动在桌搭档。[在预演中撤回搭档试调](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-trial-20261214.md) · [核对清单](./artifacts/companion-trial-20261214/verification.json)
+
+### 上一轮从发言预演自己的下一步
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-a34aedc5c7a8.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-b2b5ed87949f.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 a8fd974752dd。「搭档发言回看」可跳到工作室预演本人下一次主动决定，再返回原话。无保存版时也能比较调整前后的设置。只传单个匿名局面，不调用模型或自动保存。[从发言预演自己的下一步](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/speech-studio-20261214.md) · [核对清单](./artifacts/speech-studio-20261214/verification.json)
+
+### 上一轮复盘搭档发言时的牌局
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-b5d81297cc94.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-489e5c677a0c.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 286e4bb7656e。新增「复盘 → 搭档发言回看」，对照开始评估、公开发言与同席后续动作。德扑加注分开写目标和补入额。按原席、手次和公开步骤核对，缺失不推断。[复盘搭档发言时的牌局](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/speech-review-20261214.md) · [核对清单](./artifacts/speech-review-20261214/verification.json)
+
+### 上一轮摊牌逐席对比
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-6e88c43cac4f.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-af4cf781f98f.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-a463d8961b80.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 821ae1ca9b7a。本桌「复盘」最后一步可展开「摊牌看点」，逐池核对每席成牌和决胜点数。离线练习可展开「为什么这样判？」。仅限公开摊牌，点数不进入保存与分享。[逐席看懂摊牌胜负](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/showdown-details-20261214.md) · [核对清单](./artifacts/showdown-details-20261214/verification.json)
+
+### 上一轮本席提问预留
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-5783170650f2.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-060beacb9b31.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-41ab4f09db62.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 682b7d2f3bb9。设置新增「标准 · 给提问留一次」，可预览分配。每手或整场只剩一次时仅本人有效公开提问可用。默认标准和额度不变。合成双页两种游戏各两手，公开回答逐一在两页出现。预留不保证搭档开口。[为本人提问留一次评估](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/question-reserve-20261214.md) · [核对清单](./artifacts/question-reserve-20261214/verification.json)
+
+### 上一轮本机确认与跨页写入保护
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-3500be507ff5.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-060beacb9b31.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-33495429de59.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 2e31ce7eae4d。清空牌谱时会复核另一页刚保存的记录。删除、清空、替换草稿和转交本席 AI 的确认窗口会更新倒计时，支持取消并回桌行动。双页与两个 Node 版本已本地验证。[本机确认与跨页写入保护](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/local-choice-20261214.md) · [核对清单](./artifacts/local-choice-20261214/verification.json)
+
+### 上一轮离桌前继续同步牌桌
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-1112069da1e3.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-060beacb9b31.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-321f85b736c4.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 0b7b4b5294a1。离桌确认不中断牌局，按本席状态展示行动倒计时与筹码变化。桌况变化需重新核对。双页已实测断线、结算和退筹，异地双人与真实 AI 长局待验。[离桌前继续同步牌桌](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/seat-exit-20261214.md) · [核对清单](./artifacts/seat-exit-20261214/verification.json)
+
+### 上一轮牌型速查与判断输赢
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-b0be92bc093c.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-060beacb9b31.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-0df4ab2d8872.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 7b2eb0384800。游戏库和练习桌可打开牌型速查。两款游戏共 16 题，可看解析和只练错题。独立练习断网可用。[牌型速查与判断输赢](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/rank-guide-20261214.md) · [核对清单](./artifacts/rank-guide-20261214/verification.json)
+
+### 上一轮本席换版影响与接入核对
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-ac046d51a1d4.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-60df9f1c060c.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-2a2e9bf318aa.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 3279c8632f63。工作室可按当前游戏和接入方式核对本席采用版本与已保存新版。另一页抢先保存时停止接入并保留草稿。修复变异定位歧义并完成本地回归。[本席换版影响与接入核对](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/seat-impact-20261214.md) · [核对清单](./artifacts/seat-impact-20261214/verification.json)
+
+### 上一轮本机牌谱预演与短盲报价
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-f1a195024411.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-e87e00ef3496.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-13e86539a5c9.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 a0cf9f9b66ca。在本机牌谱选「用这手预演」，按当时信息核对搭档的公开线索，调整后能返回原决定。修正唯一能行动的玩家面对短额盲注时偏高的跟注提示。两款游戏逐步核对 3115 个决定。预演不发给模型。[本机牌谱预演与短盲报价](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/hand-rehearsal-20261214.md) · [核对清单](./artifacts/hand-rehearsal-20261214/verification.json)
+
+### 上一轮编辑时的回桌提醒
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-315aa38ae9bc.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-e87e00ef3496.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-be549427280b.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+程序版本 f196d7ed110f。在工作室等页面可看到本席行动时间，一键定位出牌区。保留未保存的编辑，防窥时不改标签标题。德扑与炸金花分别通过 54、23 项浏览器检查，后台休眠可能延迟提示。[编辑时的回桌提醒](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/turn-return-20261214.md) · [核对清单](./artifacts/turn-return-20261214/verification.json)
+
+### 上一轮本席问答复盘
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-45030ec2d71f.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-e87e00ef3496.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-5843ca4bd804.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 f4a5fc3a1e23。回答旁显示本席提问到公开的间隔，复盘可只看自己的完整问答。保留局势变化，按有效等待算中位数。隔离双页验证两游戏各 70 项。时间来自合成场景中的牌桌事件，真实模型长局及异地好友仍待验。[本席问答复盘](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/reply-review-20261214.md) · [核对清单](./artifacts/reply-review-20261214/verification.json)
+
+### 上一轮单人选步试打
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-588d152d0cf8.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-e87e00ef3496.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-e94d23d63651.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+程序版本 dabcc6130783。结算后可在两款游戏的练习桌上选择本人任一步，重打、对照净变化或还原原局。原局只在本页练习线程保留，下一手只计所选版本。 网页与独立文件分别通过 57、58 项。异地真人和真实模型长局待验。[单人选步试打](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/practice-decision-20261214.md) · [核对清单](./artifacts/practice-decision-20261214/verification.json)
+
+### 上一轮桌聊与回复
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-132197dc0fd5.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-283d8b674b12.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+发言框按本席实际连接区分桌面会话、独立会话和仅提问模式。小屏可定位到本手搭档的未读回复，后续别人的未读消息保留。程序版本 4b5a6ef1a2bc。输入与回复 78 项，连续问答 100 项通过。异地真人和真实模型长局待验。[桌聊与回复](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-chat-20261214.md) · [核对清单](./artifacts/companion-chat-20261214/verification.json)
+
+### 上一轮连续提问与搭档回复
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-f7733b6a4750.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-9f8be95536ee.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+连续问搭档时，玩家能看到本席问题是正在评估、排队还是已被新问题替换。两页可以在已公开的问题和回答之间跳转，手内复盘按可见行号对应。程序版本 c051b01d6f87。两款游戏连续提问 100 项、领取时断线 54 项通过。异地真人和真实模型长局待验。[连续提问与搭档回复](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-answers-20261214.md) · [核对清单](./artifacts/companion-answers-20261214/verification.json)
+
+### 上一轮发言时效
+
+12 月 14 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-ecf58f48a9e1.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-30fce1f37622.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+AI 思考期间如果有人加注，聊天和席旁气泡都标明「下注已变」。同轮的其他动作、已结算和跨轮也有各自提示。发言记录只反映当时的变化，不随下一次行动改写。程序版本 63f04db58034。双游戏合成助手两组共 12 手通过，最终解压包另测 11 手。异地真人和真实模型长局待验。[发言时效](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/speech-basis-20261214.md) · [核对清单](./artifacts/speech-basis-20261213/verification.json)
+
+### 上一轮聊天与行动交接
+
+12 月 13 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-39a990c01e14.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-f0a0506407e8.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+两款游戏在聊天时显示行动倒计时和实际跟注金额。翻看历史不会被新话打断，本席 AI 和其他席的可见消息可计未读。加注后进入下一轮仍能继续下注，旧回执不会覆盖新操作。程序版本 1dffdd78c2e7。解压包 11 手，另测 6 手合成双助手。异地真人和真实模型长局待验。[聊天与行动](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/turn-handoff-20261213.md) · [核对清单](./artifacts/turn-handoff-20261213/verification.json)
+
+### 上一轮开局与回桌
+
+12 月 13 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-c2973e73e903.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-35997d346698.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+私人桌在发牌前显示准备人数和各席状态，提示轮到谁准备、需要重连还是等待回桌。旁观席能准备下一手。准备人数跌破两人时取消首手倒计时，旧的网页请求不能跨手更改参与决定。程序版本 9bda9c207f23。四张双人、三人测试桌与解压包 11 手通过。异地真人和真实模型长局待验。[准备与回桌](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/readiness-20261213.md) · [核对清单](./artifacts/readiness-20261213/verification.json)
+
+### 上一轮开桌邀请和加入
+
+12 月 13 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-2cdf75b894f7.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-280fa3bec9f3.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+房主在本机页可核对已配置的 HTTPS 地址，先发加入网址，再复制完整邀请。访客先比对服务编号和地址，桌规不符或服务变化会停止入座。找回座位后清空邀请。程序版本 deee0540ba63。本机解压包两页完成 11 手。真实跨网和真实模型长局待验。[邀请与加入](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/invitation-20261213.md) · [核对清单](./artifacts/invitation-20261213/verification.json)
+
+### 上一轮首次入桌与连接排查
+
+12 月 13 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-4d9b2266dc17.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-18b386789a95.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+游戏库、入座确认、牌桌顶栏和设置新增「连接排查」。本机包与网页可核对程序版本，摘要仅含固定状态。建房回执丢失后遇限流仍可找回原座，确认公开范围超时只补确认。本轮程序版本 7da65c6ba917。本机双页完成 11 手，真实跨网和真实模型长局待验。[首次入桌和排查](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/first-help-20261213.md) · [核对清单](./artifacts/first-help-20261213/verification.json)
+
+### 上一轮助手失联与恢复
+
+12 月 13 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-4c128adc095a.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-a3e67c8c9ebc.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+助手暂时失联时，玩家可继续打牌。网页在原授权有效时只核对状态。明确撤销或替换助手后，不再补答旧问题。德扑和炸金花各测助手重启及领取回执丢失，两席合成搭档共 12 手，解压包另测 11 手。异地真人和真实模型长局仍待实测。[两席失联恢复](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-outage-20261213.md) · [核对清单](./artifacts/companion-outage-20261213/verification.json)
+
+### 上一轮双席和长局
+
+12 月 13 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-67aa523b42d5.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-25e0e3611806.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+同一助手进程中原席重绑能找回已用额度。离桌后可在聊天里恢复隐藏发言，换人不会沿用原席屏蔽。错过发牌会标明旁观和回桌步骤。德扑、炸金花各完成 8 手本机合成轮换，最终解压包另测 11 手。未切换用户服务，异地真人与真实模型长局仍待验。[轮换与恢复验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-rotation-20261213.md) · [核对清单](./artifacts/companion-rotation-20261213/verification.json)
+
+补测了两席同时在线。一席用完额度或主动撤销，另一席仍能继续回复，两个页面保持同一发言顺序。每款游戏三手，合成搭档，沿用上方好友包。[双席验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-pair-20261213.md) · [追加核对清单](./artifacts/companion-pair-20261213/verification.json)
+
+### 上一轮搭档重连与用量
+
+12 月 13 日历史版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-01f2caf5b953.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-7b7f43699c1a.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+搭档提问按当前手区分，迟到的旧答不会发到新一手。已设置回答时限且回执来得太晚时，新版用量栏会标明「超时未调用」。两款游戏三人桌合成搭档验证通过，最终包在本机解压试玩 11 手。现有用户服务未替换，异地真人和真实宿主长局尚待验。[重连和用量验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-rejoin-20261213.md) · [核对清单](./artifacts/companion-rejoin-20261213/verification.json)
+
+### 上一轮原席跨手重连
+
+12 月 13 日上一版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-91ee7d244220.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-7ba8b0342ec9.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+原页面重新连上原座后，可补看最近 12 手内本人参与的公开复盘，核对净输赢和未参局手数。筹码结算待确认时暂缓派奖提示。本机牌谱加强了多标签页迟到写入保护。两款游戏都做了三人桌断网验证，另在本机解压试玩 11 手。用户现有服务未切换，异地真人与真实宿主长局仍待验。[跨手重连验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/hand-catchup-20261213.md) · [核对清单](./artifacts/hand-catchup-20261213/verification.json)
+
+### 上一轮网页失联与退筹
+
+12 月 13 日前一版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-d8c7741cfcde.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-216b6250462b.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+网页会话丢失后，入口会核对钱包和在桌筹码，原席释放前不能重复买入。分开运行网页和牌桌时，网页进程退出后，独立牌桌服务可自行识别失联、保留原座并在结算后退还余筹。仍在运行的协调器可接回原席，已退出进程的凭据不会恢复。新版已在本机解压试玩两款游戏，用户现有服务未切换，异地真人与真实宿主长局仍待验。[失联与退筹验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/authority-web-lease-20261213.md) · [核对清单](./artifacts/authority-web-lease-20261213/verification.json)
+
+### 上一轮搭档连续对局
+
+12 月 13 日前一版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-dd6b6a6f72ad.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-95a3ee8a4331.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+用量面板已分开本手和整场。上一手的迟到回复不会占用新一手的次数，暂离、掉线或离桌后停止搭档跟进。两个游戏同桌重接和换桌已用模拟搭档核对，打包版本解压后打完 11 手。尚未更新正在运行的用户服务，未向真实模型发请求，双设备真人验收仍待安排。[搭档连续对局记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-continuity-20261213.md) · [核对清单](./artifacts/companion-continuity-20261212/verification.json)
+
+### 上一轮买入与换席
+
+12 月 12 日前一版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-76c3ac2e215a.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-1cb7a9348d12.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-186f0bbbebef.html)
+
+输光后可核对余额并手动买入，离桌能区分已退回与等待结算。旧席记录不会归给接替者。四页两房验证换人、离桌等待和丢回执，最终余额合计 4000。新版解压后另跑 11 手。本机测试通过，尚未切换用户服务或进行双设备真人验收。[连续对局记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/seat-continuity-20261212.md) · [核对清单](./artifacts/seat-continuity-20261212/verification.json)
+
+### 上一轮多人分池与恢复
+
+12 月 12 日前一版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-2e9dac2f8cc3.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-f8782048feaf.html) · [四人分池示例](./artifacts/friends-alpha/TokenGold-Side-Pots-c18d1dc8845d.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-691d80e55646.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-697392f81418.html)
+
+四人全下后可逐池查看分配和退款。点击桌边气泡可定位原话，断线跨多手后会提示离线前后的手号。本机四页从第 1 手断线到第 3 手恢复原席，另用解压包完成两种游戏共 11 手。未接真实模型或切换正在使用的服务。[多人桌验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/multi-pot-20261212.md) · [核对清单](./artifacts/multi-pot-20261212/verification.json)
+
+### 上一轮聊天与重连
+
+12 月 12 日前一版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-f0c3b4af532c.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-74eb1796b416.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-6433efe649a2.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-9dfecfa693b3.html)
+
+聊天输入上方可查看行动倒计时并返回牌桌，历史发言带手号，旧手气泡及时收起。原页掉线恢复后显示本席可核对的变化。双页实测覆盖断线时对手加注、自动弃牌及新手开始，解压包另跑 11 手。未接真实模型或更新原试玩服务。[对局验证](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/turn-awareness-20261212.md) · [核对清单](./artifacts/turn-awareness-20261212/verification.json)
+
+### 上一轮入桌与换版
+
+12 月 12 日前一版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-215529d38334.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-74eb1796b416.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-566e8634e4f8.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-81a380fa1577.html)
+
+入桌前能看接入方式和预算，去设置或工作室再返回会回到原建房或加入入口。首次从默认搭档保存个人档案后，清楚区分本机版本和本席版本。新网页在撤销时核对点击当时的连接。压缩包解压后完成双页 11 手、56 次行动，另用模拟搭档验证首次与后续换版。真实会话与原试玩服务未切换。[验证记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/entry-continuity-20261212.md) · [核对清单](./artifacts/entry-continuity-20261212/verification.json)
+
+### 上一轮搭档反馈
+
+12 月 12 日前一版 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-d77746a65545.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-74eb1796b416.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-7aca0fddd3bb.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-9dfecfa693b3.html)
+
+首次引导可切换本人和对手看到的内容。复盘和本机牌谱支持五种搭档反馈，能按游戏预览前后差异、应用或撤销调整。双页模拟实测从第 3 版到第 4 版，两手输入随重新接入而变化。新版解压后另跑 11 手、56 次行动。原试玩服务和真实会话未切换，真人异地与真实助手体验仍待验。[验证记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/companion-growth-20261212.md) · [核对清单](./artifacts/companion-growth-20261212/verification.json)
+
+### 上一轮双助手版本
+
+12 月 12 日 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-1ea15ae3e9ce.zip) · [独立练习](./artifacts/friends-alpha/TokenGold-Practice-74eb1796b416.html) · [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-02928363fbf3.html) · [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-9dfecfa693b3.html)
+
+全库 2,876 项通过。双助手使用模拟决策完成 10 手，17 次评估、15 条公开发言、2 次沉默。离线恢复提前核对助手状态，两席各激活一次。另从新包解压完成双人 11 手。未使用真实模型，原试玩服务未切换，异地真人仍待验证。[双助手记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/dual-companions-20261212.md) · [核对清单](./artifacts/dual-companions/checks/verification.json)
+
+### 公开回放版本
+
+12 月 12 日更新 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-ee6c07959c8f.zip) 和 [单文件练习](./artifacts/friends-alpha/TokenGold-Practice-74eb1796b416.html)。两款游戏均可在结算后播放和保存匿名回放。桌上可以分别查看本手 AI 评估次数与可见发言。练习增加动作提示、发牌效果和可选音效。可直接打开 [德扑回放](./artifacts/friends-alpha/TokenGold-Replay-holdem-4a321119b9a4.html) 或 [炸金花回放](./artifacts/friends-alpha/TokenGold-Replay-zhajinhua-9dfecfa693b3.html)。
+
+全量 2,874 项通过。解压后本机双席共完成 11 手、56 次操作，两份样例各自通过双方导出比对和断网回放。四人双桌另验。真人异地体验和新版真实搭档尚待验证。未切换原试玩服务。[本轮记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/replay-alpha-20261212.md) · [验证清单](./artifacts/replay-20261212/verification.json)
+
+### 上一轮练习包
+
+12 月 12 日当前版提供 [直接打开的离线练习](./artifacts/friends-alpha/TokenGold-Practice-5ef31a74fa2d.html) 和 [Windows 好友包](./artifacts/friends-alpha/TokenGold-Alpha-71c59306b976.zip)。练习可选两款游戏、1 至 3 个电脑对手，支持撤回、同牌重打和牌型解释。联机支持四人桌、入座预览、失联保护、分游戏搭档设置及按需提问。
+
+本机解压验证完成 10 手德扑和 1 手炸金花，两款游戏的四人桌也通过同机并行隔离验证。全量单测 2,855 项通过。本轮没有调用真实模型或切换原试玩服务。跨设备真实好友和新版两席搭档仍需实测。[验证记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/research/away-alpha-20261212.md) · [核对清单](./artifacts/away-20261212/verification.json)
+
+### 上一轮内测包
+
+12 月 12 日后续版本 [TokenGold-Alpha-7158073951d4.zip](./artifacts/friends-alpha/TokenGold-Alpha-7158073951d4.zip) 已完成本机双浏览器解压预演。个人面板可选择保存最近 50 手公开牌谱。牌桌支持确认发送表情，AI 工作室可按游戏对比档案版本并载入草稿。新席不能继承相同玩家 ID 的旧手私牌和亮牌权。建议使用这版替换早先的试玩包。[本轮记录](./.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点)
+
+新版在同一台机器完成十手德扑和一手炸金花，个人牌谱开关、聊天回执丢失后重试、退桌余额均符合预期。两手合成助手验证包含 104 项检查。异地双真人与真实模型联机十手仍待验收。[验证摘要](./artifacts/alpha-20261212/evolution-verification.json)
+
+### 早一版内测包
+
+Windows 好友包已加入环境检查、开桌入口和可选 AI 向导。游戏内增加可跳过的首次指引、危险动作确认、桌边反馈、净输赢、逐步复盘和匿名数字摘要。新版助手增加事件模式与调用预算，工作室支持分享单个文本模块。复盘经验由本人核对后保存。[好友说明](./docs/FRIENDS-ALPHA.md) · [实现范围](./.trellis/spec/frontend/friend-alpha.md)
+
+从本轮 ZIP 解压并逐文件核对后，两个独立浏览器完成十手德扑、一次断线恢复和互换房主后的一手炸金花。两页逐手净额、复盘摘要及钱包一致。此轮使用内存钱包，未调用真实模型。下一步为两位好友在不同网络用同一版本验收，含两席各自批准和实际 AI 发言。[本机预演](./artifacts/alpha-20261212/ten-hands-1797027942445-SSGxLR/result.json)
+
+私人房现支持德州扑克和炸金花并行开桌。建房选择游戏，加入按邀请码路由，两个游戏的战绩分别记录。四个独立浏览器上下文完成了两房各一手。[实现边界与复测](./.trellis/spec/frontend/game-routing.md)
+
+## 12 月 7 日同机双席试玩
+
+12 月 7 日，自然牌局复测用相同两个 Codex 聊天完成第 1 手和结算。普通桌聊、加注、翻牌共六次评估，四条真实发言、两次沉默。两页自动显示四条发言。结算均显示实测 A 赢得 8 筹码，退回 2 筹码未获跟注的下注。发言在权威发布后约 40–629 毫秒显示，A、B 页约 413、20 毫秒显示结算。[完整实测](artifacts/game-session-20261207/attempt-06/verification.json)
+
+12 月 7 日，席位评估已带上本手最近的动作和翻牌。两个原 Codex 聊天经受管连接跟进普通桌聊、加注和翻牌，各返回三次决定。四条发言都在两个页面出现，两次决定为沉默。实况的结算步骤因测试脚本选中旧按钮而中断。修正脚本后，同序列的零模型重放完成两页结算。[自然牌局记录](artifacts/game-session-20261207/attempt-05/verification.json) · [结算重放](artifacts/game-session-20261207/resident-settlement-replay-02/result.json)
+
+12 月 7 日，同机两席各通过网页手动绑定一个 Codex 桌面聊天，完成第 1 手。A 沿用「标记房间1为游戏测试会话」，B 使用 `tokengold` 项目侧栏里的「TokenGold 对战 · B 席」。两席各调用一次，均在同手发言。两个独立浏览器页面都显示两条桌边气泡、公开聊天和相同结算。真人好友联机验收仍待进行。[实测记录](artifacts/game-session-20261207/attempt-03/verification.json)
+
+同日较早的一手使用受管 Codex 的 25 秒响应上限。A 恢复原会话并在两页公开发言，B 使用独立目录中的新会话并正常返回沉默。[上一手记录](artifacts/game-session-20261207/attempt-01/verification.json)
+
+本机独立德扑测试桌将行动与 AI 发言窗口都设为 60 秒。两席各调用一次真实宿主。A 的原 Codex 桌面会话约 5.6 秒给出发言，两页均实时显示。B 的 Claude Code 在约 23.3 秒触发旧的流式输出总计上限，未收到终态。已改用受管进程既有的总流量限制，保留单行和终态限制。320 项定向测试与 8 项离线受管回归通过，双席同手真实发言仍待验证。[实测与回归记录](artifacts/game-session-20261205/desktop-native-rpc/60-second-live/verification.json)
+
+此前已通过正式本机助手和 Codex 内置浏览器验证自建会话的私测。用户原会话 `c90c` 实时显示自定义消息，TokenGold 在约 4.8 秒后原样显示该轮真实回复。已登记后从普通设置页一次点击可自动恢复原会话。[操作说明](docs/LOCAL-AGENT.md#游戏会话与模型来源) · [私测记录](artifacts/game-session-20261205/desktop-native-rpc/production-verification.json)
+
+建房与邀请码加入已有独立页面，玩家可以在个人面板中配置公开身份、查看钱包、胜率、常用搭档型号与技能清单。跨桌测试钱包已通过双浏览器的一手结算、离桌返还和下一桌重新买入。当前试玩服务可接用户与朋友继续体验。
+
+工作室已支持全局发言习惯、德扑覆盖，以及按游戏启用的文字能力提示与成长笔记。昵称与文字头像可在身份编辑后立即预览。两份档案在本机双页面模拟对局中分别生效，当前可在试玩页体验。
+
+「连接与设备」新增当前连接摘要。系统优先恢复上次可用的游戏会话，首次创建由玩家确认。手动连接可切换本机助手、选择历史任务，也可从专用 Codex 会话发起登记。沿用工作会话模型设置的入口保留。独立浏览器已使用模拟宿主走通这些路径，实况双席仍待试玩。[连接说明](docs/LOCAL-AGENT.md#游戏会话与模型来源)
+
+Codex A 和 Claude Code B 已接入同一个 Web 私人牌桌。两页模拟对局已看到同手两条公开 AI 气泡。当前机器的两套助手已分别通过本地配置检查并启动，可开始验证 Claude 账号的真实响应。定向测试 529 项、双页检查 20 项、假 CLI 六种场景及关键变异四项通过。本轮真实模型调用 0。双宿主真实同手与双好友十手仍待实测。[试玩指南](docs/CLAUDE-CODE-LOCAL-TEST.md) · [当前恢复点](.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点)
+
+### 上一阶段的 Claude Code 协议候选
+
+用户已选 Claude Code 运行时作为第二宿主，不是控制 Claude Desktop 普通聊天。现已完成候选协议及共享游戏合同，174项定向回归和7项变异通过；真实本地牌桌使用合成 CLI 回复形成一次同手公开事件。没有原生 Claude 传输或产品连接入口，真实登录/模型及同机双席仍待接入验证，不能报告为 Claude 已可游玩。
+
+当前恢复与后继工作唯一归 `.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点`，详细证据归其中 `research/claude-code-candidate-20261015.md`。单人跨宿主联调不替代双设备双真人验收；本轮模型调用/费用0，未改认证/宿主配置，未提交推送。下列框架、UI及分发信息保留为当时记录。
+
+项目地图：[产品结构与开发结构](docs/project-map/project-map.html)，派生数据为 `docs/project-map/project-map.json`。由开发会话在完整单元切换、重要阻塞或结构变化时主动维护；不是实时监控，不替代任务恢复点、计划或真人验收。
+
+## 开发框架维护（2026-10-02）
+
+本轮只按用户要求刷新开发框架，按实际文件内容核对，不把相同的 `v2.01` 标签当作已更新证据。产品当前恢复点仍唯一归 `.trellis/tasks/09-05-platform-navigation-ai-studio/info.md#当前恢复点`：新版 UI 已实现，后续为用户体验与双设备双真实 AI 验收；本轮不重复产品测试、不修改 UI、不宣称 MVP 完成。
+
+沿用 Adaptive、medium 风险上限和 manual_closeout；仅补齐 Trellis 的 inline 执行映射，不新增模型费用、提交、推送或发布权限。本轮实际模板差异、原字节备份和验证回执保存在项目内 `artifacts/framework-update/20261002/`。该目录被既有规则忽略，不是对外分发文件。下方历史恢复记录保留，不作为新的执行授权。
+
+Dual 虽仍显示 v2.01，本次已实际更新项目 router 正文并补齐执行配置；Trellis 从项目的 0.5.8 更新至本机已安装的 0.6.17。更新 47 个既有模板/脚本，增加必要的 safe_commit 依赖与两份说明文档；不运行提交功能。定制的 `.codex/config.toml` 和 hook 注册文件保持原字节，没有新增 Claude、channel、自动洞察技能或 SubagentStart 注册。没有运行会查询网络及自动整理文件的通用升级命令，而是复用官方模板导出、三方字节核对和精确路径更新。
+
+框架限定检查 142 项通过，30 个 Python 文件可编译，实际只读 CLI 能解析 inline 路线；这不是产品测试或宿主 hook 实跑。旧完整重建记录仅用于识别历史一次性框架动作，不据此重认定当前产品已验收。原产品改动、HEAD、暂存区和全局技能保持的最终检查，以及实际中文正文检查见下列回执；未提交、未推送。
 
 ## 当前工作：平台边界已明确，继续连接向导与真实 AI 闭环
 
@@ -225,35 +611,87 @@ user_facing_language_resolution:
   contract: dual-ai.user-facing-language-resolution.v1
   status: resolved
   normalized_tag: zh-CN
-  source: adapter_default
+  source: current_user_explicit
   adapter: private_dual
   canonical_carrier: STATUS.md
-  canonical_before: absent
+  canonical_before: zh-CN
   project_local_instruction: absent
-  persisted: yes
+  persisted: already_current
   conflict: none
   evidence:
-    - private_dual adapter default
+    - 用户本轮 AGENTS 指令明确要求面向本人阅读的分析、研究、评估正文默认中文；与现有 zh-CN 一致。
 
 runtime_profile_selection:
   requested: missing
-  source: adapter_default
-  persistence: product_default
+  source: project_persistent
+  persistence: migrated_existing_selection
   user_selected: false
-  inherited_across_framework_update: not_applicable
-  previous_display_name: none
+  inherited_across_framework_update: yes
+  previous_display_name: v2.01-A
   legacy_machine_preference: absent
   effective: adaptive
-  display_name: v2.01-A
-  trellis_dispatch_mode: sub-agent_default
+  display_name: v3.00-A
+  trellis_dispatch_mode: inline
+  execution_posture: active_route_continuous
+  selection_ref: .trellis/config.yaml#dual_ai
   recommendation: none
   recommendation_pointer: none
   unresolved_reason: none
 project_adoption_profile: standard
 
+framework_update:
+  contract: dual-ai.framework-update-state.v2
+  compatibility_checked_through: v3.00
+  last_material_project_migration: v2.01
+  impact_index_schema: 1
+  completed_once:
+    - {change_id: v166-governance-language, integrity_receipt: artifacts/framework-update/20261002/bounded-audit.json#v166-governance-language}
+    - {change_id: v171-user-owned-continuous-risk, integrity_receipt: artifacts/framework-update/20261002/bounded-audit.json#v171-user-owned-continuous-risk}
+    - {change_id: v172-project-understanding-reconstruction, integrity_receipt: artifacts/framework-update/20261002/bounded-audit.json#v172-project-understanding-reconstruction}
+    - {change_id: v180-coherence-sized-execution, integrity_receipt: artifacts/framework-update/20261002/bounded-audit.json#v180-coherence-sized-execution}
+    - {change_id: v181-outcome-triggered-governance, integrity_receipt: artifacts/framework-update/20261002/bounded-audit.json#v181-outcome-triggered-governance}
+    - {change_id: v201-adaptive-local-closeout-continuity, integrity_receipt: artifacts/framework-update/20261002/bounded-audit.json#v201-adaptive-local-closeout-continuity}
+  pending: []
+  last_resolution:
+    framework_loaded: v3.00
+    checked_at: 2026-12-20
+    mode: framework_update_only
+    checked_range: {from_exclusive: v2.01, through_inclusive: v3.00}
+    required_scope: none
+    loaded_owners: [framework_update_routing, dual_ai_collaboration, acceptance_test_harness, governance_language_acceptance, governance_language_pre_handback, reporting_and_handback]
+    compatibility_receipt: updated
+    material_project_changes: none
+    widened_scope_reason: none
+    effective_profile: adaptive
+    display_name: v3.00-A
+    resolution_ref: artifacts/dual-v300-20261220/resolution.json
+    validation:
+      language: artifacts/dual-v300-20261220/language-init.json
+      preservation: artifacts/dual-v300-20261220/init.json
+  previous_material_resolution:
+    framework_loaded: v2.01
+    checked_at: 2026-10-02
+    mode: legacy_update
+    checked_range: unknown_baseline_bounded_audit_then_supported_index_through_v2.01
+    previous_material_migration: unknown
+    required_scope: legacy_bounded_audit_then_named_carrier
+    loaded_owners: [framework_update_routing, language_and_runtime, authority_and_triggers, risk_and_approval, runtime_profiles, plan_tree, governance_language_acceptance]
+    compatibility_receipt: updated
+    material_project_changes: completed
+    same_version_check: actual_bytes_not_version_label
+    widened_scope_reason: none
+    audit_sha256: ea1fccba215b533bf961625591c85fa82da726fba6ac251a7cbe5f11e5ae48ea
+    source_hashes_ref: artifacts/framework-update/20261002/before.json#framework_sources
+    resolution_ref: artifacts/framework-update/20261002/resolved-after-audit.json
+    validation:
+      framework: artifacts/framework-update/20261002/framework-checks.json
+      language: artifacts/framework-update/20261002/language.json
+      preservation: artifacts/framework-update/20261002/verification.json
+    limitation: 回执为本次有界核对补建；旧理解记录仅证历史动作，本轮不重做语义或产品验收，后续仍按各能力实际触发。
+
 trellis:
   mode: active
-  version: 0.5.8
+  version: 0.6.17
   initialized_at: 2026-08-26
   developer_identity: lhh1301506137
   codex_integration: generated
@@ -265,8 +703,8 @@ trellis:
   active_task_scope: fullstack
   active_task_context_curated: yes
   active_task_research: .trellis/tasks/09-05-platform-navigation-ai-studio/prd.md#platform-foundation
-  recommendation: continue_agent_settings_pairing_then_real_driver
-  reason: 用户体验反馈后已进入平台壳和连接改造；B33候选与旧验证保留为历史，先完成当前连接和档案任务再恢复好友验收。
+  recommendation: follow_active_task_info_current_recovery_point
+  reason: 当前产品恢复点由任务info.md持有；本次框架维护不重开旧连接开发，也不替代用户体验和好友验收。
 
 continuous_risk_authorization:
   status: active
