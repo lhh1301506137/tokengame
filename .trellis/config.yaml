@@ -11,6 +11,9 @@
 # after running add_session.py
 session_commit_message: "chore: record journal"
 
+# 沿用 manual_closeout：记录会话或归档本身不构成提交授权。
+session_auto_commit: false
+
 # Maximum lines per journal file before rotating to a new one
 max_journal_lines: 2000
 
@@ -68,3 +71,13 @@ max_journal_lines: 2000
 #
 # codex:
 #   dispatch_mode: sub-agent  # or "inline" to let the main agent edit code directly
+
+# 沿用 STATUS.md 已有的 Adaptive 选择；仅补齐执行映射，不提高风险或提交权限。
+dual_ai:
+  runtime_profile: adaptive
+  runtime_profile_source: migrated_existing_selection
+  runtime_profile_confirmed_by_user: false
+  runtime_profile_selected_at: null
+
+codex:
+  dispatch_mode: inline
