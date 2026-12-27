@@ -404,7 +404,11 @@ test('拒绝非200、重定向、截断、工具调用、流式与过大响应�
   await streamDriver.close();
 });
 
-test('超时、外部取消与 close 均能中止在途请求（含流读取阶段）', async () => {
+test('读取半截响应时仅在到达截止时间后取消流', async t => {
+  // 纯内存响应没有网络句柄，不能依靠其他测试为 unref 的超时器维持事件循环。
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let reading;
+  const awaitingRest = new Promise(resolve => { reading = resolve; });
   let streamCancelled = false;
   const timeoutDriver = createApiGameDriver(
     { endpoint: ENDPOINT, model: MODEL, apiKey: API_KEY },
@@ -413,17 +417,30 @@ test('超时、外部取消与 close 均能中止在途请求（含流读取阶�
         start(controller) {
           controller.enqueue(new TextEncoder().encode('{'));
         },
+        pull() {
+          reading();
+        },
         cancel() {
           streamCancelled = true;
         },
-      }), { status: 200, headers: { 'content-type': 'application/json' } }),
+      }, { highWaterMark: 0 }), { status: 200, headers: { 'content-type': 'application/json' } }),
     },
   );
   await timeoutDriver.connect();
-  await assert.rejects(() => timeoutDriver.testAiResponse({ timeoutMs: 30 }), { code: 'driver_response_timeout' });
-  assert.equal(streamCancelled, true);
-  await timeoutDriver.close();
+  try {
+    const pending = timeoutDriver.testAiResponse({ timeoutMs: 30 });
+    await awaitingRest;
+    t.mock.timers.tick(29);
+    assert.equal(streamCancelled, false);
+    t.mock.timers.tick(1);
+    await assert.rejects(pending, { code: 'driver_response_timeout' });
+    assert.equal(streamCancelled, true);
+  } finally {
+    await timeoutDriver.close();
+  }
+});
 
+test('外部取消与 close 均能中止在途请求', async () => {
   let seenSignal = null;
   let abortEntered;
   const abortFetchEntered = new Promise(resolve => { abortEntered = resolve; });

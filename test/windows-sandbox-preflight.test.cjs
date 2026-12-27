@@ -51,8 +51,10 @@ $r=[ordered]@{network_state_checked=$true; network_probe_stage='not_started'; ne
 try {Assert-GuestNetworkIsolated $r} catch {$r.error_type=$_.Exception.GetBaseException().GetType().FullName}
 $r | ConvertTo-Json -Compress
 `;
+  // This bounds the whole test process including cold PowerShell startup on
+  // hosted Windows runners. The sandbox predicate itself has no wait or retry.
   const run = spawnSync(shell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
-    { encoding: "utf8", windowsHide: true, timeout: 5000 });
+    { encoding: "utf8", windowsHide: true, timeout: 15000 });
   assert.ifError(run.error); assert.equal(run.status, 0, run.stderr);
   const result = JSON.parse(run.stdout);
   assert.equal(result.network_probe_method, "dotnet_loopback_only_v1");

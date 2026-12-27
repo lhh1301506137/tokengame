@@ -93,7 +93,7 @@ test("identity inspection cannot be confused with recovery or pass with missing 
     const q = structuredClone(r); change(q); assert.equal(assessIdentity(q), false);
   }
 });
-test("diagnostic Agent factory reaches the pass-through spawn before any RPC", async t => {
+test("diagnostic Agent factory enforces the Windows transport boundary before any RPC", async t => {
   const { fixture, root } = require("../test-support/managed-package-fixture.cjs");
   const { createManagedClientFactory } = require("../src/host/managed-codex-client.cjs");
   const { configuredDriverFactory } = require("../src/run-agent.cjs");
@@ -102,6 +102,15 @@ test("diagnostic Agent factory reaches the pass-through spawn before any RPC", a
   let calls = 0;
   const clientFactory = createManagedClientFactory({ packageDirectory: pkg.dir, runRoot: runs, env }, { spawn: observeSpawn(() => { calls++; throw new Error("intentionally no native process"); }, observers) });
   const driver = configuredDriverFactory(env, work, { clientFactory })({ taskStore: { load: () => null, save: () => {} } });
-  try { await assert.rejects(driver.connect()); assert.equal(calls, 1); }
+  try {
+    // The injected factory reaches the transport on both platforms. A POSIX
+    // path must fail its drive-letter check before the Windows spawn hook.
+    await assert.rejects(driver.connect(), { code: "driver_host_failed", host_code: "app_server_start_failed" });
+    const attempts = fs.readdirSync(runs);
+    assert.equal(attempts.length, 1);
+    assert.match(attempts[0], /^run-[0-9a-f-]{36}$/);
+    assert.equal(calls, process.platform === "win32" ? 1 : 0);
+    assert.deepEqual(observers, []);
+  }
   finally { assert.equal((await driver.close()).cleanup_ok, true); }
 });
